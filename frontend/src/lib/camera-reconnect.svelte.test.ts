@@ -16,7 +16,7 @@ vi.mock('$lib/stores/auth', () => ({
 
 import Dashboard from '../routes/(dashboard)/dashboard/+page.svelte';
 import CameraControls from '../routes/live-preview/CameraControls.svelte';
-import { camerasApi, projectsApi, collectionsApi, recordsApi, type CameraDevice } from './api';
+import { camerasApi, projectsApi, volumesApi, recordsApi, type CameraDevice } from './api';
 import { locale } from './i18n';
 import { setDeviceRetryScheduler } from './camera-orientation';
 import { immediateScheduler } from '../routes/(dashboard)/dashboard/overview-fixtures';
@@ -38,7 +38,7 @@ const devices: CameraDevice[] = [
 beforeEach(() => {
 	locale.set('en');
 	vi.spyOn(projectsApi, 'list').mockResolvedValue([]);
-	vi.spyOn(collectionsApi, 'count').mockResolvedValue(0);
+	vi.spyOn(volumesApi, 'count').mockResolvedValue(0);
 	vi.spyOn(recordsApi, 'count').mockResolvedValue(0);
 	vi.spyOn(camerasApi, 'getCapabilities').mockRejectedValue(new Error('not needed'));
 	// The Overview reads an empty device list again before it shows the
@@ -65,7 +65,9 @@ describe('reconnect screen wiring', () => {
 		const block = screen.getByRole('region', { name: 'Cameras' });
 		const reconnect = block.getByRole('button', { name: 'Reconnect cameras' });
 		await reconnect.click();
-		await expect.element(block.getByRole('status')).toHaveTextContent('USB unavailable');
+		// Only the translated text is shown: the backend's message goes to the console (NEH-468).
+		await expect.element(block.getByRole('status')).toHaveTextContent('Could not reconnect');
+		await expect.element(block.getByRole('status')).not.toHaveTextContent('USB unavailable');
 		await expect.element(reconnect).toBeEnabled();
 		await reconnect.click();
 		await expect.element(screen.getByText('Recovered left', { exact: true })).toBeVisible();

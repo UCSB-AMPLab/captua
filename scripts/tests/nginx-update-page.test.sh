@@ -20,7 +20,7 @@
 # has them, and CI's docker job pulls the image); exits 2, having run
 # nothing, without them.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -44,7 +44,11 @@ if [ -z "$MOUNT" ]; then
     exit 1
 fi
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/nginx-update-page.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/nginx-update-page.XXXXXX")"
 chmod 755 "$WORK"
 PAGE="$WORK/page"
 mkdir -p "$PAGE"

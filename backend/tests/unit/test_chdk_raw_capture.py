@@ -14,7 +14,7 @@ their own configuration and stay on JPEG.
 
 Run with: python -m pytest tests/unit/test_chdk_raw_capture.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from pathlib import Path
@@ -22,7 +22,7 @@ from pathlib import Path
 import piexif
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_capture, chdk_errors
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
 from app.core.paths import preview_sidecar_of
@@ -115,7 +115,7 @@ def test_a_raw_capture_in_a_volume_puts_the_preview_in_previews(monkeypatch, tmp
 
 
 @pytest.mark.unit
-def test_a_raw_capture_passes_shutter_and_iso(monkeypatch, tmp_path):
+def test_a_raw_capture_passes_the_shutter_and_no_iso(monkeypatch, tmp_path):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
 
@@ -124,7 +124,8 @@ def test_a_raw_capture_passes_shutter_and_iso(monkeypatch, tmp_path):
     )
 
     assert body.shots[0]["shutter_speed"] == pytest.approx(1 / 250)
-    assert body.shots[0]["market_iso"] == 400
+    # The ISO is set on the body when it opens, not sent with the shot.
+    assert "market_iso" not in body.shots[0]
 
 
 @pytest.mark.unit
@@ -168,7 +169,7 @@ def test_raw_on_the_pinned_library_names_the_version_it_needs(monkeypatch, tmp_p
     with pytest.raises(RuntimeError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
-    assert f"pychdk {cb._PYCHDK_DNG_VERSION}" in str(exc.value)
+    assert f"pychdk {chdk_capture._PYCHDK_DNG_VERSION}" in str(exc.value)
     assert body.shots == []
     assert body.scripts == sent_before, "nothing is sent to the camera"
     assert list(tmp_path.iterdir()) == []
@@ -191,7 +192,7 @@ def test_a_dng_without_a_tiff_signature_is_refused(monkeypatch, tmp_path):
     body = _raw_body(dng=b"\x00" * len(DNG))
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -205,7 +206,7 @@ def test_a_dng_holding_little_more_than_a_header_is_refused(monkeypatch, tmp_pat
     body = _raw_body(dng=b"II*\x00\x08\x00\x00\x00" + bytes(38_200))
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -216,7 +217,7 @@ def test_a_raw_capture_whose_jpeg_is_not_whole_stores_nothing(monkeypatch, tmp_p
     body = _raw_body(image=_canon_jpeg(1490830)[:-2])
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -230,7 +231,7 @@ def test_a_dng_the_library_cannot_assemble_is_refused_and_drained(monkeypatch, t
     )
     backend, _ = _backend(monkeypatch, body)
 
-    with pytest.raises(cb.IncompleteCaptureError) as exc:
+    with pytest.raises(chdk_errors.IncompleteCaptureError) as exc:
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
     _assert_refused_and_drained(body, tmp_path, exc)
@@ -243,13 +244,13 @@ def test_the_preview_is_written_before_the_master(monkeypatch, tmp_path):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
     written = []
-    real = cb.atomic_write
+    real = chdk_capture.atomic_write
 
     def recording(dest, write):
         real(dest, write)
         written.append(Path(dest).name)
 
-    monkeypatch.setattr(cb, "atomic_write", recording)
+    monkeypatch.setattr(chdk_capture, "atomic_write", recording)
 
     backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
 
@@ -262,14 +263,14 @@ def test_a_master_that_cannot_be_written_takes_its_preview_with_it(
 ):
     body = _raw_body()
     backend, _ = _backend(monkeypatch, body)
-    real = cb.atomic_write
+    real = chdk_capture.atomic_write
 
     def failing_on_master(dest, write):
         if Path(dest).suffix == ".dng":
             raise OSError(28, "No space left on device")
         real(dest, write)
 
-    monkeypatch.setattr(cb, "atomic_write", failing_on_master)
+    monkeypatch.setattr(chdk_capture, "atomic_write", failing_on_master)
 
     with pytest.raises(OSError):
         backend.capture_image(tmp_path / "p.jpg", _config("RAW+JPEG"))
@@ -519,7 +520,7 @@ def installed(monkeypatch, override_projects_root):
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "_backend", backend)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     return backend, body
 
@@ -579,9 +580,9 @@ def test_a_focus_check_stays_on_jpeg_when_raw_is_stored(client, installed):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name="Tomo 1", project_id=test_project.id, filename_stem="co-test-raw")
+    v = Volume(name="Tomo 1", project_id=test_project.id, filename_stem="co-test-raw")
     db_session.add(v)
     db_session.commit()
     return v
@@ -599,7 +600,7 @@ def test_a_record_capture_with_raw_stored_records_the_dng(
 
     resp = api.post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text
@@ -620,7 +621,7 @@ def test_a_record_capture_with_nothing_stored_stays_on_jpeg(
 
     resp = _client_as(client).post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text
@@ -711,7 +712,7 @@ def _thumbnail_dng(path):
 
 @pytest.mark.unit
 def test_a_dng_masters_size_and_exif_come_from_its_preview(tmp_path):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.dng"
     _thumbnail_dng(master)
@@ -726,7 +727,7 @@ def test_a_dng_masters_size_and_exif_come_from_its_preview(tmp_path):
 @pytest.mark.unit
 @pytest.mark.parametrize("preview", [None, b"not a jpeg"])
 def test_a_dng_master_without_a_readable_preview_records_nothing(tmp_path, preview):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.dng"
     _thumbnail_dng(master)
@@ -738,7 +739,7 @@ def test_a_dng_master_without_a_readable_preview_records_nothing(tmp_path, previ
 
 @pytest.mark.unit
 def test_a_jpeg_masters_size_is_read_from_the_master(tmp_path):
-    from app.api.cameras import _image_size_and_exif
+    from app.api.cameras_capture_records import _image_size_and_exif
 
     master = tmp_path / "p.jpg"
     master.write_bytes(_canon_jpeg(1490830))
@@ -760,7 +761,7 @@ def test_a_record_capture_of_a_dng_records_the_previews_size(
 
     resp = _client_as(client).post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": 0,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text

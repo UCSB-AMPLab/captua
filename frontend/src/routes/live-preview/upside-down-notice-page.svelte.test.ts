@@ -80,7 +80,7 @@ function serve() {
 		}
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
-		if (path.endsWith('/collections/9'))
+		if (path.endsWith('/volumes/9'))
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -128,7 +128,7 @@ async function screenReady() {
 
 beforeEach(() => {
 	locale.set('es');
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	served.devices = devices();
 	served.setup = CONFIRMED;
 	served.puts = [];

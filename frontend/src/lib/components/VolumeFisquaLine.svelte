@@ -3,7 +3,7 @@
 	// volume view's top bar. Read-only.
 	//
 	// Takes `fisqua` from the answer VolumeOffsiteIndicator already polls
-	// (GET /collections/{id}/offsite), so it makes no request of its own.
+	// (GET /volumes/{id}/offsite), so it makes no request of its own.
 	// Null when the unit has no Fisqua configured: nothing is shown. The
 	// wording is in fisqua-state.ts.
 	//

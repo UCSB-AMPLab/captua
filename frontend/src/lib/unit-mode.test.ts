@@ -2,7 +2,7 @@
 // reads them: the GET /system/unit body checked for shape, the labels, the
 // translated 409 problems, and the gates each screen asks.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { es } from './i18n/es';
@@ -276,5 +276,36 @@ describe('kept volumes (NEH-320)', () => {
 		expect(unitProblemText('kept_volumes_decision', en)).toBe(
 			en.unit_problem_kept_volumes_decision
 		);
+	});
+});
+
+describe('readUnitState, the optional fields', () => {
+	it('keeps who set the mode and when, as a string or null, and leaves out any other value', () => {
+		const set = readUnitState({ ...body, modeSetBy: 'admin', modeSetAt: '2026-12-01T10:00:00Z' })!;
+		expect(set.modeSetBy).toBe('admin');
+		expect(set.modeSetAt).toBe('2026-12-01T10:00:00Z');
+		const unset = readUnitState({ ...body, modeSetBy: null, modeSetAt: null })!;
+		expect(unset).toHaveProperty('modeSetBy', null);
+		expect(unset).toHaveProperty('modeSetAt', null);
+		const other = readUnitState({ ...body, modeSetBy: 3, modeSetAt: false })!;
+		expect(other).not.toHaveProperty('modeSetBy');
+		expect(other).not.toHaveProperty('modeSetAt');
+		expect(readUnitState(body)).not.toHaveProperty('modeSetBy');
+	});
+
+	it('reads the capture key whenever the body names one, and leaves it out otherwise', () => {
+		expect(readUnitState({ ...body, captureKey: null })).toHaveProperty('captureKey');
+		expect(readUnitState({ ...body, captureKey: undefined })).toHaveProperty('captureKey');
+		expect(readUnitState(body)).not.toHaveProperty('captureKey');
+	});
+
+	it('refuses a list and projectsEnabled of another type; reads a default project only as a number', () => {
+		expect(readUnitState([body])).toBeNull();
+		expect(readUnitState({ ...body, projectsEnabled: 1 })).toBeNull();
+		expect(readUnitState('fisqua')).toBeNull();
+		expect(readUnitState({ ...body, defaultProjectId: '3' })?.defaultProjectId).toBeNull();
+		expect(
+			readUnitState({ ...body, prerequisites: { backup: ['a', 1], fisqua: 'b' } })?.prerequisites
+		).toEqual({ backup: ['a'], fisqua: [] });
 	});
 });

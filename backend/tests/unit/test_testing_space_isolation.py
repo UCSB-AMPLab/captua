@@ -11,12 +11,12 @@ queues it to be sent, is run:
 * the offsite image upload (image_upload.run_image_upload), through a real
   rclone against a local directory that stands for the bucket
   (tests/unit/test_image_upload.py's `remote`);
-* the handover (POST /collections/{id}/promote) and the Fisqua outbox
-  (fisqua_outbox.run_fisqua_outbox);
-* the status poll and the decisions pull (fisqua_outbox.poll_fisqua_status);
+* the handover (POST /volumes/{id}/promote) and the Fisqua outbox
+  (fisqua_outbox_send.run_fisqua_outbox);
+* the status poll and the decisions pull (fisqua_outbox_status.poll_fisqua_status);
 * the operators list (fisqua_queue.send_operators);
-* the queue sync and its acknowledgement (fisqua_queue.sync_fisqua_queue);
-* the reference code lookup (POST /collections/ in fisqua mode) and the
+* the queue sync and its acknowledgement (fisqua_queue_sync.sync_fisqua_queue);
+* the reference code lookup (POST /volumes/ in fisqua mode) and the
   description search (GET /fisqua/descriptions);
 * pairing by a code and its renewal (app.core.fisqua_pairing), with the
   HTTPS client the service builds;
@@ -39,7 +39,7 @@ of them.
 
     python -m pytest tests/unit/test_testing_space_isolation.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import json
@@ -65,13 +65,13 @@ LOOKUP_CODE = "xx-real-2"
 # the one exception: a full dump, encrypted, which holds every row.
 SENDERS = {
     "image_upload": "run_image_upload, real rclone to a local directory remote",
-    "handover": "POST /collections/{id}/promote, and the testing volume's refused",
+    "handover": "POST /volumes/{id}/promote, and the testing volume's refused",
     "fisqua_outbox": "run_fisqua_outbox: POST manifests",
     "status_poll": "poll_fisqua_status: GET volumes/status",
     "decisions_pull": "poll_fisqua_status on a status offering a decisionsId: GET volumes/{ref}/decisions",
     "operators": "send_operators: PUT operators",
     "queue_sync": "sync_fisqua_queue: GET queue, POST queue/ack",
-    "reference_lookup": "POST /collections/ by an admin in fisqua mode: GET descriptions/{ref}",
+    "reference_lookup": "POST /volumes/ by an admin in fisqua mode: GET descriptions/{ref}",
     "description_search": "GET /fisqua/descriptions: GET descriptions?q=",
     "pairing": "PairingRegistry.begin, step, renew: POST pairing/codes, POST pairing/collect",
     "offsite_free": "plan_free, start_free and restore_volume on the testing volume: refused, nothing listed",
@@ -160,13 +160,13 @@ def paired(remote, monkeypatch):  # noqa: F811
     """The unit paired with Fisqua (staging) and its offsite remote configured: everything set but the mode."""
     from pydantic import SecretStr
 
-    from app.core import config, fisqua_outbox, fisqua_queue
+    from app.core import config, fisqua_outbox, fisqua_outbox_status, fisqua_queue
     monkeypatch.setattr(config.settings, "FISQUA_ENV", "staging")
     monkeypatch.setattr(config.settings, "FISQUA_BASE_URL", "")
     monkeypatch.setattr(config.settings, "FISQUA_TOKEN", SecretStr(TOKEN))
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget())
-    monkeypatch.setattr(fisqua_outbox, "_status_cursor", None)
-    monkeypatch.setattr(fisqua_outbox, "_decisions_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_status_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_decisions_cursor", None)
     monkeypatch.setattr(fisqua_queue, "_operators", fisqua_queue._OperatorsState(due=True))
     return remote
 
@@ -179,7 +179,7 @@ class Material:
     """The testing material's ids, by kind, and its rows' directories."""
 
     def __init__(self):
-        self.ids = {"project": set(), "collection": set(), "record": set(), "image": set()}
+        self.ids = {"project": set(), "volume": set(), "record": set(), "image": set()}
 
 
 def _testing_material(unit) -> Material:
@@ -199,10 +199,10 @@ def _testing_material(unit) -> Material:
     volume = unit.volume(project_id=project["id"], name="ZZPRUEBATOMO")
     sub = unit.volume(parent_id=volume["id"], name="ZZPRUEBASUB")
     found.ids["project"].add(project["id"])
-    found.ids["collection"].update({volume["id"], sub["id"]})
+    found.ids["volume"].update({volume["id"], sub["id"]})
     captured = []
-    for body, path in (({"project_name": "ZZPRUEBAPROY", "collection_id": volume["id"]}, "/cameras/capture/dual"),
-                       ({"project_name": "ZZPRUEBAPROY", "collection_id": sub["id"], "camera_index": 0},
+    for body, path in (({"project_name": "ZZPRUEBAPROY", "volume_id": volume["id"]}, "/cameras/capture/dual"),
+                       ({"project_name": "ZZPRUEBAPROY", "volume_id": sub["id"], "camera_index": 0},
                         "/cameras/capture")):
         resp = unit.post("testing", path, body)
         assert resp.status_code == 200 and resp.json()["success"], resp.text
@@ -210,7 +210,7 @@ def _testing_material(unit) -> Material:
     found.ids["record"].update(captured)
     dual, single = captured
     resp = unit.post("testing", "/records/", {"title": "ZZPRUEBAHOJA", "capture_mode": "single",
-                                              "collection_id": volume["id"]})
+                                              "volume_id": volume["id"]})
     assert resp.status_code == 200, resp.text
     found.ids["record"].add(resp.json()["id"])
     resp = unit.client.post(f"/records/{single}/images", headers=unit.headers["testing"],
@@ -243,7 +243,7 @@ def _has_needle(text) -> bool:
     return any(n in lowered for n in NEEDLES)
 
 
-_ID_KEY = {"project": ("project",), "collection": ("collection", "volume", "parent"),
+_ID_KEY = {"project": ("project",), "volume": ("volume", "volume", "parent"),
            "record": ("record", "opening"), "image": ("image",)}
 
 
@@ -265,9 +265,9 @@ def _ids_with_context(value, material, where, found):
             _ids_with_context(item, material, where, found)
 
 
-_URL_ID = re.compile(r"/(projects|collections|volumes|records|images)/(\d+)(?:/|$|\?)")
-_URL_KIND = {"projects": "project", "collections": "collection", "volumes": "collection",
-             "records": "record", "images": "image"}
+_URL_ID = re.compile(r"/(projects|volumes|volumes|records|images)/(\d+)(?:/|$|\?)")
+_URL_KIND = {"projects": "project", "records": "record", "images": "image",
+             **dict.fromkeys(("volumes", "volumes"), "volume")}
 
 
 def _queued_rows(db):
@@ -287,8 +287,8 @@ def _data_files(data_dir: Path):
 
 def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
     """Run each sender once in `mode`; answers the catalogue dump's argv."""
-    from app.core import catalogue_backup, device_id, fisqua_outbox, fisqua_pairing, fisqua_queue
-    from app.core import image_upload, offsite_free
+    from app.core import catalogue_backup, device_id, fisqua_outbox_send, fisqua_outbox_status, fisqua_pairing, fisqua_queue, fisqua_queue_sync
+    from app.core import image_upload, offsite_free, offsite_free_jobs, offsite_restore
     db = unit.db
 
     # The offsite image upload.
@@ -296,28 +296,28 @@ def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
     assert upload["status"] == "done", upload
 
     # The handover: the real volume's, and the testing volume's refused to every caller.
-    resp = unit.post("operator", f"/collections/{unit.real_volume.id}/promote")
+    resp = unit.post("operator", f"/volumes/{unit.real_volume.id}/promote")
     assert resp.status_code == 200, resp.text
-    assert unit.post("testing", f"/collections/{material.volume_id}/promote").status_code == 403
+    assert unit.post("testing", f"/volumes/{material.volume_id}/promote").status_code == 403
     for caller in ("operator", "admin"):
-        assert unit.post(caller, f"/collections/{material.volume_id}/promote").status_code == 404
+        assert unit.post(caller, f"/volumes/{material.volume_id}/promote").status_code == 404
 
     # The outbox, the status poll and the decisions pull.
-    fisqua_outbox.run_fisqua_outbox(db)
-    fisqua_outbox.poll_fisqua_status(db)
+    fisqua_outbox_send.run_fisqua_outbox(db)
+    fisqua_outbox_status.poll_fisqua_status(db)
     # The operators list, then the queue and its acknowledgement.
     fisqua_queue.send_operators(db)
-    fisqua_queue.sync_fisqua_queue(db)
+    fisqua_queue_sync.sync_fisqua_queue(db)
 
     # The reference code lookup (an admin's real volume), and the testing account's volume, which looks nothing up.
-    resp = unit.post("admin", "/collections/", {"name": "Otro tomo", "project_id": unit.real_project.id,
+    resp = unit.post("admin", "/volumes/", {"name": "Otro tomo", "project_id": unit.real_project.id,
                                                 "filename_stem": LOOKUP_CODE, "external_id": LOOKUP_CODE})
     assert resp.status_code == 201, resp.text
     before = len(wire.requests)
     project_id = next(iter(material.ids["project"]))
-    resp = unit.post("testing", "/collections/", {"name": "ZZPRUEBAOTRO", "project_id": project_id})
+    resp = unit.post("testing", "/volumes/", {"name": "ZZPRUEBAOTRO", "project_id": project_id})
     assert resp.status_code == 201, resp.text
-    material.ids["collection"].add(resp.json()["id"])
+    material.ids["volume"].add(resp.json()["id"])
     assert len(wire.requests) == before
     # The description search.
     resp = unit.get("admin", "/fisqua/descriptions", params={"q": "Tomo real"})
@@ -339,8 +339,8 @@ def _run_every_sender(unit, wire, remote, mode, material):  # noqa: F811
 
     # Freeing and restoring the testing volume's files: refused before anything is listed.
     for call in (lambda: offsite_free.plan_free(db, material.volume_id),
-                 lambda: offsite_free.start_free(db, material.volume_id, "u-admin"),
-                 lambda: offsite_free.restore_volume(db, material.volume_id, "u-admin")):
+                 lambda: offsite_free_jobs.start_free(db, material.volume_id, "u-admin"),
+                 lambda: offsite_restore.restore_volume(db, material.volume_id, "u-admin")):
         with pytest.raises(Exception):
             call()
     db.rollback()
@@ -426,8 +426,8 @@ def test_nothing_of_the_testing_space_leaves_the_unit(unit, wire, paired, mode):
         _ids_with_context(body, material, r["url"], with_context)
     for table, rows in queued.items():
         for row in rows:
-            if row.get("collection_id") in material.ids["collection"]:
-                with_context.append((table, "collection_id", row["collection_id"]))
+            if row.get("volume_id") in material.ids["volume"]:
+                with_context.append((table, "volume_id", row["volume_id"]))
             if row.get("record_image_id") in material.ids["image"]:
                 with_context.append((table, "record_image_id", row["record_image_id"]))
     assert with_context == []

@@ -20,6 +20,7 @@ import types
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 
 
 @pytest.fixture(autouse=True)
@@ -157,8 +158,8 @@ def _make_blocking_session_cls(fake_gp, claims, entered, release):
 
 
 def _make_backend(monkeypatch, fake_gp):
-    monkeypatch.setattr(gb, "gp", fake_gp)
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "gp", fake_gp)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
     return gb.GPhoto2Backend(logging.getLogger("test-gphoto2-backend"))
 
 
@@ -187,7 +188,7 @@ def test_list_devices_does_not_claim_a_camera_being_opened(monkeypatch):
     entered = threading.Event()
     release = threading.Event()
     monkeypatch.setattr(
-        gb, "_PTPSession", _make_blocking_session_cls(fake_gp, claims, entered, release)
+        gphoto2_ptp_session, "_PTPSession", _make_blocking_session_cls(fake_gp, claims, entered, release)
     )
     backend = _make_backend(monkeypatch, fake_gp)
 

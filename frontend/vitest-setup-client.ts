@@ -12,11 +12,14 @@
 // They share its cookies as well, so the sign-out mark a logout sets
 // (SIGNED_OUT_COOKIE in src/lib/stores/signed-out.ts, NEH-415) is cleared
 // before each test: every test starts in a browser that has not signed out.
+// Every component takes its styles from src/app.css, so every test file
+// loads it here, as the root layout does in the application.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { beforeEach } from 'vitest';
 import { commands } from 'vitest/browser';
 import { STORAGE_KEYS } from './src/lib/storage-keys';
+import './src/app.css';
 
 // SIGNED_OUT_COOKIE in src/lib/stores/signed-out.ts. Named here, not
 // imported: importing signed-out.ts before a test file's vi.mock calls would

@@ -10,7 +10,7 @@
 // Every request is answered by a fetch mock keyed on the path; the page's
 // URL is a store the tests can change.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -28,7 +28,7 @@ const current = vi.hoisted(() => {
 		}
 	};
 });
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -93,7 +93,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -122,7 +122,7 @@ function pair(id: number, sequence: number): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: 'dual',
-		collection_id: 9,
+		volume_id: 9,
 		images: [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')],
 		missing_side: null,
 		missing_expected: null,
@@ -183,7 +183,7 @@ function serve() {
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		if (/\/collections\/\d+$/.test(path)) {
+		if (/\/volumes\/\d+$/.test(path)) {
 			const id = Number(path.split('/').pop());
 			return json({
 				id,
@@ -205,9 +205,7 @@ function serve() {
 			served.recordReads++;
 			const next = served.recordsNext.shift();
 			if (next) return next();
-			return json(
-				url.searchParams.get('collection_id') === '10' ? served.records10 : served.records
-			);
+			return json(url.searchParams.get('volume_id') === '10' ? served.records10 : served.records);
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
 			const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
@@ -235,7 +233,7 @@ beforeEach(() => {
 	current.url = BASE_URL;
 	current.subs.clear();
 	served.records = [pair(41, 95), pair(43, 97)];
-	served.records10 = [{ ...pair(81, 1), collection_id: 10, title: 'Folio 1' }];
+	served.records10 = [{ ...pair(81, 1), volume_id: 10, title: 'Folio 1' }];
 	served.captures = [];
 	served.held = null;
 	served.recordsNext = [];
@@ -485,7 +483,7 @@ describe('capture screen: a capture whose outcome is unknown (NEH-401)', () => {
 		await advance(180_000);
 		await advance(15_000);
 		const asks = served.asked.length;
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await settle();
 		await advance(600_000);
 		expect(served.asked).toHaveLength(asks);
@@ -497,8 +495,8 @@ describe('capture screen: a capture whose outcome is unknown (NEH-401)', () => {
 // when a call to camerasApi.capture, captureDual or testCapture is added or
 // moved without being listed here.
 const ENTRY_POINTS = {
-	'LiveViewport.svelte': ['the capture button', 'the capture key and pedal'],
-	'+page.svelte': [
+	'live-viewport-capture.svelte.ts': ['the capture button', 'the capture key and pedal'],
+	'capture-screen-capture.svelte.ts': [
 		'Retake and Confirm in the image window',
 		'Retake the last opening, beside the capture button (the same retake)',
 		'Capture in a placeholder',
@@ -605,7 +603,7 @@ describe('capture screen: one gate for starting a capture (NEH-381)', () => {
 	});
 
 	it('the list of entry points names every capture request the capture screen can send', () => {
-		const sources = import.meta.glob('./*.svelte', {
+		const sources = import.meta.glob(['./*.svelte', './*.svelte.ts'], {
 			query: '?raw',
 			import: 'default',
 			eager: true
@@ -616,11 +614,12 @@ describe('capture screen: one gate for starting a capture (NEH-381)', () => {
 			if (n > 0) calls[path.replace('./', '')] = n;
 		}
 		expect(Object.keys(calls).sort()).toEqual(Object.keys(ENTRY_POINTS).sort());
-		// LiveViewport: single and dual; the page: the retake's two (the image
+		// LiveViewport (live-viewport-capture.svelte.ts): single and dual; the page
+		// (capture-screen-capture.svelte.ts): the retake's two (the image
 		// window's and "Retake the last opening") and Capture another here.
 		expect(calls).toEqual({
-			'LiveViewport.svelte': 2,
-			'+page.svelte': 3,
+			'live-viewport-capture.svelte.ts': 2,
+			'capture-screen-capture.svelte.ts': 3,
 			'CameraCheck.svelte': 1,
 			'RefocusModal.svelte': 1
 		});
@@ -642,7 +641,7 @@ describe('capture screen: a request and a read belong to the volume they began i
 		await settle();
 		await advance(60_000);
 
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await settle();
 		await advance(60_000);
 		answer(gatewayTimeout());
@@ -671,7 +670,7 @@ describe('capture screen: a request and a read belong to the volume they began i
 		];
 		await advance(5_000);
 		expect(served.asked).toHaveLength(1);
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await settle();
 		// The backend stored the retake meanwhile; the late answer carries it.
 		target.images = [img(9990, 41, 'left'), img(9991, 41, 'right')];
@@ -786,21 +785,21 @@ describe('capture screen: another volume clears the old one (NEH-381)', () => {
 		await dialog.getByRole('button', { name: es.retakes_capture, exact: true }).click();
 		await vi.waitFor(() => expect(served.captures).toHaveLength(1));
 
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await settle();
 		// Before any control of the new volume is usable, the old window is gone.
 		expect(dialogs()).toHaveLength(0);
 		answer(json({ success: true, record_id: 42, image_ids: [4200, 4201] }));
 		await settle();
 		expect(dialogs()).toHaveLength(0);
-		expect(document.body.textContent).not.toContain(es.cap_another_q(null));
+		expect(document.body.textContent).not.toContain(es.cap_another_q);
 		// The new volume's records are read, and capture is usable on them.
 		await vi.waitFor(() => expect(thumb('Folio 1')).toBeTruthy());
 		expect(thumb('Par 95')).toBeUndefined();
 		await vi.waitFor(() => expect(captureButton().disabled).toBe(false));
 		press();
 		await vi.waitFor(() => expect(served.captures).toHaveLength(2));
-		expect(served.captures[1].body.collection_id).toBe(10);
+		expect(served.captures[1].body.volume_id).toBe(10);
 		expect(served.captures[1].body.record_id).toBeUndefined();
 	});
 });

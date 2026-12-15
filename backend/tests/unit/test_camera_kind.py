@@ -536,11 +536,11 @@ def test_the_report_says_which_drivers_are_missing(monkeypatch):
 
 @pytest.mark.unit
 def test_availability_reads_the_driver_modules(monkeypatch):
-    from capture.backends import chdk_backend, gphoto2_backend, picamera2_backend
+    from capture.backends import chdk_wire, gphoto2_init, picamera2_backend
 
     monkeypatch.setattr(picamera2_backend, "_PICAMERA2_AVAILABLE", False)
-    monkeypatch.setattr(gphoto2_backend, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(chdk_backend, "_PYCHDK_AVAILABLE", False)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(chdk_wire, "_PYCHDK_AVAILABLE", False)
     assert camera_kind._real_availability() == {"picamera2": False, "gphoto2": True, "chdk": False}
 
 
@@ -899,14 +899,14 @@ def test_start_up_with_picamera2_importable_names_no_rpicam_driver(monkeypatch, 
 def _stub_lifespan(monkeypatch):
     import app.core.db as core_db
     import app.core.device_id as device_id
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     import app.core.unit_mode as unit_mode
     from app import main as app_main
 
     monkeypatch.setattr(app_main, "init_db", lambda: None)
     monkeypatch.setattr(app_main, "assert_schema_at_head", lambda: None)
     monkeypatch.setattr(core_db, "SessionLocal", lambda: type("S", (), {"close": lambda self: None})())
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     monkeypatch.setattr(unit_mode, "initialise", lambda: None)
     monkeypatch.setattr(device_id, "initialise", lambda: None)
     monkeypatch.setattr(capture_service, "shutdown_backend", lambda: None)

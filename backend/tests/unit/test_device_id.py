@@ -133,7 +133,7 @@ def test_lifespan_writes_the_device_id(monkeypatch):
     import asyncio
 
     import app.core.db as core_db
-    import app.core.storage_ops as storage_ops
+    import app.core.project_rename_recovery as project_rename_recovery
     from app import main as app_main
     from app.core import device_id, unit_mode
     from capture import service as capture_service
@@ -141,7 +141,7 @@ def test_lifespan_writes_the_device_id(monkeypatch):
     monkeypatch.setattr(app_main, "init_db", lambda: None)
     monkeypatch.setattr(app_main, "assert_schema_at_head", lambda: None)
     monkeypatch.setattr(core_db, "SessionLocal", lambda: type("S", (), {"close": lambda self: None})())
-    monkeypatch.setattr(storage_ops, "reconcile_pending_rename", lambda db: None)
+    monkeypatch.setattr(project_rename_recovery, "reconcile_pending_rename", lambda db: None)
     monkeypatch.setattr(capture_service, "shutdown_backend", lambda: None)
     order = []
     monkeypatch.setattr(unit_mode, "initialise", lambda: order.append("mode"))

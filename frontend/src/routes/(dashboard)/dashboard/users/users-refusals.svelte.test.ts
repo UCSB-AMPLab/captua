@@ -7,7 +7,7 @@
 // forms are mapped from `detail.code`, or from the field a 422 names, with a
 // generic fallback, never the backend's English text or a JSON dump.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -161,7 +161,8 @@ describe("the administrator's own row", () => {
 			await expect.element(page.getByText(msgs.users_own_account_note)).toBeVisible();
 			const d = dialog();
 			const roleButtons = [...d.querySelectorAll('button.role-option')] as HTMLButtonElement[];
-			expect(roleButtons.length).toBe(3);
+			// Reviewer, operator, administrator and quick scan only (NEH-354).
+			expect(roleButtons.length).toBe(4);
 			expect(roleButtons.every((b) => b.disabled)).toBe(true);
 			expect((d.querySelector('button.active-toggle') as HTMLButtonElement).disabled).toBe(true);
 		});

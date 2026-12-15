@@ -5,7 +5,7 @@ status and the row in record_status_changes that dates it are written in the
 same transaction. Callers hold the record row lock (see
 app.api.records._locked_record), so the old status the row names is the one
 the change replaced. The one exception is take-back, which moves a whole
-collection in a single UPDATE and adds its rows with
+volume in a single UPDATE and adds its rows with
 record_bulk_status_changes. A record's birth as "captured" is not a change and
 writes no row; its created_at dates it.
 
@@ -33,7 +33,7 @@ def change_record_status(db: Session, rec: Record, new_status: str, actor: str |
 		return
 	db.add(RecordStatusChange(
 		record_id=rec.id,
-		collection_id=rec.collection_id,
+		volume_id=rec.volume_id,
 		from_status=rec.status,
 		to_status=new_status,
 		changed_by=actor,
@@ -45,7 +45,7 @@ def change_record_status(db: Session, rec: Record, new_status: str, actor: str |
 def record_bulk_status_changes(
 	db: Session,
 	record_ids: Iterable[int],
-	collection_id: int | None,
+	volume_id: int | None,
 	from_status: str,
 	to_status: str,
 	actor: str | None,
@@ -59,7 +59,7 @@ def record_bulk_status_changes(
 	db.add_all(
 		RecordStatusChange(
 			record_id=record_id,
-			collection_id=collection_id,
+			volume_id=volume_id,
 			from_status=from_status,
 			to_status=to_status,
 			changed_by=actor,

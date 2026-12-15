@@ -16,6 +16,7 @@
 	"expand_less",
 	"expand_more",
 	"fit_screen",
+	"grid_view",
 	"group",
 	"hide_image",
 	"image",
@@ -33,6 +34,7 @@
 	"refresh",
 	"swap_horiz",
 	"sync",
+	"usb",
 	"view_list",
 	"warning",
 	"wb_auto"

@@ -37,12 +37,12 @@ def _install_capture_fakes(monkeypatch, tmp_path):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None, filename_index=None, root=None):
+                    include_resolution=False, volume_name=None, stem=None, filename_index=None, root=None):
         calls.append("single")
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None, filename_index=None, root=None, roles=None):
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None, filename_index=None, root=None, roles=None):
         calls.append("dual")
         return (str(tmp_path / "cap_c0.jpg"), str(tmp_path / "cap_c1.jpg"),
                 "cap-2", "pair-1")
@@ -52,7 +52,7 @@ def _install_capture_fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
     # Its camera listing is noted as a camera call, so "nothing is captured" covers it too.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed",
                         lambda: calls.append("camera_list"))
     monkeypatch.setattr(project_manager_module,
@@ -62,8 +62,8 @@ def _install_capture_fakes(monkeypatch, tmp_path):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -73,7 +73,7 @@ def _record(db_session, volume, capture_mode):
     """A captured record with its current images: one in single mode, a pair in dual."""
     from app.models.record import Record, RecordImage
     rec = Record(title="folio", status="captured", capture_mode=capture_mode,
-                 collection_id=volume.id)
+                 volume_id=volume.id)
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -116,7 +116,7 @@ def test_the_current_images_named_retakes(client, db_session, test_project, volu
     rec, ids = _record(db_session, volume, mode)
     api = _client_as(client, "op", "operator")
 
-    resp = _retake(api, test_project.name, mode, collection_id=volume.id, record_id=rec.id,
+    resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id,
                    expected_image_ids=list(reversed(ids)))
 
     assert resp.status_code == 200, resp.text
@@ -133,7 +133,7 @@ def test_other_images_named_is_a_409_and_nothing_is_captured(client, db_session,
     api = _client_as(client, "op", "operator")
 
     for expected in ([ids[0] + 1000], ids[:-1] if len(ids) > 1 else [], ids + [ids[0] + 1000]):
-        resp = _retake(api, test_project.name, mode, collection_id=volume.id, record_id=rec.id,
+        resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id,
                        expected_image_ids=expected)
         assert resp.status_code == 409, (expected, resp.text)
         assert resp.json()["detail"]["code"] == "record_changed"
@@ -147,13 +147,13 @@ def test_other_images_named_is_a_409_and_nothing_is_captured(client, db_session,
 def test_a_retake_committed_before_the_lock_is_a_409(client, db_session, test_project, volume,
                                                      monkeypatch, tmp_path, mode):
     """Another screen's retake commits while this request waits for the record's lock."""
-    import app.api.records as records_module
+    import app.api.records_status as records_status
     from app.models.record import RecordImage
 
     calls = _install_capture_fakes(monkeypatch, tmp_path)
     rec, ids = _record(db_session, volume, mode)
     api = _client_as(client, "op", "operator")
-    real_locked_record = records_module._locked_record
+    real_locked_record = records_status._locked_record
 
     def after_another_retake(db, rec_id, with_images=True):
         for img in db.query(RecordImage).filter(RecordImage.record_id == rec_id):
@@ -163,9 +163,9 @@ def test_a_retake_committed_before_the_lock_is_a_409(client, db_session, test_pr
         db.commit()
         return real_locked_record(db, rec_id, with_images)
 
-    monkeypatch.setattr(records_module, "_locked_record", after_another_retake)
+    monkeypatch.setattr(records_status, "_locked_record", after_another_retake)
 
-    resp = _retake(api, test_project.name, mode, collection_id=volume.id, record_id=rec.id,
+    resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id,
                    expected_image_ids=ids)
 
     assert resp.status_code == 409, resp.text
@@ -181,7 +181,7 @@ def test_without_the_field_a_retake_is_as_before(client, db_session, test_projec
     rec, ids = _record(db_session, volume, mode)
     api = _client_as(client, "op", "operator")
 
-    resp = _retake(api, test_project.name, mode, collection_id=volume.id, record_id=rec.id)
+    resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id)
 
     assert resp.status_code == 200, resp.text
     assert calls == ["camera_list", mode]
@@ -194,7 +194,7 @@ def test_the_field_without_a_record_is_a_422(client, db_session, test_project, v
     calls = _install_capture_fakes(monkeypatch, tmp_path)
     api = _client_as(client, "op", "operator")
 
-    resp = _retake(api, test_project.name, mode, collection_id=volume.id, expected_image_ids=[1])
+    resp = _retake(api, test_project.name, mode, volume_id=volume.id, expected_image_ids=[1])
 
     assert resp.status_code == 422, resp.text
     assert calls == []
@@ -207,7 +207,7 @@ def test_the_field_is_bounded(client, db_session, test_project, volume, monkeypa
     rec, ids = _record(db_session, volume, mode)
     api = _client_as(client, "op", "operator")
 
-    resp = _retake(api, test_project.name, mode, collection_id=volume.id, record_id=rec.id,
+    resp = _retake(api, test_project.name, mode, volume_id=volume.id, record_id=rec.id,
                    expected_image_ids=list(range(1, 66)))
 
     assert resp.status_code == 422, resp.text

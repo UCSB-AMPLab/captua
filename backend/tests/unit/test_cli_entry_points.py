@@ -26,13 +26,13 @@ STEM = "co-test-cli"
 
 @pytest.fixture
 def seeded(db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     project = Project(name="CLI")
     db_session.add(project)
     db_session.commit()
-    db_session.add(Collection(name="V", project_id=project.id, filename_stem=STEM))
+    db_session.add(Volume(name="V", project_id=project.id, filename_stem=STEM))
     # mark-freed is refused in offline mode (app.core.unit_mode), the mode a
     # unit with nothing configured starts in.
     from app.models.unit_settings import UnitSettings
@@ -70,12 +70,12 @@ def test_rebuild_volume_reaches_its_bundle_in_a_fresh_interpreter(seeded, tmp_pa
 
 
 def test_dry_run_raises_nothing(seeded, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     result = _run("app.core.image_upload", seeded, "raise-capture-counter", STEM, "5")
     assert result.returncode == 0, result.stderr
     db_session.expire_all()
-    assert db_session.query(Collection).filter_by(filename_stem=STEM).one().capture_counter == 0
+    assert db_session.query(Volume).filter_by(filename_stem=STEM).one().capture_counter == 0
 
 
 def test_init_db_imports_every_model_module():

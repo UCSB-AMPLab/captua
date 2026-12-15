@@ -9,14 +9,14 @@ import { page, userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { ApiError, collectionsApi, type VolumeOffsiteState } from '$lib/api';
+import { ApiError, volumesApi, type VolumeOffsiteState } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { es } from '$lib/i18n/es';
 import VolumeKeptActions from './VolumeKeptActions.svelte';
 
 function state(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		uploadable: true,
 		total: 10,
@@ -39,10 +39,10 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('VolumeKeptActions', () => {
 	it('shows an admin the release of a kept volume, and releases it on confirmation', async () => {
-		const release = vi.spyOn(collectionsApi, 'releaseFromUnit').mockResolvedValue(state() as never);
+		const release = vi.spyOn(volumesApi, 'releaseFromUnit').mockResolvedValue(state() as never);
 		const onChanged = vi.fn();
 		render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: true,
 			mode: 'fisqua',
@@ -60,7 +60,7 @@ describe('VolumeKeptActions', () => {
 
 	it('shows no release while the mode is not known', async () => {
 		const screen = render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: true,
 			onChanged: vi.fn()
@@ -70,7 +70,7 @@ describe('VolumeKeptActions', () => {
 
 	it('shows no release in Scanner only mode, and the keep there', async () => {
 		const screen = render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: true,
 			mode: 'offline',
@@ -79,7 +79,7 @@ describe('VolumeKeptActions', () => {
 		expect(screen.container.querySelectorAll('button')).toHaveLength(0);
 		screen.unmount();
 		render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: state(),
 			isAdmin: true,
 			mode: 'offline',
@@ -90,7 +90,7 @@ describe('VolumeKeptActions', () => {
 
 	it('shows nothing to anyone but an admin', async () => {
 		const screen = render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: false,
 			onChanged: vi.fn()
@@ -98,7 +98,7 @@ describe('VolumeKeptActions', () => {
 		expect(screen.container.querySelectorAll('button')).toHaveLength(0);
 		screen.unmount();
 		const other = render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: state(),
 			isAdmin: false,
 			onChanged: vi.fn()
@@ -107,9 +107,9 @@ describe('VolumeKeptActions', () => {
 	});
 
 	it('offers an admin to keep a volume not kept, and does nothing on Cancelar', async () => {
-		const keep = vi.spyOn(collectionsApi, 'keepOnUnit');
+		const keep = vi.spyOn(volumesApi, 'keepOnUnit');
 		render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: state(),
 			isAdmin: true,
 			onChanged: vi.fn()
@@ -125,7 +125,7 @@ describe('VolumeKeptActions', () => {
 	});
 
 	it("shows Fisqua's refusal of a release, translated", async () => {
-		vi.spyOn(collectionsApi, 'releaseFromUnit').mockRejectedValue(
+		vi.spyOn(volumesApi, 'releaseFromUnit').mockRejectedValue(
 			new ApiError(
 				'x',
 				{ code: 'unknown_reference_code', message: 'English', referenceCode: 'co-x' },
@@ -134,7 +134,7 @@ describe('VolumeKeptActions', () => {
 		);
 		const onChanged = vi.fn();
 		const screen = render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: true,
 			mode: 'fisqua',
@@ -153,11 +153,11 @@ describe('VolumeKeptActions', () => {
 	});
 
 	it('shows the 409 of a keep, translated', async () => {
-		vi.spyOn(collectionsApi, 'keepOnUnit').mockRejectedValue(
+		vi.spyOn(volumesApi, 'keepOnUnit').mockRejectedValue(
 			new ApiError('x', { code: 'already_left_unit', message: 'English' }, 409)
 		);
 		render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: state(),
 			isAdmin: true,
 			onChanged: vi.fn()
@@ -173,7 +173,7 @@ describe('VolumeKeptActions', () => {
 describe('VolumeKeptActions: the keyboard focus', () => {
 	it('is inside the confirmation once it opens (NEH-423)', async () => {
 		render(VolumeKeptActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: kept(),
 			isAdmin: true,
 			mode: 'fisqua',

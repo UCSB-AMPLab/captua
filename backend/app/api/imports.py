@@ -9,7 +9,7 @@ list with its items and the volume each one names. The import itself is
 app/core/list_import.py. The digitisation queue synced with Fisqua
 (app/core/fisqua_queue.py) is one more list there, with `source` `queue`.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import hashlib
@@ -28,41 +28,41 @@ from app.core.testing_space import scope_query, space_query_param
 from app.api.auth import RoleChecker
 from app.api.deps import get_db_dependency
 from app.core.audit import log_event
+from app.core.fisqua_contract import F_CAPTUA_VOLUME_ID
 from app.core.project_names import ProjectDirectoryTaken
 from app.core.list_import import (
     ListHashNotRecorded,
     ProjectLockUnavailable,
     ListIdReused,
     ListUnverifiable,
-    ListRefused,
+    ProjectNeedsAdmin,
+    import_list,
+)
+from app.core.list_import_checks import ListRefused, ListUnreadable, parse_list_file, stem_is_well_formed
+from app.core.list_import_files import (
     ListItemIdDiffers,
     ListItemIdRequired,
     ListItemNotFound,
-    ListUnreadable,
-    ProjectNeedsAdmin,
     done_key,
-    import_list,
-    parse_list_file,
     latest_report,
     report_filename,
     set_done_mark,
-    stem_is_well_formed,
     stored_lists,
 )
-from app.models.collection import Collection
+from app.models.volume import Volume
 from app.models.user import User
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# Creating volumes is admin or operator, as POST /collections. Creating a
+# Creating volumes is admin or operator, as POST /volumes. Creating a
 # project is admin only, as POST /projects, so an operator can import only
 # into a project that already has the list's name (import_list refuses the
 # rest with ProjectNeedsAdmin).
 allow_contributor = RoleChecker(["admin", "operator"])
 allow_read_only = RoleChecker(["admin", "operator", "reviewer"])
 # Confirming that a list item's work is finished is a review decision, as
-# approving a record is (allow_reviewer in app/api/records.py).
+# approving a record is (allow_reviewer in app/api/records_access.py).
 allow_reviewer = RoleChecker(["admin", "reviewer"])
 
 # A list carries a few hundred bytes per item; 10 MB is tens of thousands of
@@ -161,7 +161,7 @@ def import_digitisation_list(
                 f"{report['skipped']} skipped" + ("" if stored else "; report not stored")),
     )
     if from_fisqua:
-        codes = ", ".join(f"{v['referenceCode']} (volume {v['captuaCollectionId']})" for v in report["volumes"])
+        codes = ", ".join(f"{v['referenceCode']} (volume {v[F_CAPTUA_VOLUME_ID]})" for v in report["volumes"])
         log_event(
             db, level="INFO", category="activity", action="list_import_override",
             actor=current_user.username, subject=report["listName"],
@@ -183,10 +183,10 @@ def list_digitisation_lists(
     Each list has `listId`, `listName`, `projectId`, `importedAt`,
     `listFileMissing` and `items`. Each item has `position`, `sequence`,
     `referenceCode`, `filenameStem`, `title`, `notes` (as the file has
-    them) and `action` (null when absent), plus `collectionId`, the volume
+    them) and `action` (null when absent), plus `volumeId`, the volume
     on this unit whose filename_stem is the item's filenameStem, and
     `status`, that volume's record counts by status as
-    GET /activity/collections gives them; both null when there is no such
+    GET /activity/volumes gives them; both null when there is no such
     volume, when the stem is not one the import accepts (it is then not
     looked up), and for an item that repeats a stem an earlier item of the
     same list, by position in the file, already gave (a withdrawn queue
@@ -204,7 +204,7 @@ def list_digitisation_lists(
     has `assignee` (the queue entry's unit username, or null; null for a
     file's item), `withdrawn` (true for a queue entry Fisqua withdrew) and
     `queueHidden`, true when the item's volume was taken off Cola by a
-    withdrawn entry (collections.queue_hidden_at), which a file's item for
+    withdrawn entry (volumes.queue_hidden_at), which a file's item for
     the same volume shows too; `itemId`, the queue entry's id (null for a
     file's item); and `retakes`, a spot-recapture entry's
     [{captuaRecordId, pairId, side}], [] otherwise. A queue item's
@@ -213,7 +213,7 @@ def list_digitisation_lists(
 
     An item is joined only to a volume of the caller's space
     (app.core.testing_space.scope_query); one whose volume is in the other
-    space has `collectionId`, `projectId` and `status` null, as with no volume.
+    space has `volumeId`, `projectId` and `status` null, as with no volume.
     """
     lists = stored_lists()
     # A stem the import would refuse is never bound: psycopg refuses a NUL
@@ -223,10 +223,10 @@ def list_digitisation_lists(
     volume_of: dict[str, tuple[int, int | None]] = {}
     hidden: set[int] = set()
     if stems:
-        rows = scope_query(db.query(Collection.filename_stem, Collection.id, Collection.project_id,
-                                    Collection.queue_hidden_at)
-                           .filter(Collection.filename_stem.in_(stems)),
-                           Collection, current_user, space).all()
+        rows = scope_query(db.query(Volume.filename_stem, Volume.id, Volume.project_id,
+                                    Volume.queue_hidden_at)
+                           .filter(Volume.filename_stem.in_(stems)),
+                           Volume, current_user, space).all()
         volume_of = {stem: (cid, pid) for stem, cid, pid, _ in rows}
         hidden = {cid for _, cid, _, hidden_at in rows if hidden_at is not None}
     counts = status_counts(db, sorted({cid for cid, _ in volume_of.values()}))
@@ -245,7 +245,7 @@ def list_digitisation_lists(
             stem = item["filenameStem"]
             first = stem_is_well_formed(stem) and first_position[stem][1] == item["position"]
             cid, pid = volume_of.get(stem, (None, None)) if first else (None, None)
-            item["collectionId"] = cid
+            item["volumeId"] = cid
             item["projectId"] = pid
             item["status"] = counts[cid].model_dump() if cid is not None else None
             item["doneMark"] = marks.get(done_key(entry["listId"], item))

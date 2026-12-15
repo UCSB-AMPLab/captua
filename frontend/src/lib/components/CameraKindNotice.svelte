@@ -32,50 +32,24 @@
 
 {#if report}
 	{#each notices as notice (notice.kind)}
-		<div class="kind-notice" class:band role="status" data-camera-kind-notice={notice.kind}>
-			<span class="kind-notice-text">{noticeText(notice, report, $m)}</span>
+		<div
+			class="kind-notice s-camera-kind-notice"
+			class:band
+			role="status"
+			data-camera-kind-notice={notice.kind}
+		>
+			<span class="kind-notice-text s-camera-kind-notice">{noticeText(notice, report, $m)}</span>
 			{#if action}
 				{#if isAdmin}
-					<a class="kind-notice-link" href="/dashboard/config?section=cameras"
+					<a class="kind-notice-link s-camera-kind-notice" href="/dashboard/config?section=cameras"
 						>{$m.camera_kind_notice_link}</a
 					>
 				{:else}
-					<span class="kind-notice-text">{$m.camera_kind_notice_tell_admin}</span>
+					<span class="kind-notice-text s-camera-kind-notice"
+						>{$m.camera_kind_notice_tell_admin}</span
+					>
 				{/if}
 			{/if}
 		</div>
 	{/each}
 {/if}
-
-<style>
-	.kind-notice {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 12px;
-		flex-shrink: 0;
-		padding: 4px 12px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-warning);
-		background-color: var(--color-warning-bg);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.35;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.kind-notice.band {
-		margin: 6px 12px 0;
-	}
-	.kind-notice-text {
-		padding: 4px 0;
-	}
-	.kind-notice-link {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-		text-decoration: underline;
-	}
-</style>

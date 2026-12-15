@@ -8,7 +8,7 @@
 // so no local offset or daylight-saving change can move a key by a day,
 // whatever zone the code runs in.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { DailyActivity } from './api';
 
@@ -124,30 +124,37 @@ export function buildGrid(series: DailyActivity[], metric: CalendarMetric): Cale
 }
 
 /**
+ * The index a key points to from `index`, before the edges of the map are
+ * applied: up and down stay inside the week column (`row` is the day's
+ * weekday row, 0 = Monday), left and right move by a week, Home and End go
+ * to the first and last day, and any other key stays.
+ */
+function keyTarget(index: number, key: string, count: number, row: number): number {
+	switch (key) {
+		case 'ArrowUp':
+			return row === 0 ? index : index - 1;
+		case 'ArrowDown':
+			return row === 6 ? index : index + 1;
+		case 'ArrowLeft':
+			return index - 7;
+		case 'ArrowRight':
+			return index + 7;
+		case 'Home':
+			return 0;
+		case 'End':
+			return count - 1;
+		default:
+			return index;
+	}
+}
+
+/**
  * Index of the day reached from `index` by a key, or `index` when the move
  * leaves the map. `lead` is the weekday row (0 = Monday) of day 0; up and down
  * stay inside the week column, so ArrowUp on a Monday and ArrowDown on a
  * Sunday do nothing.
  */
 export function moveFocus(index: number, key: string, count: number, lead = 0): number {
-	const row = (lead + index) % 7;
-	const target =
-		key === 'ArrowUp'
-			? row === 0
-				? index
-				: index - 1
-			: key === 'ArrowDown'
-				? row === 6
-					? index
-					: index + 1
-				: key === 'ArrowLeft'
-					? index - 7
-					: key === 'ArrowRight'
-						? index + 7
-						: key === 'Home'
-							? 0
-							: key === 'End'
-								? count - 1
-								: index;
+	const target = keyTarget(index, key, count, (lead + index) % 7);
 	return target < 0 || target >= count ? index : target;
 }

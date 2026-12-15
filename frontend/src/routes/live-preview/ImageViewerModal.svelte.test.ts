@@ -3,19 +3,16 @@
 // without going back to Por recapturar. Other records make no request.
 // The modal opens on the thumbnails (0.3.1) and loads /preview only when the
 // operator asks for full size, which shows the images under a shared zoom.
+// Each image names the format of the file Captua saved, RAW or not, with the
+// file's name (NEH-74).
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import {
-	collectionsApi,
-	recordsApi,
-	type Record as ApiRecord,
-	type RecordRejection
-} from '$lib/api';
+import { volumesApi, recordsApi, type Record as ApiRecord, type RecordRejection } from '$lib/api';
 import { es } from '$lib/i18n/es';
 import { locale } from '$lib/i18n';
 import ImageViewerModal from './ImageViewerModal.svelte';
@@ -105,6 +102,24 @@ describe('live-preview ImageViewerModal — latest rejection', () => {
 		expect(screen.container.textContent).not.toContain('Luis');
 	});
 
+	// Contract 1.3: the image of a pair Fisqua rejected (`side`, the image's
+	// role: `left` the even/verso page, `right` the odd/recto page).
+	for (const side of ['left', 'right', 'both'] as const) {
+		it(`a rejection with side ${side} names the page to fix beside the reason`, async () => {
+			listSpy.mockResolvedValue([makeRejection({ side })]);
+			const screen = renderModal(makeRecord('rejected'));
+			await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+			await expect.element(screen.getByText(es.retakes_rejected_side(side))).toBeVisible();
+		});
+	}
+
+	it('a rejection without a side names no page', async () => {
+		listSpy.mockResolvedValue([makeRejection({ side: null })]);
+		const screen = renderModal(makeRecord('rejected'));
+		await expect.element(screen.getByText('Imagen movida')).toBeVisible();
+		expect(screen.container.textContent).not.toContain('por corregir');
+	});
+
 	it('a rejection with no reason says so; with no comment, shows no note', async () => {
 		listSpy.mockResolvedValue([
 			makeRejection({ predefined_reason: '', comment: null, rejected_by: null })
@@ -173,7 +188,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 
 	beforeEach(() => {
 		locale.set('es');
-		changesSpy = vi.spyOn(collectionsApi, 'statusChanges').mockResolvedValue([]);
+		changesSpy = vi.spyOn(volumesApi, 'statusChanges').mockResolvedValue([]);
 		previewSpy = vi.spyOn(recordsApi, 'getImagePreviewUrl').mockReturnValue(THUMB);
 		thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB);
 	});
@@ -184,7 +199,7 @@ describe('live-preview ImageViewerModal — a record Fisqua excluded', () => {
 	});
 
 	it('offers no retake and shows the exclusion hint', async () => {
-		const screen = renderModal({ ...makeRecord('excluded'), collection_id: 9 } as ApiRecord);
+		const screen = renderModal({ ...makeRecord('excluded'), volume_id: 9 } as ApiRecord);
 		await expect.element(screen.getByText(es.status_excluded_hint)).toBeInTheDocument();
 		await expect
 			.element(screen.getByRole('button', { name: es.lvm_retake }))
@@ -278,16 +293,31 @@ describe('live-preview ImageViewerModal — thumbnails first, full size on reque
 			.toBe(PREVIEW);
 		expect(previewSpy).toHaveBeenCalledWith(1);
 		await expect
-			.element(screen.getByRole('button', { name: es.col_fit_screen_aria }))
+			.element(screen.getByRole('button', { name: es.vol_fit_screen_aria }))
 			.toBeVisible();
 		await expect
-			.element(screen.getByRole('button', { name: es.col_zoom_actual_aria }))
+			.element(screen.getByRole('button', { name: es.vol_zoom_actual_aria }))
 			.toBeVisible();
 
 		await screen.getByRole('button', { name: msg('lvm_thumbnails') }).click();
 		await expect.poll(() => screen.container.querySelector('img')?.getAttribute('src')).toBe(THUMB);
 		expect(screen.container.querySelector('.img-viewer-zoom-controls')).toBeNull();
 		await expect.element(screen.getByRole('button', { name: msg('lvm_full_size') })).toBeVisible();
+	});
+
+	it('the view toggle carries an icon: one image for Full size, a grid for Thumbnails', async () => {
+		const screen = renderModal(makeRecord('captured'));
+		const icon = (name: string) =>
+			screen
+				.getByRole('button', { name })
+				.element()
+				.querySelector('.material-symbols-outlined')
+				?.textContent?.trim();
+		await expect.element(screen.getByRole('button', { name: msg('lvm_full_size') })).toBeVisible();
+		expect(icon(msg('lvm_full_size'))).toBe('image');
+		await screen.getByRole('button', { name: msg('lvm_full_size') }).click();
+		await expect.element(screen.getByRole('button', { name: msg('lvm_thumbnails') })).toBeVisible();
+		expect(icon(msg('lvm_thumbnails'))).toBe('grid_view');
 	});
 
 	it('a freed master in full size shows the calm notice over the thumbnail, never an error', async () => {
@@ -381,4 +411,35 @@ describe('live-preview ImageViewerModal — an opening with a page never photogr
 			}
 		});
 	}
+});
+
+describe('live-preview ImageViewerModal — the format saved (NEH-74)', () => {
+	let thumbSpy: ReturnType<typeof vi.spyOn>;
+	beforeEach(() => {
+		locale.set('es');
+		thumbSpy = vi.spyOn(recordsApi, 'getImageThumbnailUrl').mockReturnValue(THUMB);
+	});
+	afterEach(() => thumbSpy.mockRestore());
+
+	const withImage = (filename: string, format: string) => {
+		const record = makeRecord('captured');
+		record.images = [{ ...record.images![0], filename, format }];
+		return record;
+	};
+
+	it('a RAW master says RAW, with its extension and its file name', async () => {
+		const screen = renderModal(withImage('co-ahrb-aht-003-img_0007_c0.CR2', 'cr2'));
+		await expect.poll(() => screen.container.querySelector('.img-viewer-format')).not.toBeNull();
+		const chip = screen.container.querySelector('.img-viewer-format') as HTMLElement;
+		expect(chip.textContent?.trim()).toBe(es.lvm_saved_format('CR2', true));
+		expect(chip.getAttribute('title')).toBe(es.lvm_saved_file('co-ahrb-aht-003-img_0007_c0.CR2'));
+	});
+
+	it('a JPEG master names its extension only', async () => {
+		const screen = renderModal(withImage('IMG_0001.jpg', 'jpg'));
+		await expect.poll(() => screen.container.querySelector('.img-viewer-format')).not.toBeNull();
+		expect(screen.container.querySelector('.img-viewer-format')!.textContent?.trim()).toBe(
+			es.lvm_saved_format('JPG', false)
+		);
+	});
 });

@@ -13,6 +13,15 @@
 //     404 when there is none (RAW without a sidecar, TIFF); never RAW bytes.
 //   - GET /records/images/{id}/thumbnail: a JPEG thumbnail (600 px max),
 //     the fallback for whatever /preview does not send, such as a TIFF.
+//   - GET /records/images/{id}/full-size/file: a freed image's full-size file,
+//     fetched again from the offsite copy and kept for 24 hours (NEH-353).
+//   - GET /records/images/{id}/reduced: the reduced preview, a JPEG 1,600 px
+//     on its longer side, which Captua keeps on the card after a free.
+// The viewer shows the best of these that is on the unit, in that order:
+// the original (or a RAW master's full-size preview), the temporary full
+// size, the reduced preview, the thumbnail; a label names which (levelOf).
+// The temporary full size is a candidate only once GET .../full-size has
+// said the file is there (withTemporary), so no image asks for it in vain.
 // The image object carries `format` (the lower-cased file suffix, e.g. "cr2")
 // and `filename`.
 //
@@ -22,7 +31,7 @@
 // (probeFreed) and shows a freed file as stored offsite, never as missing.
 // ============================================================================
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { RecordImage } from '$lib/api';
 import type { Messages } from '$lib/i18n';
@@ -63,32 +72,89 @@ export function isBrowserDisplayable(img: ImageLike): boolean {
  * one is used when the <img> fails to load the current one, and after the
  * last comes the explicit nothing-to-show state.
  *  - `original`:  /preview of a JPEG/PNG/WebP image, which is the master itself.
- *  - `preview`:   /preview of a RAW image: its JPEG sidecar.
+ *  - `preview`:   /preview of a RAW image: its full-size JPEG preview.
+ *  - `temporary`: /full-size/file, a freed image's full-size file fetched again
+ *    for a day; added by withTemporary once it is there.
+ *  - `reduced`:   /reduced, the 1,600 px reduced preview.
  *  - `thumbnail`: /thumbnail, for any image.
- * The /file URL is never a candidate.
+ * The /file URL is never a candidate. A format the browser cannot display
+ * (TIFF) has no original and no temporary full size.
  */
-export type DisplayCandidate =
-	| { kind: 'original'; url: string }
-	| { kind: 'preview'; url: string }
-	| { kind: 'thumbnail'; url: string };
+export type DisplayCandidate = {
+	kind: 'original' | 'preview' | 'temporary' | 'reduced' | 'thumbnail';
+	url: string;
+};
 
 export interface ImageUrlSource {
 	getImagePreviewUrl(imageId: number): string;
 	getImageThumbnailUrl(imageId: number): string;
+	getImageReducedUrl(imageId: number): string;
+	getImageFullSizeFileUrl(imageId: number): string;
 }
 
 export function displayCandidates(
 	img: Pick<RecordImage, 'id' | 'format' | 'filename'>,
 	api: ImageUrlSource
 ): DisplayCandidate[] {
-	const thumbnail: DisplayCandidate = { kind: 'thumbnail', url: api.getImageThumbnailUrl(img.id) };
+	const lower: DisplayCandidate[] = [
+		{ kind: 'reduced', url: api.getImageReducedUrl(img.id) },
+		{ kind: 'thumbnail', url: api.getImageThumbnailUrl(img.id) }
+	];
 	if (isRawImage(img)) {
-		return [{ kind: 'preview', url: api.getImagePreviewUrl(img.id) }, thumbnail];
+		return [{ kind: 'preview', url: api.getImagePreviewUrl(img.id) }, ...lower];
 	}
 	if (isBrowserDisplayable(img)) {
-		return [{ kind: 'original', url: api.getImagePreviewUrl(img.id) }, thumbnail];
+		return [{ kind: 'original', url: api.getImagePreviewUrl(img.id) }, ...lower];
 	}
-	return [thumbnail];
+	return lower;
+}
+
+/**
+ * The candidates with the temporary full size right after the original, for
+ * an image whose temporary file is there. A format with no original the
+ * browser can display (TIFF) has none, and its list is returned as it is.
+ */
+export function withTemporary(
+	candidates: DisplayCandidate[],
+	img: Pick<RecordImage, 'id'>,
+	api: Pick<ImageUrlSource, 'getImageFullSizeFileUrl'>
+): DisplayCandidate[] {
+	const first = candidates[0];
+	if (!first || (first.kind !== 'original' && first.kind !== 'preview')) return candidates;
+	return [
+		first,
+		{ kind: 'temporary', url: api.getImageFullSizeFileUrl(img.id) },
+		...candidates.slice(1)
+	];
+}
+
+/** Whether an image can be shown by a temporary full-size file: one with an original the browser can display. */
+export function hasTemporary(candidates: DisplayCandidate[]): boolean {
+	const first = candidates[0];
+	return !!first && (first.kind === 'original' || first.kind === 'preview');
+}
+
+/**
+ * Which of the four sizes a candidate is, as its label names it (NEH-353):
+ * the original (for a RAW image, its full-size preview), the temporary full
+ * size, the reduced preview (1,600 px), the thumbnail (600 px).
+ */
+export type DisplayLevel = 'original' | 'temporary' | 'reduced' | 'thumbnail';
+
+export function levelOf(kind: DisplayCandidate['kind']): DisplayLevel {
+	return kind === 'preview' ? 'original' : kind;
+}
+
+/** When a temporary full-size file is removed, as a short date and time in the interface's language. */
+export function formatExpiry(iso: string, locale: 'es' | 'en'): string {
+	const when = new Date(iso);
+	if (Number.isNaN(when.getTime())) return '';
+	return new Intl.DateTimeFormat(locale === 'es' ? 'es-CO' : 'en-US', {
+		day: 'numeric',
+		month: 'short',
+		hour: 'numeric',
+		minute: '2-digit'
+	}).format(when);
 }
 
 /** A file freed from the card: the master ("capture") or a RAW master's preview, and when. */

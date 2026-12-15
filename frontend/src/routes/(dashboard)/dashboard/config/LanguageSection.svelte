@@ -82,22 +82,34 @@
 	}
 </script>
 
-<div class="config-section">
-	<h2 class="section-title">{$m.config_section_language}</h2>
-	<div class="config-card">
-		<div class="config-row">
-			<div class="row-info">
-				<span class="row-label" id="language-mine-label">{$m.config_language_mine_label}</span>
-				<span class="row-desc">{$m.config_language_mine_desc}</span>
+<div class="config-section s-routes-dashboard-config-language-section">
+	<h2 class="section-title s-routes-dashboard-config-language-section">
+		{$m.config_section_language}
+	</h2>
+	<div class="config-card s-routes-dashboard-config-language-section">
+		<div class="config-row s-routes-dashboard-config-language-section">
+			<div class="row-info s-routes-dashboard-config-language-section">
+				<span class="row-label s-routes-dashboard-config-language-section" id="language-mine-label"
+					>{$m.config_language_mine_label}</span
+				>
+				<span class="row-desc s-routes-dashboard-config-language-section"
+					>{$m.config_language_mine_desc}</span
+				>
 				{#if mineError}
-					<span class="row-error" role="alert">{$m.config_language_error}</span>
+					<span class="row-error s-routes-dashboard-config-language-section" role="alert"
+						>{$m.config_language_error}</span
+					>
 				{/if}
 			</div>
-			<div class="lang-options" role="group" aria-labelledby="language-mine-label">
+			<div
+				class="lang-options s-routes-dashboard-config-language-section"
+				role="group"
+				aria-labelledby="language-mine-label"
+			>
 				{#each LANGUAGES as lang (lang.code)}
 					<button
 						type="button"
-						class="lang-option"
+						class="lang-option s-routes-dashboard-config-language-section"
 						lang={lang.code}
 						class:active={$locale === lang.code}
 						aria-pressed={$locale === lang.code}
@@ -111,19 +123,30 @@
 		</div>
 
 		{#if isAdmin}
-			<div class="config-row">
-				<div class="row-info">
-					<span class="row-label" id="language-unit-label">{$m.config_language_unit_label}</span>
-					<span class="row-desc">{$m.config_language_unit_desc}</span>
+			<div class="config-row s-routes-dashboard-config-language-section">
+				<div class="row-info s-routes-dashboard-config-language-section">
+					<span
+						class="row-label s-routes-dashboard-config-language-section"
+						id="language-unit-label">{$m.config_language_unit_label}</span
+					>
+					<span class="row-desc s-routes-dashboard-config-language-section"
+						>{$m.config_language_unit_desc}</span
+					>
 					{#if unitError}
-						<span class="row-error" role="alert">{$m.config_language_error}</span>
+						<span class="row-error s-routes-dashboard-config-language-section" role="alert"
+							>{$m.config_language_error}</span
+						>
 					{/if}
 				</div>
-				<div class="lang-options" role="group" aria-labelledby="language-unit-label">
+				<div
+					class="lang-options s-routes-dashboard-config-language-section"
+					role="group"
+					aria-labelledby="language-unit-label"
+				>
 					{#each LANGUAGES as lang (lang.code)}
 						<button
 							type="button"
-							class="lang-option"
+							class="lang-option s-routes-dashboard-config-language-section"
 							lang={lang.code}
 							class:active={unitLanguage === lang.code}
 							aria-pressed={unitLanguage === lang.code}
@@ -138,95 +161,3 @@
 		{/if}
 	</div>
 </div>
-
-<style>
-	.config-section {
-		margin-bottom: 32px;
-	}
-
-	.section-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0 0 14px;
-	}
-
-	.config-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-
-	/* The two controls wrap under their text when the body is narrow. */
-	.config-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		padding: 18px 20px;
-		gap: 12px 20px;
-	}
-
-	.config-row + .config-row {
-		border-top: 1px solid var(--border-color);
-	}
-
-	.row-info {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		flex: 1 1 240px;
-		min-width: 0;
-	}
-
-	.row-label {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		font-weight: var(--fw-medium);
-	}
-	.row-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-	.row-error {
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	/* Toggle buttons, not a dropdown — two options fit on screen, so the
-	   current one can be read without opening anything. */
-	.lang-options {
-		display: flex;
-		gap: 8px;
-		flex-shrink: 0;
-	}
-
-	.lang-option {
-		padding: 8px 16px;
-		min-height: var(--touch-target-min);
-		border-radius: var(--radius-md);
-		border: var(--border-width) solid var(--border-color);
-		background-color: transparent;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-		cursor: pointer;
-		white-space: nowrap;
-		transition:
-			color var(--transition-base),
-			border-color var(--transition-base);
-	}
-	.lang-option:hover:not(:disabled) {
-		color: var(--color-light);
-	}
-	.lang-option.active {
-		border-color: var(--color-light);
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	.lang-option:disabled {
-		cursor: not-allowed;
-	}
-</style>

@@ -20,7 +20,7 @@ plan's images have:
   plan gives the image a new pair id, and `copied_from`: the source's
   manifest relative to the projects root, `<source stem>/metadata/manifest.jsonl`,
   or, for a line that is itself a copy, the original's, as
-  app.core.volume_layout._records_to_copy marks its copies. The fixity index
+  app.core.volume_layout_manifests._records_to_copy marks its copies. The fixity index
   reads a copy as it reads any capture record, so each moved file has its
   digest by its new path and name; the startup repair of a volume's manifest
   counts it as the capture's record; the export bag takes it only for a
@@ -53,7 +53,7 @@ digests the target's copies give. A master for which the source's capture
 records hold no sha256 gets no relocation record, as relocation_of writes
 none.
 
-Colour card shots (app.core.adopt_captures.ShotRename) are carried the
+Colour card shots (app.core.adopt_shots.ShotRename) are carried the
 same way. The target gets a copy of every `calibration` line
 (capture.manifestHandler.CALIBRATION_RECORD_TYPE) of a planned shot's
 capture id whose paths all map to the shot's renames, each
@@ -147,16 +147,9 @@ def _shot_lines(plan, source_lines: list, adopted_at: str) -> tuple:
 
 def _page_lines(plan, source_lines: list, adopted_at: str) -> tuple:
     """(target lines, source lines) for the plan's images (module header)."""
-    from capture.manifestHandler import PREVIEW_DIGEST_RECORD_TYPE, RELOCATION_RECORD_TYPE, is_capture_record
-
     src_root = plan.renames[0].old_path.parent.parent
     tgt_root = plan.renames[0].new_path.parent.parent
-    new_paths = {}
-    for r in plan.renames:
-        for old, new in ((r.old_path, r.new_path), (r.old_preview_path, r.new_preview_path),
-                         (r.old_raw_buffer_path, r.new_raw_buffer_path)):
-            if old is not None and new is not None:
-                new_paths[_key(old, src_root)] = os.path.relpath(new, tgt_root)
+    new_paths = _page_new_paths(plan.renames, src_root, tgt_root)
     new_pair_ids = {r.old_pair_id: r.new_pair_id for r in plan.renames
                     if r.old_pair_id and r.new_pair_id and r.new_pair_id != r.old_pair_id}
     owned = {r.capture_id for r in plan.renames if r.capture_id}
@@ -167,31 +160,62 @@ def _page_lines(plan, source_lines: list, adopted_at: str) -> tuple:
     for line in source_lines:
         if not isinstance(line, dict) or line.get("capture_id") not in owned:
             continue
-        kind = line.get("record_type")
-        capture = is_capture_record(line)
-        if kind == RELOCATION_RECORD_TYPE or not (capture or kind == PREVIEW_DIGEST_RECORD_TYPE):
-            continue
-        entry = copy.deepcopy(line)
-        unmapped = None
-        for f in entry.get("files") or []:
-            if not (isinstance(f, dict) and isinstance(f.get("relative_path"), str)):
-                continue
-            matched = _line_key(f["relative_path"])
-            if capture and f.get("sha256"):
-                digests[(line["capture_id"], matched)] = f["sha256"]
-            if matched not in new_paths:
-                unmapped = f["relative_path"]
-                continue
-            f["relative_path"] = new_paths[matched]
-        if unmapped is not None:
-            if capture:
-                raise ValueError(f"the capture record of {line['capture_id']} names {unmapped}, "
-                                 "which no rename of the plan maps")
+        entry = _page_target_line(line, new_paths, digests)
+        if entry is None:
             continue
         if entry.get("pair_id") in new_pair_ids:
             entry["pair_id"] = new_pair_ids[entry["pair_id"]]
         entry.setdefault("copied_from", provenance)
         target.append(entry)
+    return target, _page_relocations(plan, digests, src_root, adopted_at)
+
+
+def _page_new_paths(renames: list, src_root: Path, tgt_root: Path) -> dict:
+    """{matched old path: new path relative to the target's root} for every file the renames move."""
+    new_paths = {}
+    for r in renames:
+        for old, new in ((r.old_path, r.new_path), (r.old_preview_path, r.new_preview_path),
+                         (r.old_raw_buffer_path, r.new_raw_buffer_path)):
+            if old is not None and new is not None:
+                new_paths[_key(old, src_root)] = os.path.relpath(new, tgt_root)
+    return new_paths
+
+
+def _page_target_line(line: dict, new_paths: dict, digests: dict):
+    """A copy of a capture or preview digest record with its paths rewritten, or None for one left out.
+
+    Records the sha256 each capture record gives a path in `digests`; raises
+    ValueError for a capture record naming a path no rename maps.
+    """
+    from capture.manifestHandler import PREVIEW_DIGEST_RECORD_TYPE, RELOCATION_RECORD_TYPE, is_capture_record
+
+    kind = line.get("record_type")
+    capture = is_capture_record(line)
+    if kind == RELOCATION_RECORD_TYPE or not (capture or kind == PREVIEW_DIGEST_RECORD_TYPE):
+        return None
+    entry = copy.deepcopy(line)
+    unmapped = None
+    for f in entry.get("files") or []:
+        if not (isinstance(f, dict) and isinstance(f.get("relative_path"), str)):
+            continue
+        matched = _line_key(f["relative_path"])
+        if capture and f.get("sha256"):
+            digests[(line["capture_id"], matched)] = f["sha256"]
+        if matched not in new_paths:
+            unmapped = f["relative_path"]
+            continue
+        f["relative_path"] = new_paths[matched]
+    if unmapped is not None:
+        if capture:
+            raise ValueError(f"the capture record of {line['capture_id']} names {unmapped}, "
+                             "which no rename of the plan maps")
+        return None
+    return entry
+
+
+def _page_relocations(plan, digests: dict, src_root: Path, adopted_at: str) -> list:
+    """A relocation record for every image whose capture record gives its master a sha256."""
+    from capture.manifestHandler import RELOCATION_RECORD_TYPE
 
     source = []
     for r in plan.renames:
@@ -207,4 +231,4 @@ def _page_lines(plan, source_lines: list, adopted_at: str) -> tuple:
             "to": os.path.relpath(r.new_path, src_root),
             "relocated_at": adopted_at,
         })
-    return target, source
+    return source

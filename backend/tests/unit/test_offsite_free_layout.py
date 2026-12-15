@@ -32,7 +32,7 @@ def _old_layout_image(db, vol, root, name, data, preview=None):
     master.write_bytes(data)
     if preview is not None:
         master.with_name(f"{master.stem}_preview.jpg").write_bytes(preview)
-    rec = Record(title=name, collection_id=vol.id, capture_mode="single")
+    rec = Record(title=name, volume_id=vol.id, capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename=name, file_path=str(master),
@@ -44,7 +44,7 @@ def _old_layout_image(db, vol, root, name, data, preview=None):
 
 def _hand_freed(db, root):
     """A received old-layout volume whose CR2 master was removed by hand and marked freed; its preview is kept."""
-    from app.core.offsite_free import mark_freed
+    from app.core.offsite_mark_freed import mark_freed
 
     vol = _volume(db)
     img, master = _old_layout_image(db, vol, root, "f1.CR2", b"raw one", preview=b"preview one")
@@ -170,6 +170,7 @@ def test_a_freed_masters_name_taken_after_planning_gets_the_next_name_as_a_move_
 def _crash_after_the_commit(db, monkeypatch):
     """Run the migration and stop it after the batch commits, before the journal is cleared."""
     import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     real = vl.clear_layout_journal
     vl.clear_layout_journal = lambda: None
@@ -177,13 +178,13 @@ def _crash_after_the_commit(db, monkeypatch):
         first = _migrate(db)
     finally:
         vl.clear_layout_journal = real
-    assert vl.read_layout_journal() is not None, "the journal should be left behind"
+    assert vlj.read_layout_journal() is not None, "the journal should be left behind"
     return first
 
 
 @pytest.mark.unit
 def test_replaying_a_committed_freed_batch_changes_nothing(remote, db_session, override_projects_root, monkeypatch):
-    import app.core.volume_layout as vl
+    import app.core.volume_layout_journal as vlj
 
     vol, img, old = _hand_freed(db_session, override_projects_root)
     first = _crash_after_the_commit(db_session, monkeypatch)
@@ -198,7 +199,7 @@ def test_replaying_a_committed_freed_batch_changes_nothing(remote, db_session, o
     assert _image_row(db_session, img.id).file_path == str(new.resolve())
     assert preview.read_bytes() == b"preview one"
     assert sorted(p.name for p in preview.parent.iterdir()) == ["f1_preview.jpg"]
-    assert vl.read_layout_journal() is None
+    assert vlj.read_layout_journal() is None
 
 
 @pytest.mark.unit

@@ -83,11 +83,11 @@ class Project(Base):
     # The capture format every capture into the project's volumes takes, "JPEG"
     # or "RAW+JPEG", on a testing project; None on an ordinary project
     # (check_project_capture_format). It wins over the format the unit stores
-    # for the camera body, for those captures only (app.api.cameras._put_capture_format).
+    # for the camera body, for those captures only (app.api.cameras_capture_records._put_capture_format).
     capture_format = Column(String(16), nullable=True, default=_default_capture_format)
 
     records = relationship("Record", back_populates="project")
-    collections = relationship("Collection", back_populates="project", cascade="all, delete-orphan")
+    volumes = relationship("Volume", back_populates="project", cascade="all, delete-orphan")
 
     @validates("testing", include_removes=True)
     def _testing_is_fixed_at_insert(self, key, value, is_remove):

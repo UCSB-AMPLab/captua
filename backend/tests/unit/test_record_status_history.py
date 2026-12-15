@@ -31,15 +31,15 @@ def _client_as(client, username, role):
     return client
 
 
-def _collection(db_session, name="Tomo 1"):
+def _volume(db_session, name="Tomo 1"):
     from app.models.project import Project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     proj = db_session.query(Project).filter(Project.name == "P").first()
     if proj is None:
         proj = Project(name="P")
         db_session.add(proj)
         db_session.commit()
-    col = Collection(name=name, project_id=proj.id)
+    col = Volume(name=name, project_id=proj.id)
     db_session.add(col)
     db_session.commit()
     db_session.refresh(col)
@@ -49,7 +49,7 @@ def _collection(db_session, name="Tomo 1"):
 def _record(db_session, status="captured", col=None, name="f.jpg"):
     from app.models.record import Record, RecordImage
     rec = Record(title=name, status=status, capture_mode="single",
-                 collection_id=col.id if col else None)
+                 volume_id=col.id if col else None)
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -148,7 +148,7 @@ def test_retaking_a_rejected_record_is_dated(client, db_session, test_project, v
     rec, _ = _record(db_session, status="rejected", col=volume)
     api = _client_as(client, "op", "operator")
 
-    resp = _capture(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     assert _changes(db_session, rec) == [("rejected", "captured", "op")]
@@ -163,7 +163,7 @@ def test_retaking_a_rejected_dual_record_is_dated(client, db_session, test_proje
     db_session.commit()
     api = _client_as(client, "op", "operator")
 
-    resp = _capture_dual(api, test_project.name, collection_id=volume.id, record_id=rec.id)
+    resp = _capture_dual(api, test_project.name, volume_id=volume.id, record_id=rec.id)
     assert resp.status_code == 200, resp.text
 
     assert _changes(db_session, rec) == [("rejected", "captured", "op")]
@@ -204,11 +204,11 @@ def test_emptying_an_approved_record_is_dated(client, db_session):
 
 @pytest.mark.unit
 def test_promotion_dates_every_record_it_hands_over(client, db_session):
-    col = _collection(db_session)
+    col = _volume(db_session)
     recs = [_record(db_session, col=col, name=f"f{i}.jpg")[0] for i in range(3)]
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{col.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{col.id}/promote").status_code == 200
 
     for rec in recs:
         assert _changes(db_session, rec) == [("captured", "in_review", "op")]
@@ -219,12 +219,12 @@ def test_take_back_dates_only_the_records_it_moved(client, db_session):
     """The approved record is excluded by the locked SELECT already, so this
     cannot tell the RETURNING list from the locked ids. The race RETURNING
     guards against needs two Postgres sessions, which SQLite cannot give."""
-    col = _collection(db_session)
+    col = _volume(db_session)
     waiting, _ = _record(db_session, status="in_review", col=col, name="w.jpg")
     approved, _ = _record(db_session, status="approved", col=col, name="a.jpg")
     api = _client_as(client, "op", "operator")
 
-    resp = api.post(f"/collections/{col.id}/take-back")
+    resp = api.post(f"/volumes/{col.id}/take-back")
     assert resp.status_code == 200, resp.text
     assert resp.json()["taken_back"] == 1
 
@@ -237,9 +237,9 @@ def test_take_back_dates_only_the_records_it_moved(client, db_session):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_collection_history_is_newest_first_and_scoped(client, db_session):
-    col = _collection(db_session)
-    other = _collection(db_session, name="Tomo 2")
+def test_volume_history_is_newest_first_and_scoped(client, db_session):
+    col = _volume(db_session)
+    other = _volume(db_session, name="Tomo 2")
     rec, _ = _record(db_session, status="in_review", col=col, name="mine.jpg")
     elsewhere, _ = _record(db_session, status="in_review", col=other, name="theirs.jpg")
     rev = _client_as(client, "rev", "reviewer")
@@ -247,7 +247,7 @@ def test_collection_history_is_newest_first_and_scoped(client, db_session):
     rev.patch(f"/records/{rec.id}/status", json={"status": "in_review"})
     rev.patch(f"/records/{elsewhere.id}/status", json={"status": "approved"})
 
-    resp = rev.get(f"/collections/{col.id}/status-changes")
+    resp = rev.get(f"/volumes/{col.id}/status-changes")
     assert resp.status_code == 200, resp.text
     rows = resp.json()
     assert [(r["record_id"], r["from_status"], r["to_status"]) for r in rows] == [
@@ -258,9 +258,9 @@ def test_collection_history_is_newest_first_and_scoped(client, db_session):
 
 
 @pytest.mark.unit
-def test_collection_history_of_a_missing_collection_is_404(client, db_session):
+def test_volume_history_of_a_missing_volume_is_404(client, db_session):
     api = _client_as(client, "rev", "reviewer")
-    assert api.get("/collections/999999/status-changes").status_code == 404
+    assert api.get("/volumes/999999/status-changes").status_code == 404
 
 
 @pytest.mark.unit
@@ -277,27 +277,27 @@ def test_history_rows_refuse_an_unknown_status(db_session):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("role", ["operator", "admin"])
-def test_collection_history_is_readable_by_every_role(client, db_session, role):
-    col = _collection(db_session)
+def test_volume_history_is_readable_by_every_role(client, db_session, role):
+    col = _volume(db_session)
     rec, _ = _record(db_session, status="in_review", col=col)
     _client_as(client, "rev", "reviewer").patch(
         f"/records/{rec.id}/status", json={"status": "approved"})
 
-    resp = _client_as(client, "someone", role).get(f"/collections/{col.id}/status-changes")
+    resp = _client_as(client, "someone", role).get(f"/volumes/{col.id}/status-changes")
     assert resp.status_code == 200, resp.text
     assert len(resp.json()) == 1
 
 
 @pytest.mark.unit
 def test_a_moved_record_takes_its_history_with_it(client, db_session):
-    a, b = _collection(db_session, "A"), _collection(db_session, "B")
+    a, b = _volume(db_session, "A"), _volume(db_session, "B")
     rec, _ = _record(db_session, status="rejected", col=a)
     api = _client_as(client, "op", "operator")
     assert api.patch(f"/records/{rec.id}/status", json={"status": "captured"}).status_code == 200
-    assert api.patch(f"/records/{rec.id}", json={"collection_id": b.id}).status_code == 200
+    assert api.patch(f"/records/{rec.id}", json={"volume_id": b.id}).status_code == 200
 
-    assert api.get(f"/collections/{a.id}/status-changes").json() == []
-    rows = api.get(f"/collections/{b.id}/status-changes").json()
+    assert api.get(f"/volumes/{a.id}/status-changes").json() == []
+    rows = api.get(f"/volumes/{b.id}/status-changes").json()
     assert [(r["record_id"], r["to_status"]) for r in rows] == [(rec.id, "captured")]
 
 
@@ -324,17 +324,17 @@ def test_deleting_a_record_keeps_its_history(client, db_session):
 
 
 @pytest.mark.unit
-def test_a_deleted_records_history_stays_listed_under_its_collection(client, db_session):
-    col = _collection(db_session)
-    other = _collection(db_session, name="Tomo 2")
+def test_a_deleted_records_history_stays_listed_under_its_volume(client, db_session):
+    col = _volume(db_session)
+    other = _volume(db_session, name="Tomo 2")
     rec, _ = _record(db_session, status="in_review", col=col, name="gone.jpg")
     api = _client_as(client, "adm", "admin")
     assert api.patch(f"/records/{rec.id}/status", json={"status": "approved"}).status_code == 200
     db_session.expire_all()
     assert api.delete(f"/records/{rec.id}").status_code in (200, 204)
 
-    rows = api.get(f"/collections/{col.id}/status-changes").json()
-    assert [(r["record_id"], r["collection_id"], r["to_status"]) for r in rows] == [
+    rows = api.get(f"/volumes/{col.id}/status-changes").json()
+    assert [(r["record_id"], r["volume_id"], r["to_status"]) for r in rows] == [
         (None, col.id, "approved"),
     ]
-    assert api.get(f"/collections/{other.id}/status-changes").json() == []
+    assert api.get(f"/volumes/{other.id}/status-changes").json() == []

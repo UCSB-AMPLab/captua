@@ -5,6 +5,7 @@ import threading
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports
 
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import (
@@ -33,7 +34,7 @@ def test_c_missing_serial_refuses_then_recovers_with_the_same_pin(rig):
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend.list_devices()
     rig.script.settings.pop("serialnumber")
-    with pytest.raises(gb.CameraIdentityError, match="Switch the camera off and on"):
+    with pytest.raises(gphoto2_ports.CameraIdentityError, match="Switch the camera off and on"):
         backend._get_or_open_session(0)
     assert backend._pins == {0: "A"}
     assert not backend._claimed_ports
@@ -49,18 +50,18 @@ def test_e_init_lock_wait_is_bounded(rig, monkeypatch):
     errors = []
 
     def holder():
-        with gb._INIT_LOCK:
+        with gphoto2_init._INIT_LOCK:
             entered.set()
             if not release.wait(2):
                 errors.append("holder not released")
 
     worker = threading.Thread(target=holder, daemon=True)
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .02, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .02, raising=False)
     worker.start()
     try:
         assert entered.wait(1)
         with pytest.raises(RuntimeError, match="Wait and try again"):
-            gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+            gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
         assert not rig.inits and not rig.resets
     finally:
         release.set()
@@ -75,7 +76,7 @@ def test_f_fast_locks_and_config_are_quiet_but_recovery_is_logged(monkeypatch, c
             session = backend._get_or_open_session(0)
             session._get_config("flashmode")
             session._set_config("flashmode", "Off")
-        with gb._wait_log(PORT, "slow config"):
+        with gphoto2_init._wait_log(PORT, "slow config"):
             clock.advance(.251)
     lines = [r.message for r in caplog.records if r.name == gb.__name__ and r.levelno == logging.INFO]
     assert not any("reason=camera lock" in line or "reason=init lock" in line or "config flashmode" in line for line in lines)

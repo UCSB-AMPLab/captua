@@ -20,7 +20,7 @@ const YESTERDAY_1730 = new Date(2026, 9, 23, 17, 30, 0).toISOString();
 
 function volume(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-ahrb-aht-003',
 		uploadable: true,
 		total: 412,

@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 import tests.unit.test_gphoto2_capture_timeout as ct
 from capture.backends import camera_log_lines as cll
 from tests.unit.test_gphoto2_capture_timeout import (
@@ -419,7 +419,7 @@ def _timeout_script():
 
 def test_capture_timeout_writes_the_failing_cameras_lines(monkeypatch, tmp_path):
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, _timeout_script())
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     assert registered == [GP_LOG_DEBUG]
 
     # Camera 1's lines arrive on another thread, inside camera 1's lock.
@@ -450,7 +450,7 @@ def test_capture_timeout_writes_the_failing_cameras_lines(monkeypatch, tmp_path)
 
 def test_a_write_error_does_not_raise_into_the_capture(monkeypatch, tmp_path, caplog):
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, _timeout_script())
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     logs = tmp_path / "logs"
     logs.mkdir()
     (logs / cll.DIR_NAME).write_text("a file where the directory should be")
@@ -465,7 +465,7 @@ def test_switched_off_registers_nothing_and_writes_nothing(monkeypatch, tmp_path
     backend, rec, registered, emit = _logging_backend(
         monkeypatch, tmp_path, _timeout_script(), enabled=False
     )
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     assert registered == []
     with pytest.raises(RuntimeError):
         backend.capture_image(tmp_path / "x.jpg", _config())
@@ -478,7 +478,7 @@ def test_without_a_libgphoto2_log_api_nothing_is_kept_or_written(monkeypatch, tm
     monkeypatch.setattr(settings, "CAMERA_LOG_LINES", True)
     monkeypatch.setattr(settings, "LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(cll, "RECORDER", cll.CameraLogLines())
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     # The plain fake has no gp_log_add_func.
     backend, _ = _make_backend(monkeypatch, _timeout_script())
     assert backend._log_lines is None
@@ -494,7 +494,7 @@ def test_a_session_that_learns_its_serial_after_opening_still_writes_its_lines(
     script = _Script(settings={"shutterspeed": "1/125"},
                      events=[(GP_EVENT_TIMEOUT, None, 0.05)])
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, script)
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     with backend._get_camera_lock(0):
         session = backend._get_or_open_session(0)
         emit("line before the serial was learned")
@@ -551,7 +551,7 @@ def test_a_map_published_during_a_capture_keeps_the_failing_cameras_lines(
     monkeypatch, tmp_path
 ):
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, _timeout_script())
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
 
     def publish_without_camera_0():
         # Another thread's scan: the body has gone from the bus.
@@ -594,7 +594,7 @@ def test_a_closed_session_keeps_its_lines_until_another_body_takes_the_position(
 
 def test_a_bus_scan_inside_a_capture_is_not_kept_for_the_camera(monkeypatch, tmp_path):
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, _timeout_script())
-    monkeypatch.setattr(gb, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
+    monkeypatch.setattr(gphoto2_ptp_session, "_CAPTURE_TIMEOUT_BASE_S", 0.3)
     assert backend._port_map == {}, "the first capture scans under camera 0's lock"
 
     with pytest.raises(RuntimeError, match="timed out|no image after"):
@@ -694,7 +694,7 @@ def test_a_camera_whose_construction_fails_is_released_unattributed(
     monkeypatch, tmp_path, step
 ):
     backend, rec, registered, emit = _logging_backend(monkeypatch, tmp_path, _timeout_script())
-    fake_gp = gb.gp
+    fake_gp = gphoto2_init.gp
 
     def raising(self, *args):
         # The binding's methods are native and leave no Python frame holding
@@ -704,7 +704,7 @@ def test_a_camera_whose_construction_fails_is_released_unattributed(
 
     monkeypatch.setattr(fake_gp.Camera, step, raising)
     _collect_under_another_binding(
-        backend, lambda: gb._init_once(ct.MODEL, ct.PORT, None, may_reset=True)
+        backend, lambda: gphoto2_init._init_once(ct.MODEL, ct.PORT, None, may_reset=True)
     )
     for position in (0, 1):
         assert not any("camera destructor marker" in line for line in rec.lines(position)), (

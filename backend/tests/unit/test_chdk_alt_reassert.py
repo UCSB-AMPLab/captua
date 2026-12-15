@@ -14,7 +14,7 @@ Version: 0.3.0
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_record_mode, chdk_wire
 from capture.camera import CameraConfig
 
 from .chdk_fakes import Body, make_backend, make_pychdk, viewport_frame
@@ -41,7 +41,7 @@ def _backend(monkeypatch, *bodies):
     fake = make_pychdk(*bodies)
     backend = make_backend(monkeypatch, fake)
     clock = Clock()
-    monkeypatch.setattr(cb, "_monotonic", clock)
+    monkeypatch.setattr(chdk_wire, "_monotonic", clock)
     backend.list_devices()
     return backend, fake, clock
 
@@ -86,7 +86,7 @@ def test_previews_within_the_interval_send_none_and_the_next_one_sends_one(
 
     backend.capture_preview(0)
     assert _alts(body) == 1, "the switch asserted it"
-    clock.now += cb._ALT_REASSERT_INTERVAL_S - 1
+    clock.now += chdk_record_mode._ALT_REASSERT_INTERVAL_S - 1
     backend.capture_preview(0)
     assert _alts(body) == 1
     clock.now += 2
@@ -101,11 +101,11 @@ def test_a_capture_resets_the_preview_timer(monkeypatch, tmp_path):
     body = Body(serial="AAA111", card=EVEN_CARD, image=JPEG, frame=viewport_frame())
     backend, _, clock = _backend(monkeypatch, body)
     backend.capture_preview(0)
-    clock.now += cb._ALT_REASSERT_INTERVAL_S - 1
+    clock.now += chdk_record_mode._ALT_REASSERT_INTERVAL_S - 1
     backend.capture_image(tmp_path / "one.jpg", _config())
     assert _alts(body) == 2
 
-    clock.now += cb._ALT_REASSERT_INTERVAL_S - 1
+    clock.now += chdk_record_mode._ALT_REASSERT_INTERVAL_S - 1
     backend.capture_preview(0)
 
     assert _alts(body) == 2, "the capture counted as an assertion"
@@ -165,7 +165,7 @@ def test_a_failed_preview_reassertion_fails_the_preview(monkeypatch):
     body = Body(serial="AAA111", card=EVEN_CARD, frame=viewport_frame())
     backend, _, clock = _backend(monkeypatch, body)
     backend.capture_preview(0)
-    clock.now += cb._ALT_REASSERT_INTERVAL_S + 1
+    clock.now += chdk_record_mode._ALT_REASSERT_INTERVAL_S + 1
     body.lua_error = TimeoutError("Script did not complete within 10.0s")
 
     with pytest.raises(RuntimeError):

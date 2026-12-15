@@ -7,8 +7,7 @@
 	// are shown in the dialog, which stays open. On success the closed record
 	// goes to `onClosed`; the caller takes it off its list or moves the guide on.
 	//
-	// The app has no folio for a record, so the body is the variant without
-	// one (close_body(null)).
+	// No record has a folio, so the body names none (close_body).
 	//
 	// A record that misses one page (missing_side 'left' or 'right') gets the
 	// page wording: title, body, the "elsewhere" reason, what closing does,
@@ -19,7 +18,7 @@
 	// The keyboard stays in the dialog (trapFocus): the focus moves in on
 	// open, Tab wraps inside, and the focus goes back on close.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import {
 		recordsApi,
@@ -92,34 +91,46 @@
 	}
 </script>
 
-<div class="cm-backdrop" use:dismissible={{ onDismiss: cancel, escape: !sending }}>
+<div
+	class="cm-backdrop s-close-missing-dialog"
+	use:dismissible={{ onDismiss: cancel, escape: !sending }}
+>
 	<div
-		class="cm-card dialog-fit"
+		class="cm-card dialog-fit s-close-missing-dialog"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		use:trapFocus
 		aria-labelledby="cm-title"
 	>
-		<div class="cm-head">
-			<h2 class="cm-title" id="cm-title">{isPage ? $m.close_page_title : $m.close_title}</h2>
-			<p class="cm-body">{isPage ? $m.close_page_body : $m.close_body(null)}</p>
+		<div class="cm-head s-close-missing-dialog">
+			<h2 class="cm-title s-close-missing-dialog" id="cm-title">
+				{isPage ? $m.close_page_title : $m.close_title}
+			</h2>
+			<p class="cm-body s-close-missing-dialog">{isPage ? $m.close_page_body : $m.close_body}</p>
 		</div>
 
-		<fieldset class="cm-reasons">
-			<legend class="cm-legend">{$m.close_legend}</legend>
+		<fieldset class="cm-reasons s-close-missing-dialog">
+			<legend class="cm-legend s-close-missing-dialog">{$m.close_legend}</legend>
 			{#each CLOSED_REASONS as r (r)}
-				<label class="cm-reason">
-					<input type="radio" name="cm-reason" value={r} bind:group={reason} disabled={sending} />
-					<span>{reasonLabel[r]}</span>
+				<label class="cm-reason s-close-missing-dialog">
+					<input
+						class="s-close-missing-dialog"
+						type="radio"
+						name="cm-reason"
+						value={r}
+						bind:group={reason}
+						disabled={sending}
+					/>
+					<span class="s-close-missing-dialog">{reasonLabel[r]}</span>
 				</label>
 			{/each}
 		</fieldset>
 
-		<label class="cm-field">
-			<span class="input-label">{$m.close_details}</span>
+		<label class="cm-field s-close-missing-dialog">
+			<span class="input-label s-close-missing-dialog">{$m.close_details}</span>
 			<textarea
-				class="input cm-note"
+				class="input cm-note s-close-missing-dialog"
 				class:input-error={noteMissing}
 				rows="3"
 				bind:value={note}
@@ -127,131 +138,24 @@
 			></textarea>
 		</label>
 		{#if noteMissing}
-			<p class="cm-hint" role="alert">{$m.close_note_required}</p>
+			<p class="cm-hint s-close-missing-dialog" role="alert">{$m.close_note_required}</p>
 		{/if}
 
-		<p class="cm-after">{isPage ? $m.close_page_after_note : $m.close_after_note}</p>
+		<p class="cm-after s-close-missing-dialog">
+			{isPage ? $m.close_page_after_note : $m.close_after_note}
+		</p>
 
 		{#if error}
-			<div class="cm-error" role="alert" aria-live="polite">{error}</div>
+			<div class="cm-error s-close-missing-dialog" role="alert" aria-live="polite">{error}</div>
 		{/if}
 
-		<div class="cm-actions">
-			<button class="btn btn-ghost" onclick={cancel} disabled={sending}>{$m.close_back}</button>
-			<button class="btn btn-primary" onclick={submit} disabled={sending}
+		<div class="cm-actions s-close-missing-dialog">
+			<button class="btn btn-ghost s-close-missing-dialog" onclick={cancel} disabled={sending}
+				>{$m.close_back}</button
+			>
+			<button class="btn btn-primary s-close-missing-dialog" onclick={submit} disabled={sending}
 				>{isPage ? $m.close_page_submit : $m.close_submit}</button
 			>
 		</div>
 	</div>
 </div>
-
-<style>
-	.cm-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 400;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 24px;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-	}
-	.cm-card {
-		width: 100%;
-		max-width: 520px;
-		box-sizing: border-box;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		padding: 28px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		background-color: var(--color-surface-alt);
-		box-shadow: var(--shadow-lg);
-	}
-	.cm-head {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.cm-title {
-		margin: 0;
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.cm-body {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.cm-reasons {
-		margin: 0;
-		padding: 0;
-		border: none;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.cm-legend {
-		padding: 0;
-		margin-bottom: 8px;
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-	}
-	.cm-reason {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		line-height: 1.4;
-		color: var(--color-light);
-		cursor: pointer;
-	}
-	.cm-reason input {
-		flex-shrink: 0;
-		width: 18px;
-		height: 18px;
-		accent-color: var(--color-primary);
-	}
-	.cm-field {
-		display: flex;
-		flex-direction: column;
-	}
-	.cm-note {
-		resize: vertical;
-		min-height: 80px;
-	}
-	.cm-hint {
-		margin: -8px 0 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-	.cm-after {
-		margin: 0;
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface);
-		font-size: var(--text-sm);
-		line-height: 1.5;
-		color: var(--color-light-grey);
-	}
-	.cm-error {
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-error);
-		background-color: var(--color-error-bg);
-		color: var(--color-error);
-		font-size: var(--text-sm);
-	}
-	.cm-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 12px;
-	}
-</style>

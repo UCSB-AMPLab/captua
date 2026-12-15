@@ -1,0 +1,925 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-layout
+   Scoped component sections, the dashboard layout, home page and activity calendar.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/+layout.svelte, scoped by .s-routes-layout
+   ============================================================================ */
+.session-splash.s-routes-layout {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	width: 100vw;
+	height: calc(100vh - var(--banner-h, 0px));
+	background-color: var(--color-bg);
+}
+
+.session-splash.s-routes-layout .spinner:where(.s-routes-layout) {
+	width: 40px;
+	height: 40px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-light);
+	border-radius: 50%;
+	animation: s-routes-layout-splash-spin 0.8s linear infinite;
+}
+
+.splash-text.s-routes-layout {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+.splash-detail.s-routes-layout {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	max-width: 420px;
+	text-align: center;
+	line-height: 1.5;
+	margin: 0;
+	padding: 0 16px;
+}
+
+@keyframes s-routes-layout-splash-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.shell.s-routes-layout {
+	display: flex;
+	width: 100vw;
+	/* Less the banner for a unit that is not answering, while it shows. */
+	height: calc(100vh - var(--banner-h, 0px));
+	background-color: var(--color-bg);
+	overflow: hidden;
+}
+
+/* ── Sidebar ── */
+.sidebar.s-routes-layout {
+	width: 72px; /* collapsed width; `.expanded` widens it */
+	flex-shrink: 0;
+	background-color: var(--color-surface);
+	display: flex;
+	flex-direction: column;
+	transition: width 0.3s ease;
+	overflow: hidden;
+	border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+	margin: 10px 0 10px 10px;
+	height: calc(100vh - 20px - var(--banner-h, 0px));
+	box-shadow: var(--shadow-md);
+	z-index: 20;
+}
+
+.sidebar.expanded.s-routes-layout {
+	width: 216px;
+}
+
+/* Header */
+.s-header.s-routes-layout {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 10px;
+	border-bottom: 1px solid var(--border-color);
+	flex-shrink: 0;
+	min-height: 60px;
+	gap: 8px;
+}
+
+.logo-wrap.s-routes-layout {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+/* The lockup is 3.6 times as wide as it is high: 40px high leaves the
+   collapse button its room in the 216px sidebar. */
+.logo-wrap.s-routes-layout .sidebar-lockup {
+	height: 40px;
+	width: auto;
+	aspect-ratio: 460 / 128;
+	flex-shrink: 0;
+}
+
+.logo-wrap.s-routes-layout .sidebar-mark {
+	width: 40px;
+	height: 40px;
+	flex-shrink: 0;
+}
+
+.collapse-btn.s-routes-layout {
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-sm);
+	background: none;
+	border: 1px solid var(--border-color);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.collapse-btn.s-routes-layout:hover {
+	color: var(--color-light);
+	background-color: rgba(255, 255, 255, 0.05);
+}
+
+.sidebar.s-routes-layout:not(.expanded) .s-item:where(.s-routes-layout) {
+	justify-content: center;
+	padding: 10px 0;
+}
+
+/* Nav */
+.s-nav.s-routes-layout {
+	flex: 1;
+	padding: 8px 6px;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+
+.sidebar.s-routes-layout:not(.expanded) .s-header:where(.s-routes-layout) {
+	flex-direction: column;
+	justify-content: center;
+	padding: 10px 6px;
+	gap: 6px;
+}
+
+.sidebar.s-routes-layout:not(.expanded) .collapse-btn:where(.s-routes-layout) {
+	width: 20px;
+	height: 20px;
+	border: none;
+	opacity: 0.4;
+}
+
+.sidebar.s-routes-layout:not(.expanded) .collapse-btn:where(.s-routes-layout):hover {
+	opacity: 1;
+	background: none;
+}
+
+.s-nav.s-routes-layout::-webkit-scrollbar {
+	width: 0;
+}
+
+.s-section-title.s-routes-layout {
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	padding: 10px 10px 4px;
+	margin: 0;
+	white-space: nowrap;
+	opacity: 0.7;
+}
+
+.s-item.s-routes-layout {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 10px;
+	border-radius: var(--radius-md);
+	text-decoration: none;
+	color: var(--color-light-grey);
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.s-item.s-routes-layout:hover {
+	color: var(--color-light);
+	background-color: rgba(255, 255, 255, 0.04);
+}
+.s-item.active.s-routes-layout {
+	color: var(--color-light);
+	background-color: rgba(90, 140, 98, 0.15);
+}
+
+.active-bar.s-routes-layout {
+	position: absolute;
+	left: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 3px;
+	height: 60%;
+	background-color: var(--color-primary);
+	border-radius: 0 3px 3px 0;
+}
+
+.s-icon.s-routes-layout {
+	width: 22px;
+	height: 22px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	color: var(--color-light-grey);
+}
+
+.s-icon.active-icon.s-routes-layout {
+	color: var(--color-primary);
+}
+
+.s-label.s-routes-layout {
+	font-size: 13px;
+	font-weight: var(--fw-semibold);
+	flex: 1;
+	color: inherit;
+}
+
+.s-badge.s-routes-layout {
+	background-color: var(--color-primary);
+	color: white;
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	flex-shrink: 0;
+}
+
+/* Recaptures waiting (0.2.0): sand, with dark text on the badge. */
+.s-item.is-retake.s-routes-layout,
+.s-item.is-retake.s-routes-layout .s-icon:where(.s-routes-layout) {
+	color: var(--color-highlight);
+}
+.s-item.is-retake.s-routes-layout .s-label:where(.s-routes-layout) {
+	font-weight: var(--fw-bold);
+}
+.s-badge.s-badge-retake.s-routes-layout {
+	background-color: var(--color-highlight);
+	color: var(--color-bg);
+	font-weight: var(--fw-extrabold);
+}
+.s-badge-dot.s-badge-retake.s-routes-layout {
+	background-color: var(--color-highlight);
+}
+
+.visually-hidden.s-routes-layout {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+.s-badge-dot.s-routes-layout {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background-color: var(--color-primary);
+}
+
+/* Footer */
+.s-footer.s-routes-layout {
+	padding: 10px 6px;
+	border-top: 1px solid var(--border-color);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+/* Report a problem and the network status: two rows of the footer, or
+   one row on a short screen with the sidebar expanded. */
+.s-footer-row.s-routes-layout {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+.f-bug.s-routes-layout,
+.f-net.s-routes-layout {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+}
+
+@media (max-height: 520px) {
+	.s-footer-row.s-routes-layout .bug-btn {
+		min-height: var(--touch-target-min);
+	}
+	.sidebar.expanded.s-routes-layout .s-footer-row:where(.s-routes-layout) {
+		flex-direction: row;
+		gap: 6px;
+	}
+	.sidebar.expanded.s-routes-layout .f-net:where(.s-routes-layout) {
+		order: -1;
+		flex: 1 1 auto;
+	}
+	.sidebar.expanded.s-routes-layout .f-bug:where(.s-routes-layout) {
+		flex: 0 0 auto;
+		width: auto;
+	}
+	.sidebar.expanded.s-routes-layout .f-bug:where(.s-routes-layout) .bug-btn {
+		width: var(--touch-target-min);
+		min-width: var(--touch-target-min);
+		padding: 0;
+	}
+	.sidebar.expanded.s-routes-layout .f-bug:where(.s-routes-layout) .bug-btn-label {
+		display: none;
+	}
+}
+
+/* The user row and the collapsed avatar tile are the account menu's
+   triggers: buttons restyled to look like the plain row they replace. */
+.user-row.s-routes-layout {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 4px 4px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: none;
+	font-family: var(--font-family);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+.user-row.s-routes-layout:hover,
+.user-row[aria-expanded='true'].s-routes-layout {
+	background-color: rgba(255, 255, 255, 0.05);
+}
+.user-chevron.s-routes-layout {
+	flex-shrink: 0;
+	margin-left: auto;
+	color: var(--color-light-grey);
+}
+
+.user-av.s-routes-layout {
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: white;
+	font-weight: var(--fw-extrabold);
+	font-size: 13px;
+	flex-shrink: 0;
+}
+
+.user-av-sm.s-routes-layout {
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: white;
+	font-weight: var(--fw-extrabold);
+	font-size: 13px;
+	font-family: var(--font-family);
+	border: none;
+	padding: 0;
+	cursor: pointer;
+}
+.user-av-sm.s-routes-layout:hover,
+.user-av-sm[aria-expanded='true'].s-routes-layout {
+	background-color: var(--color-primary-hover);
+}
+
+.user-text.s-routes-layout {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow: hidden;
+}
+.user-name.s-routes-layout {
+	font-size: 13px;
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.user-role.s-routes-layout {
+	font-size: 11px;
+	color: var(--color-light-grey);
+	text-transform: capitalize;
+}
+.collapsed-testing-badge {
+	align-self: center;
+	margin-bottom: 4px;
+}
+
+.content.s-routes-layout {
+	flex: 1;
+	overflow-y: auto;
+	overflow-x: hidden;
+	min-width: 0;
+	background-color: var(--color-bg);
+}
+
+.content.s-routes-layout::-webkit-scrollbar {
+	width: 4px;
+}
+.content.s-routes-layout::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/+page.svelte, scoped by .s-routes-dashboard-page
+   ============================================================================ */
+.page.s-routes-dashboard-page {
+	padding: 32px;
+}
+.page.overview.s-routes-dashboard-page {
+	container-type: inline-size;
+}
+
+.page-header.s-routes-dashboard-page {
+	margin-bottom: 28px;
+}
+.greeting.s-routes-dashboard-page {
+	font-size: var(--text-h2);
+	font-weight: var(--fw-black);
+	color: var(--color-light);
+	line-height: 1.2;
+	margin: 0 0 4px;
+}
+.subtitle.s-routes-dashboard-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+/* Compact: one column, the blocks in order. */
+.cols.s-routes-dashboard-page,
+.col.s-routes-dashboard-page {
+	display: flex;
+	flex-direction: column;
+	gap: 36px;
+	min-width: 0;
+}
+/* Wide: two columns, the right one as wide as the activity map's card. */
+@container (min-width: 1542px) {
+	.cols.s-routes-dashboard-page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 646px;
+		gap: 32px;
+		align-items: start;
+	}
+}
+
+.section-title.s-routes-dashboard-page {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	line-height: 1.2;
+	margin: 0 0 16px;
+}
+
+/* "Needs attention" is drawn only while one of its notices is. */
+.attention.s-routes-dashboard-page:not(:has([data-attention-notice])) {
+	display: none;
+}
+.notices.s-routes-dashboard-page {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+/* Cameras: one row per camera, then the buttons. */
+.cam-card.s-routes-dashboard-page {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+.cam-row.s-routes-dashboard-page {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 16px;
+	min-height: 60px;
+}
+.cam-row.s-routes-dashboard-page + .cam-row:where(.s-routes-dashboard-page) {
+	border-top: 1px solid var(--border-color);
+}
+.cam-icon.s-routes-dashboard-page {
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-sm);
+	background-color: var(--color-surface-alt-2);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	flex-shrink: 0;
+}
+.cam-info.s-routes-dashboard-page {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+	line-height: 1.35;
+}
+.cam-name.s-routes-dashboard-page {
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.cam-model.s-routes-dashboard-page {
+	font-size: 11px;
+	color: var(--color-light-grey);
+}
+.cam-badge.s-routes-dashboard-page {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	padding: 3px 8px;
+	border-radius: var(--radius-full);
+	flex-shrink: 0;
+	background-color: rgba(171, 183, 183, 0.1);
+	color: var(--color-light-grey);
+	border: 1px solid var(--border-color);
+}
+.cam-badge.ok.s-routes-dashboard-page {
+	background-color: rgba(90, 140, 98, 0.15);
+	color: var(--color-primary);
+	border-color: var(--color-primary);
+}
+.cam-badge.notfound.s-routes-dashboard-page {
+	background-color: rgba(214, 103, 74, 0.12);
+	color: var(--color-error);
+	border-color: var(--color-error);
+}
+.cam-actions.s-routes-dashboard-page {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 16px 16px;
+	border-top: 1px solid var(--border-color);
+}
+.cam-error.s-routes-dashboard-page {
+	margin: 0;
+	padding: 0 16px 16px;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+/* The page's quiet secondary button, at the 44 px minimum. */
+.btn-quiet.s-routes-dashboard-page {
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	cursor: pointer;
+	white-space: nowrap;
+	text-decoration: none;
+	transition: border-color var(--transition-fast);
+}
+.btn-quiet.s-routes-dashboard-page:hover {
+	border-color: var(--color-primary);
+}
+.btn-quiet.s-routes-dashboard-page:disabled {
+	opacity: 0.5;
+	cursor: default;
+	pointer-events: none;
+}
+
+/* Figures */
+.kpi-grid.s-routes-dashboard-page {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 16px;
+}
+.kpi-grid.three.s-routes-dashboard-page {
+	grid-template-columns: repeat(3, 1fr);
+}
+.kpi-card.s-routes-dashboard-page {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px 20px 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	transition: transform var(--transition-base);
+}
+.kpi-card.s-routes-dashboard-page:hover {
+	transform: translateY(-3px);
+}
+.kpi-line.s-routes-dashboard-page {
+	width: 32px;
+	height: 3px;
+	border-radius: var(--radius-full);
+	margin-bottom: 4px;
+}
+.kpi-number.s-routes-dashboard-page {
+	font-size: var(--text-h1);
+	font-weight: var(--fw-extrabold);
+	color: var(--color-light);
+	line-height: 1;
+	margin: 0;
+}
+.kpi-label.s-routes-dashboard-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+.kpi-failed.s-routes-dashboard-page {
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+.testing-overview.s-routes-dashboard-page {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 760px;
+}
+.testing-counts.s-routes-dashboard-page {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-light);
+}
+.testing-go.s-routes-dashboard-page {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-weight: var(--fw-bold);
+	text-decoration: none;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/ActivityCalendar.svelte, scoped by .s-routes-dashboard-activity-calendar
+   ============================================================================ */
+.activity.s-routes-dashboard-activity-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+.act-head.s-routes-dashboard-activity-calendar {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+.act-titles.s-routes-dashboard-activity-calendar {
+	min-width: 0;
+}
+.act-title.s-routes-dashboard-activity-calendar {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.act-subtitle.s-routes-dashboard-activity-calendar {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.act-switch.s-routes-dashboard-activity-calendar {
+	display: flex;
+	gap: 4px;
+	padding: 4px;
+	border-radius: var(--radius-full);
+	background-color: var(--color-surface-alt-2);
+	border: 1px solid var(--border-color);
+}
+.act-switch.s-routes-dashboard-activity-calendar
+	button:where(.s-routes-dashboard-activity-calendar) {
+	min-height: var(--touch-target-min);
+	padding: 0 16px;
+	border: none;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-light-grey);
+	font: inherit;
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+}
+.act-switch.s-routes-dashboard-activity-calendar
+	button[aria-pressed='true']:where(.s-routes-dashboard-activity-calendar) {
+	background-color: var(--color-light);
+	color: var(--color-bg);
+}
+.act-switch.s-routes-dashboard-activity-calendar
+	button:where(.s-routes-dashboard-activity-calendar):focus-visible {
+	outline: 2px solid var(--color-primary-focus);
+	outline-offset: 2px;
+}
+
+.act-card.s-routes-dashboard-activity-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 20px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+}
+.act-error.s-routes-dashboard-activity-calendar {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	color: var(--color-error);
+}
+.act-loading.s-routes-dashboard-activity-calendar {
+	color: var(--color-light-grey);
+}
+
+/* The map scrolls inside its card, never the page. */
+.act-scroll.s-routes-dashboard-activity-calendar {
+	overflow-x: auto;
+	padding-bottom: 4px;
+}
+.act-map.s-routes-dashboard-activity-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: max-content;
+}
+.act-months.s-routes-dashboard-activity-calendar,
+.act-grid.s-routes-dashboard-activity-calendar {
+	--cell: 18px;
+	--gap: 4px;
+}
+.act-months.s-routes-dashboard-activity-calendar {
+	display: grid;
+	grid-template-columns: repeat(26, var(--cell));
+	column-gap: var(--gap);
+	margin-left: 36px;
+	height: 16px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.act-months.s-routes-dashboard-activity-calendar span:where(.s-routes-dashboard-activity-calendar) {
+	white-space: nowrap;
+}
+/* Most month names are wider than a column. In the last column such a
+   label would run past the map's right edge, so it ends at that edge. */
+.act-months.s-routes-dashboard-activity-calendar
+	span.at-end:where(.s-routes-dashboard-activity-calendar) {
+	justify-self: end;
+}
+.act-body.s-routes-dashboard-activity-calendar {
+	display: flex;
+	gap: 8px;
+}
+.act-weekdays.s-routes-dashboard-activity-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 28px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.act-weekdays.s-routes-dashboard-activity-calendar
+	span:where(.s-routes-dashboard-activity-calendar) {
+	height: 18px;
+	line-height: 18px;
+}
+.act-grid.s-routes-dashboard-activity-calendar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+}
+.act-row.s-routes-dashboard-activity-calendar {
+	display: flex;
+	gap: var(--gap);
+}
+
+.act-cell.s-routes-dashboard-activity-calendar {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	border-radius: 4px;
+	box-sizing: border-box;
+}
+.act-cell.is-empty.s-routes-dashboard-activity-calendar {
+	background: transparent;
+}
+.level-0.s-routes-dashboard-activity-calendar {
+	background-color: var(--color-surface-alt-2);
+	border: 1px solid var(--border-color);
+}
+.level-1.s-routes-dashboard-activity-calendar {
+	background-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+.level-2.s-routes-dashboard-activity-calendar {
+	background-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+}
+.level-3.s-routes-dashboard-activity-calendar {
+	background-color: color-mix(in srgb, var(--color-primary) 70%, transparent);
+}
+.level-4.s-routes-dashboard-activity-calendar {
+	background-color: var(--color-primary);
+}
+.act-grid.s-routes-dashboard-activity-calendar
+	.act-cell:where(.s-routes-dashboard-activity-calendar):not(.is-empty) {
+	cursor: default;
+}
+.act-cell.is-shown.s-routes-dashboard-activity-calendar {
+	box-shadow: 0 0 0 2px var(--color-selected);
+}
+.act-cell.s-routes-dashboard-activity-calendar:focus-visible {
+	outline: 2px solid var(--color-selected);
+	outline-offset: 2px;
+}
+.act-swatch.s-routes-dashboard-activity-calendar {
+	width: 14px;
+	height: 14px;
+	border-radius: 3px;
+}
+
+.act-foot.s-routes-dashboard-activity-calendar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+.act-day.s-routes-dashboard-activity-calendar {
+	margin: 0;
+	font-weight: var(--fw-bold);
+}
+.act-legend.s-routes-dashboard-activity-calendar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.act-legend.s-routes-dashboard-activity-calendar
+	span:where(.s-routes-dashboard-activity-calendar):first-child {
+	margin-right: 4px;
+}
+.act-legend.s-routes-dashboard-activity-calendar
+	span:where(.s-routes-dashboard-activity-calendar):last-child {
+	margin-left: 4px;
+}
+
+.act-figures.s-routes-dashboard-activity-calendar {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	max-width: 560px;
+}
+.act-figure.s-routes-dashboard-activity-calendar {
+	gap: 4px;
+	padding: 16px;
+}
+.act-figure-label.s-routes-dashboard-activity-calendar {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-light-grey);
+}
+.act-figure-number.s-routes-dashboard-activity-calendar {
+	font-size: 28px;
+	font-weight: var(--fw-black);
+	font-variant-numeric: tabular-nums;
+}

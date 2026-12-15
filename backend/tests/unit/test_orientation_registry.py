@@ -5,7 +5,7 @@ so it survives reopening the app and rebooting the Pi, rather than being
 sent fresh (and lost) with every capture request.
 
 Also covers concurrent saves: two CameraRegistry instances are constructed per request
-(app/api/cameras.py's _get_camera_registry), and each holds its own snapshot
+(app/api/cameras_devices.py's _get_camera_registry), and each holds its own snapshot
 of the file. Without a reload-modify-save discipline under a shared lock, an
 instance that saves after another would silently clobber the other's change.
 
@@ -230,7 +230,7 @@ def test_effective_orientation_is_90_when_nothing_usable_was_saved(stored):
 
 @pytest.mark.unit
 def test_device_rows_report_the_effective_angle_and_whether_it_was_saved():
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     class _Reg:
         def __init__(self, record):
@@ -308,7 +308,7 @@ def test_the_capture_config_follows_the_role_of_a_never_set_body(record, expecte
 
 @pytest.mark.unit
 def test_device_rows_report_the_role_default_for_a_never_set_body():
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     class _Reg:
         def __init__(self, record):
@@ -332,7 +332,7 @@ def test_device_rows_report_the_role_default_for_a_never_set_body():
 @pytest.mark.unit
 def test_swapping_roles_moves_the_default_and_keeps_a_saved_angle(tmp_path):
     """PUT /cameras/roles rewrites the roles; the rows read after it follow them."""
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     registry_path = tmp_path / "cameras.json"
     registry = CameraRegistry(registry_path=registry_path)
@@ -383,7 +383,7 @@ def test_default_orientation_is_the_role_default(role, expected):
 
 @pytest.mark.unit
 def test_device_rows_carry_the_role_default_whatever_is_saved():
-    from app.api.cameras import _device_infos
+    from app.api.cameras_devices import _device_infos
 
     class _Reg:
         def __init__(self, record):

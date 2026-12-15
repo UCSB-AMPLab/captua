@@ -31,6 +31,8 @@ import types
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
+from capture.backends.errors import CameraNotConnectedError
 
 
 @pytest.fixture(autouse=True)
@@ -261,9 +263,9 @@ def _make_session_cls(fake_gp, gate=None, entered=None):
 
 
 def _make_backend(monkeypatch, fake_gp, session_cls):
-    monkeypatch.setattr(gb, "gp", fake_gp)
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "_PTPSession", session_cls)
+    monkeypatch.setattr(gphoto2_init, "gp", fake_gp)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session, "_PTPSession", session_cls)
     return gb.GPhoto2Backend(logging.getLogger("test-gphoto2-rescan"))
 
 
@@ -543,7 +545,7 @@ def test_pinned_session_fast_path_identifies_a_new_address_before_reopening(monk
     detector.results = [(MODEL, PORT_0_NEW)]
     backend._refresh_port_map()
     # The serial pins this body; an unidentified address cannot occupy its slot.
-    with pytest.raises(gb.CameraNotConnectedError):
+    with pytest.raises(CameraNotConnectedError):
         backend._get_or_open_session(0)
     backend._identify_unknown_ports()
     backend._republish_port_map()

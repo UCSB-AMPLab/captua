@@ -5,7 +5,7 @@ Revises: a5f0306a8f8c
 Create Date: 2026-10-25 18:00:00.000000
 
 Status and QC decisions are asked for by a volume's reference code
-(app.core.fisqua_outbox.volumes_to_poll). Taken from the volume as it is
+(app.core.fisqua_outbox_status.volumes_to_poll). Taken from the volume as it is
 now, a volume sent under its stem (no external_id recorded) and given an
 external_id afterwards would be asked for under a reference Fisqua does not
 know, and the status and decisions for the manifest it holds would be lost.

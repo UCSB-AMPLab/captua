@@ -1,5 +1,5 @@
 // The volume's Fisqua line, under the offsite copy line of the volume view's
-// top bar: read from the same GET /collections/{id}/offsite poll, with no
+// top bar: read from the same GET /volumes/{id}/offsite poll, with no
 // request of its own. Fixtures are shaped as volume_fisqua_state in
 // app/core/fisqua_outbox.py. The catalogue is the default one, Spanish.
 //
@@ -10,12 +10,7 @@ import { userEvent } from 'vitest/browser';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import {
-	collectionsApi,
-	systemApi,
-	type VolumeFisquaState,
-	type VolumeOffsiteState
-} from '$lib/api';
+import { volumesApi, systemApi, type VolumeFisquaState, type VolumeOffsiteState } from '$lib/api';
 import { es } from '$lib/i18n/es';
 import VolumeOffsiteIndicator from './VolumeOffsiteIndicator.svelte';
 // The panel's height cap and scroll live in the design system's stylesheet.
@@ -25,7 +20,7 @@ const MID = '7f0c1f9e-2b1a-4f3e-9a51-3d1f0a2b9c11';
 
 function offsite(fisqua: VolumeFisquaState | null): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-ahrb-aht-003',
 		uploadable: true,
 		total: 10,
@@ -73,7 +68,7 @@ function fisqua(over: Partial<VolumeFisquaState> = {}): VolumeFisquaState {
 let offsiteSpy: ReturnType<typeof vi.spyOn>;
 
 function answer(state: VolumeOffsiteState) {
-	offsiteSpy = vi.spyOn(collectionsApi, 'getOffsiteState').mockResolvedValue(state);
+	offsiteSpy = vi.spyOn(volumesApi, 'getOffsiteState').mockResolvedValue(state);
 }
 
 beforeEach(() => {
@@ -85,7 +80,7 @@ afterEach(() => {
 
 async function shown(state: VolumeOffsiteState) {
 	answer(state);
-	const screen = render(VolumeOffsiteIndicator, { collectionId: 7 });
+	const screen = render(VolumeOffsiteIndicator, { volumeId: 7 });
 	await expect.poll(() => screen.container.querySelector('.offsite-indicator')).not.toBeNull();
 	return screen;
 }
@@ -231,9 +226,9 @@ describe('VolumeFisquaLine', () => {
 			(li) => li.textContent ?? ''
 		);
 		expect(items).toHaveLength(2);
-		expect(items[0]).toContain(es.col_manifest_rule_reference_code_differs);
-		expect(items[1]).toContain(es.col_manifest_rule_sequence_missing);
-		expect(items[1]).toContain(es.col_manifest_records([3]));
+		expect(items[0]).toContain(es.vol_manifest_rule_reference_code_differs);
+		expect(items[1]).toContain(es.vol_manifest_rule_sequence_missing);
+		expect(items[1]).toContain(es.vol_manifest_records([3]));
 		expect(
 			screen.container.querySelector('.fisqua-problems .fisqua-panel-heading')!.textContent
 		).toContain(es.fisqua_problems(2));
@@ -293,9 +288,9 @@ describe('VolumeFisquaLine', () => {
 		expect(items).toHaveLength(2);
 		expect(items[0]).toContain('rionegro/co-x/co-x_0001_L.jpg');
 		expect(items[0]).toContain('cap-1');
-		expect(items[0]).toContain(es.col_role_left);
+		expect(items[0]).toContain(es.vol_role_left);
 		expect(items[0]).toContain(es.fisqua_kind_capture);
-		expect(items[1]).toContain(es.col_role_right);
+		expect(items[1]).toContain(es.vol_role_right);
 		expect(items[1]).toContain(es.fisqua_kind_preview);
 		expect(
 			screen.container.querySelector('[data-fisqua]')!.classList.contains('fisqua-attention')

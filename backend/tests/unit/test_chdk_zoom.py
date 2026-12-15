@@ -19,7 +19,9 @@ import logging
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import (
+    chdk_errors, chdk_record_mode, chdk_wire, chdk_zoom,
+)
 import capture.service as capture_service
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
@@ -62,7 +64,7 @@ def _spy_timeouts(monkeypatch, backend):
     sent = {}
     real = backend._send_lua
 
-    def send(body, code, timeout=cb._LUA_TIMEOUT_S):
+    def send(body, code, timeout=chdk_wire._LUA_TIMEOUT_S):
         sent[code] = timeout
         return real(body, code, timeout)
 
@@ -104,7 +106,7 @@ def test_the_steps_are_read_once_on_entering_record_mode(monkeypatch, tmp_path):
     assert held.zoom_steps == 64
     assert held.zoom_step == 5
     # The steps are read after record mode is confirmed.
-    assert body.lua_calls.index(GET_STEPS) > body.lua_calls.index(cb._MODE_LUA)
+    assert body.lua_calls.index(GET_STEPS) > body.lua_calls.index(chdk_record_mode._MODE_LUA)
     assert _zoom_calls(body) == []
 
 
@@ -144,7 +146,7 @@ def test_a_stored_step_is_applied_on_entering_record_mode(monkeypatch, tmp_path)
     assert body.zoom == 20
     assert _zoom_calls(body) == ["set_zoom(20)"]
     assert _after(body, "set_zoom(20)")[0] == GET_ZOOM, "the step was not confirmed"
-    assert timeouts["set_zoom(20)"] == cb._SET_ZOOM_TIMEOUT_S == 15.0
+    assert timeouts["set_zoom(20)"] == chdk_zoom._SET_ZOOM_TIMEOUT_S == 15.0
     assert backend._body_at(0).zoom_step == 20
     assert len(body.shots) == 1
 
@@ -277,7 +279,7 @@ def test_set_zoom_step_moves_confirms_and_stores(monkeypatch, tmp_path):
     assert backend._body_at(0).in_record_mode is True
     # The lens moved, so any focus lock is released.
     assert body.lua_calls[-3:] == ["set_zoom(30)", GET_ZOOM, "set_aflock(0)"]
-    assert timeouts["set_zoom(30)"] == cb._SET_ZOOM_TIMEOUT_S
+    assert timeouts["set_zoom(30)"] == chdk_zoom._SET_ZOOM_TIMEOUT_S
     assert backend._body_at(0).zoom_step == 30
     stored = _registry(tmp_path).get_camera_by_id(HW_ID)
     assert stored is not None, "an unregistered body was not registered"
@@ -433,7 +435,7 @@ def test_a_different_body_at_the_index_is_not_retried(monkeypatch, tmp_path):
     backend.list_devices()
     fake.bodies = [other]
 
-    with pytest.raises(cb.ZoomFailedError) as exc:
+    with pytest.raises(chdk_errors.ZoomFailedError) as exc:
         backend.set_zoom_step(0, 30)
 
     assert "usb:001,016" in str(exc.value)

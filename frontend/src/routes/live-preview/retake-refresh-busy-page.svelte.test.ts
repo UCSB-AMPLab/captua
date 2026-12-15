@@ -49,7 +49,7 @@ const record = {
 	status: 'rejected',
 	sequence: 1,
 	capture_mode: 'single',
-	collection_id: 9,
+	volume_id: 9,
 	images: []
 };
 
@@ -75,7 +75,7 @@ function serve(capture: () => Promise<Response>) {
 		if (path.endsWith('/records/to-retake/summary')) {
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -101,7 +101,7 @@ const refreshButton = () =>
 
 beforeEach(() => {
 	locale.set('es');
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9&recordId=41';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9&recordId=41';
 	authStore.setSession({
 		id: 1,
 		username: 'operator',

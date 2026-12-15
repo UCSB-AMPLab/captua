@@ -1,7 +1,7 @@
 """How project names are stored and compared, and the namespace reserved for the testing space.
 
 Pure functions, with no database or model imports, so that the models
-(app.models.project, app.models.collection), the list import
+(app.models.project, app.models.volume), the list import
 (app.core.list_import) and the routes use the same rule.
 
 - stored_name: stripped, in NFC; the form a list name is stored under.
@@ -20,7 +20,7 @@ Pure functions, with no database or model imports, so that the models
   project's stored name begins with it, and so does its directory, since
   project_dir_name keeps hyphens and only strips leading dots, and the
   stored name begins with a letter. A volume's stem never holds two
-  hyphens in a row (app.models.collection.FILENAME_STEM_PATTERN), so no
+  hyphens in a row (app.models.volume.FILENAME_STEM_PATTERN), so no
   stem begins with this prefix: testing project directories and testing
   volume stems (app.core.testing_space.series_stem, TESTING_PREFIX and
   digits) are two disjoint series, and a name the testing account chooses

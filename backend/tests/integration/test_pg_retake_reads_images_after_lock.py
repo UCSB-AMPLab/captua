@@ -2,7 +2,7 @@
 
 Under READ COMMITTED, a statement that waits for a row lock re-reads the
 locked row once it has it, but rows it joins come from the snapshot it
-started with. The record's loader (app.api.records._locked_record) therefore
+started with. The record's loader (app.api.records_status._locked_record) therefore
 locks the record row alone and reads the images in a second statement, issued
 once the lock is held. Here one session holds the record's lock while a
 second starts the retake path's locking read and waits; the first then
@@ -48,7 +48,7 @@ def pg(monkeypatch, tmp_path):
     from sqlalchemy.orm import sessionmaker
 
     from app.core.db import Base, DATABASE_URL, init_db
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
@@ -71,10 +71,10 @@ def pg(monkeypatch, tmp_path):
             p = Project(name="P")
             db.add(p)
             db.commit()
-            v = Collection(name="V", project_id=p.id, filename_stem="co-test-v")
+            v = Volume(name="V", project_id=p.id, filename_stem="co-test-v")
             db.add(v)
             db.commit()
-            r = Record(title="r", status="captured", capture_mode="single", collection_id=v.id)
+            r = Record(title="r", status="captured", capture_mode="single", volume_id=v.id)
             db.add(r)
             db.commit()
             a = RecordImage(record_id=r.id, filename="a.jpg", file_path="/a.jpg",
@@ -122,7 +122,7 @@ def _install_app(monkeypatch, tmp_path, Session):
             db.close()
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, **_kw):
+                    include_resolution=False, volume_name=None, **_kw):
         calls.append("single")
         return str(tmp_path / "cap.jpg"), "cap-1", None
 
@@ -133,7 +133,7 @@ def _install_app(monkeypatch, tmp_path, Session):
     monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
     # The cameras' pages are taken as set: tests/unit/test_capture_refusals_set_up.py covers that refusal.
     # Its camera listing is noted as a camera call, so "no camera touched" covers it too.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed",
                         lambda: calls.append("camera_list"))
     monkeypatch.setattr(project_manager_module, "default_camera_config_from_registry",
@@ -226,7 +226,7 @@ def _current_ids(pg):
 
 @pytest.mark.integration
 def test_pg_the_locked_loader_sees_the_images_committed_while_it_waited(pg):
-    from app.api.records import _locked_record
+    from app.api.records_status import _locked_record
 
     holder = _hold_the_record_lock(pg)
     waiter = pg["Session"]()
@@ -262,7 +262,7 @@ def test_pg_a_retake_that_waited_for_another_retake_is_refused(pg):
         holder_pid = _pid(holder)
         client = TestClient(app, raise_server_exceptions=False)
         thread, done, out = _in_a_thread(lambda: client.post("/cameras/capture", json={
-            "project_name": "P", "camera_index": 0, "collection_id": pg["volume"],
+            "project_name": "P", "camera_index": 0, "volume_id": pg["volume"],
             "record_id": pg["record"], "expected_image_ids": [pg["image"]]}))
         # The request's session is opened, and its pid recorded, before it locks anything.
         _until(lambda: pg["request_pids"] or done.is_set(), "the retake to open its session")

@@ -33,6 +33,7 @@ import pytest
 
 import capture.backends.picamera2_backend as pb
 import capture.service as capture_service
+import capture.service_preview as service_preview
 from capture.camera import CameraConfig, IMG_SIZES
 
 pytestmark = pytest.mark.unit
@@ -680,7 +681,7 @@ def test_the_service_passes_the_requested_size_to_the_pi_backend(monkeypatch):
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda index: True)
 
-    data = capture_service.capture_preview_frame(0, "high")
+    data = service_preview.capture_preview_frame(0, "high")
 
     assert data == b"\xff\xd8lores"
     assert len(backend.calls) == 1
@@ -690,7 +691,7 @@ def test_the_service_passes_the_requested_size_to_the_pi_backend(monkeypatch):
 
 def test_the_service_rejects_an_unknown_resolution():
     with pytest.raises(ValueError):
-        capture_service.capture_preview_frame(0, "bogus")
+        service_preview.capture_preview_frame(0, "bogus")
 
 
 def test_a_native_preview_backend_is_called_without_a_size(monkeypatch):
@@ -698,7 +699,7 @@ def test_a_native_preview_backend_is_called_without_a_size(monkeypatch):
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "is_camera_connected", lambda index: True)
 
-    data = capture_service.capture_preview_frame(0, "high")
+    data = service_preview.capture_preview_frame(0, "high")
 
     assert data == b"\xff\xd8native"
     assert backend.calls == [0]

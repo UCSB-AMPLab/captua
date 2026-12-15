@@ -3,7 +3,7 @@
 // store never sees it. There is a session in this tab when there is a user;
 // stores/session.ts decides on arrival whether there is one.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/environment';
@@ -18,7 +18,8 @@ import { signedOutHere } from './signed-out';
 // The array is the source and the type derives from it, not the other way
 // round: the list is needed at runtime to validate the backend's response
 // (isUserRole, below), and two written copies would drift apart.
-export const USER_ROLES = ['admin', 'operator', 'reviewer', 'testing'] as const;
+// `quick_scan` is a quick-scan-only account (NEH-354).
+export const USER_ROLES = ['admin', 'operator', 'reviewer', 'testing', 'quick_scan'] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -38,6 +39,8 @@ export interface AuthUser {
 	is_active: boolean;
 	/** The person's own language; null until they choose one (NEH-336). */
 	language?: 'es' | 'en' | null;
+	/** Whether the account may take quick-scan pictures (NEH-354). */
+	quick_scan?: boolean;
 }
 
 interface AuthState {
@@ -63,7 +66,10 @@ export function readInitialUser(): AuthUser | null {
 			return null;
 		}
 		const u = localStorage.getItem(AUTH_USER_KEY);
-		return u ? JSON.parse(u) : null;
+		const saved = u ? JSON.parse(u) : null;
+		// A saved user whose role the frontend does not know is no session
+		// (NEH-434), as with setSession below.
+		return isUserRole(saved?.role) ? saved : null;
 	} catch {
 		return null;
 	}
@@ -88,8 +94,15 @@ function createAuthStore() {
 		// `signIn` is also the one write the sign-out mark does not stop: with
 		// the mark set, any other write (a check of the cookie, a revalidation,
 		// another tab's late answer) is dropped, read at the moment of writing.
-		setSession(user: AuthUser, options: { signIn?: boolean } = {}) {
-			if (!options.signIn && signedOutHere()) return;
+		// Every path that sets the session comes here, so this is where the role
+		// is checked (NEH-434): a user whose role is not in USER_ROLES is
+		// refused, whether from a sign-in, a check of the cookie or a
+		// revalidation, and a session already open is kept as it was. Returns
+		// whether the user was set; the caller of a refused sign-in or check
+		// closes the session the backend opened (authApi.logout()).
+		setSession(user: AuthUser, options: { signIn?: boolean } = {}): boolean {
+			if (!isUserRole(user?.role)) return false;
+			if (!options.signIn && signedOutHere()) return false;
 			if (browser) {
 				try {
 					localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
@@ -99,6 +112,7 @@ function createAuthStore() {
 				if (options.signIn) clearFocusActivity(user.id);
 			}
 			update((state) => ({ ...state, user }));
+			return true;
 		},
 
 		// Clears this tab's record of the session. Only the backend can remove

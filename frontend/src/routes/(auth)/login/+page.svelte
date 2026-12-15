@@ -29,20 +29,23 @@
 	// this page with loginNotice set: the confirmation is shown above the form,
 	// as a status region, and the notice is cleared when the page is left, so
 	// it is shown for that one visit.
+	// A quick-scan-only account (NEH-354) goes to the quick scan screen
+	// instead of the dashboard (homeFor).
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { authApi, healthApi, usersApi } from '$lib/api';
+	import { authApi, healthApi, usersApi, type User } from '$lib/api';
 	import { classifyLoginError, describeLockout } from '$lib/login-error';
-	import { authStore, isUserRole } from '$lib/stores/auth';
+	import { authStore } from '$lib/stores/auth';
 	import { checkSession, savedUser } from '$lib/stores/session';
 	import { get } from 'svelte/store';
 	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
-	import { pageLife } from '$lib/page-life';
-	import { dismissible } from '$lib/dialog';
+	import { homeFor } from '$lib/unit-mode';
+	import { pageLife, type Operation } from '$lib/page-life';
+	import { dismissible, trapFocus } from '$lib/dialog';
 	import { loginNotice } from '$lib/stores/login-notice';
 	// The logo's descriptor follows the locale inside CaptuaLogo.
 	import CaptuaLogo from '$lib/components/CaptuaLogo.svelte';
@@ -123,12 +126,13 @@
 	// Into the dashboard in `language`: the cookie is written, and the page
 	// is loaded anew when it is not the language already shown.
 	function enterIn(language: Locale) {
+		const home = homeFor(authStore.getUser());
 		if (language !== get(locale)) {
-			switchLanguage(language, '/dashboard');
+			switchLanguage(language, home);
 			return;
 		}
 		storeLanguage(language);
-		goto('/dashboard');
+		goto(home);
 	}
 
 	async function chooseLanguage(language: Locale) {
@@ -138,7 +142,8 @@
 		try {
 			const user = await usersApi.setMyLanguage(language);
 			if (!op.current()) return;
-			if (isUserRole(user?.role)) authStore.setSession(user);
+			// Refused, and nothing changed, when the role is unknown.
+			authStore.setSession(user);
 		} catch (error) {
 			if (!op.current()) return;
 			console.error('[Login] Could not store the language:', error);
@@ -155,6 +160,47 @@
 		} catch {
 			if (!op.current()) return;
 			isConnected = false;
+		}
+	}
+
+	// authStore.setSession checks the role before it opens a session, on
+	// this path and every other (NEH-434). Without the check, a role the
+	// frontend does not know gets in anyway and ends up deciding
+	// navigation and camera permissions (NEH-117).
+	//
+	// A refused session has to be closed: the backend has already set the
+	// cookie, and leaving it means a half-open session with a role the
+	// app does not handle. `authApi.logout()` asks the backend to clear
+	// the cookie and also removes any `auth_user` left over from an
+	// earlier session. Resolves whether the session was opened.
+	async function openSession(userData: User, op: Operation): Promise<boolean> {
+		if (authStore.setSession(userData, { signIn: true })) return true;
+		await authApi.logout();
+		if (!op.current()) return false;
+		console.error('[Login] Unrecognized role:', userData.role);
+		errorMessage = $m.login_error_unknown_role;
+		return false;
+	}
+
+	// Bad credentials, a lockout, a deactivated account and an unreachable
+	// backend each get their own message. The credentials message stays
+	// generic, and it does not cover connection failures.
+	async function showLoginFailure(error: unknown, credentialsChecked: boolean) {
+		const failure = classifyLoginError(error, { credentialsChecked });
+		if (failure === 'credentials') {
+			errorMessage = $m.login_error_bad_credentials;
+		} else if (failure === 'throttled') {
+			// The backend locks the account or this device after repeated
+			// failures, says which in the detail code, and says for how long
+			// in Retry-After (seconds).
+			errorMessage = describeLockout(error, $m).text;
+		} else if (failure === 'inactive') {
+			// The right password of an account an administrator set to Inactive.
+			errorMessage = $m.login_error_account_inactive;
+		} else {
+			errorMessage = $m.login_error_backend_unavailable;
+			// Keep the footer's connection dot consistent with the message.
+			await checkConnection();
 		}
 	}
 
@@ -186,52 +232,17 @@
 
 			// The role `/users/me` returns has to be in `USER_ROLES`
 			// (stores/auth.ts). If the backend adds roles, that list is the only
-			// place to add them — the role check below validates against it.
+			// place to add them — the role check validates against it.
 			const userData = await usersApi.me();
 			if (!op.current()) return;
 
-			// Validate the role before opening a session. Without this check, a
-			// role the frontend does not know gets in anyway and ends up deciding
-			// navigation and camera permissions (NEH-117).
-			//
-			// The session has to be closed: the backend has already set the
-			// cookie, and leaving it means a half-open session with a role the
-			// app does not handle. `authApi.logout()` asks the backend to clear
-			// the cookie and also removes any `auth_user` left over from an
-			// earlier session.
-			if (!isUserRole(userData.role)) {
-				await authApi.logout();
-				if (!op.current()) return;
-				console.error('[Login] Unrecognized role:', userData.role);
-				errorMessage = $m.login_error_unknown_role;
-				return;
-			}
-
-			authStore.setSession(userData, { signIn: true });
+			if (!(await openSession(userData, op))) return;
 
 			if (isLocale(userData.language)) enterIn(userData.language);
 			else askLanguage = true;
 		} catch (error) {
 			if (!op.current()) return;
-			// Bad credentials, a lockout, a deactivated account and an unreachable
-			// backend each get their own message. The credentials message stays
-			// generic, and it does not cover connection failures.
-			const failure = classifyLoginError(error, { credentialsChecked });
-			if (failure === 'credentials') {
-				errorMessage = $m.login_error_bad_credentials;
-			} else if (failure === 'throttled') {
-				// The backend locks the account or this device after repeated
-				// failures, says which in the detail code, and says for how long
-				// in Retry-After (seconds).
-				errorMessage = describeLockout(error, $m).text;
-			} else if (failure === 'inactive') {
-				// The right password of an account an administrator set to Inactive.
-				errorMessage = $m.login_error_account_inactive;
-			} else {
-				errorMessage = $m.login_error_backend_unavailable;
-				// Keep the footer's connection dot consistent with the message.
-				await checkConnection();
-			}
+			await showLoginFailure(error, credentialsChecked);
 			console.error('[Login] Error:', error);
 		} finally {
 			if (op.current()) isLoading = false;
@@ -258,28 +269,28 @@
 	}
 </script>
 
-<div class="login-wrapper" onkeydown={handleKeydown} role="main">
-	<div class="login-card" class:is-loading={isLoading}>
-		<div class="card-logo-area">
+<div class="login-wrapper s-routes-login-page" onkeydown={handleKeydown} role="main">
+	<div class="login-card s-routes-login-page" class:is-loading={isLoading}>
+		<div class="card-logo-area s-routes-login-page">
 			<CaptuaLogo wordmark="descriptor" class="brand-logo" />
 		</div>
 
 		{#if $loginNotice === 'password_changed'}
-			<div class="notice" role="status">
-				<p class="notice-title">{$m.account_password_done_title}</p>
-				<p class="notice-text">{$m.account_password_done}</p>
+			<div class="notice s-routes-login-page" role="status">
+				<p class="notice-title s-routes-login-page">{$m.account_password_done_title}</p>
+				<p class="notice-text s-routes-login-page">{$m.account_password_done}</p>
 			</div>
 		{/if}
 
 		{#if askLanguage}
-			<div class="form-area language-question">
-				<h1 class="question-title">{$m.login_language_title}</h1>
-				<p class="question-text">{$m.login_language_desc}</p>
-				<div class="question-options">
+			<div class="form-area language-question s-routes-login-page">
+				<h1 class="question-title s-routes-login-page">{$m.login_language_title}</h1>
+				<p class="question-text s-routes-login-page">{$m.login_language_desc}</p>
+				<div class="question-options s-routes-login-page">
 					{#each LANGUAGES as lang (lang.code)}
 						<button
 							type="button"
-							class="btn-login"
+							class="btn-login s-routes-login-page"
 							lang={lang.code}
 							onclick={() => chooseLanguage(lang.code)}
 							disabled={savingLanguage}
@@ -290,24 +301,26 @@
 				</div>
 			</div>
 		{:else}
-			<div class="form-area">
-				<div class="field-group">
-					<label class="field-label" for="username">{$m.common_username_label}</label>
-					<div class="input-wrapper">
+			<div class="form-area s-routes-login-page">
+				<div class="field-group s-routes-login-page">
+					<label class="field-label s-routes-login-page" for="username"
+						>{$m.common_username_label}</label
+					>
+					<div class="input-wrapper s-routes-login-page">
 						<svg
-							class="input-icon"
+							class="input-icon s-routes-login-page"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
 							stroke-width="2"
 						>
-							<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-							<circle cx="12" cy="7" r="4" />
+							<path class="s-routes-login-page" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+							<circle class="s-routes-login-page" cx="12" cy="7" r="4" />
 						</svg>
 						<input
 							id="username"
 							type="text"
-							class="input"
+							class="input s-routes-login-page"
 							class:input-error={errorMessage}
 							placeholder={$m.login_username_placeholder}
 							bind:value={username}
@@ -319,23 +332,25 @@
 					</div>
 				</div>
 
-				<div class="field-group">
-					<label class="field-label" for="password">{$m.common_password_label}</label>
-					<div class="input-wrapper">
+				<div class="field-group s-routes-login-page">
+					<label class="field-label s-routes-login-page" for="password"
+						>{$m.common_password_label}</label
+					>
+					<div class="input-wrapper s-routes-login-page">
 						<svg
-							class="input-icon"
+							class="input-icon s-routes-login-page"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
 							stroke-width="2"
 						>
-							<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-							<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+							<rect class="s-routes-login-page" x="3" y="11" width="18" height="11" rx="2" ry="2" />
+							<path class="s-routes-login-page" d="M7 11V7a5 5 0 0 1 10 0v4" />
 						</svg>
 						<input
 							id="password"
 							type={showPassword ? 'text' : 'password'}
-							class="input input-with-action"
+							class="input input-with-action s-routes-login-page"
 							class:input-error={errorMessage}
 							placeholder={$m.login_password_placeholder}
 							bind:value={password}
@@ -344,36 +359,53 @@
 						/>
 						<button
 							type="button"
-							class="input-action-btn"
+							class="input-action-btn s-routes-login-page"
 							onclick={togglePassword}
 							aria-label={showPassword ? $m.common_hide_password : $m.common_show_password}
 						>
 							{#if showPassword}
 								<!-- Crossed-out eye: the password is visible -->
-								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<svg
+									class="s-routes-login-page"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								>
 									<path
+										class="s-routes-login-page"
 										d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"
 									/>
 									<path
+										class="s-routes-login-page"
 										d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"
 									/>
-									<line x1="1" y1="1" x2="23" y2="23" />
+									<line class="s-routes-login-page" x1="1" y1="1" x2="23" y2="23" />
 								</svg>
 							{:else}
 								<!-- Open eye: the password is hidden -->
-								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-									<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-									<circle cx="12" cy="12" r="3" />
+								<svg
+									class="s-routes-login-page"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								>
+									<path
+										class="s-routes-login-page"
+										d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+									/>
+									<circle class="s-routes-login-page" cx="12" cy="12" r="3" />
 								</svg>
 							{/if}
 						</button>
 					</div>
 				</div>
 
-				<div class="row-options">
+				<div class="row-options s-routes-login-page">
 					<button
 						type="button"
-						class="forgot-link"
+						class="forgot-link s-routes-login-page"
 						onclick={handleForgotPassword}
 						disabled={isLoading}
 					>
@@ -382,24 +414,24 @@
 				</div>
 
 				{#if errorMessage}
-					<div class="alert alert-error" role="alert" aria-live="polite">
+					<div class="alert alert-error s-routes-login-page" role="alert" aria-live="polite">
 						<svg
-							class="alert-icon"
+							class="alert-icon s-routes-login-page"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
 							stroke-width="2"
 						>
-							<circle cx="12" cy="12" r="10" />
-							<line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+							<circle class="s-routes-login-page" cx="12" cy="12" r="10" />
+							<line class="s-routes-login-page" x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
 						</svg>
-						<span>{errorMessage}</span>
+						<span class="s-routes-login-page">{errorMessage}</span>
 					</div>
 				{/if}
 
 				<button
 					type="button"
-					class="btn-login"
+					class="btn-login s-routes-login-page"
 					onclick={handleLogin}
 					disabled={isLoading}
 					aria-busy={isLoading}
@@ -411,21 +443,27 @@
 			<!-- /form-area -->
 		{/if}
 
-		<div class="card-footer">
-			<div class="connection-status">
-				<span class="status-dot" class:success={isConnected} class:error={!isConnected}></span>
-				<span class="status-text">{isConnected ? $m.login_connected : $m.login_offline}</span>
+		<div class="card-footer s-routes-login-page">
+			<div class="connection-status s-routes-login-page">
+				<span
+					class="status-dot s-routes-login-page"
+					class:success={isConnected}
+					class:error={!isConnected}
+				></span>
+				<span class="status-text s-routes-login-page"
+					>{isConnected ? $m.login_connected : $m.login_offline}</span
+				>
 			</div>
 			<!-- Bilingual whatever the page's language, as in the first-run wizard. -->
-			<a href="/credits?from=login" class="credits-link"
-				>Credits / <span lang="es">Créditos</span></a
+			<a href="/credits?from=login" class="credits-link s-routes-login-page"
+				>Credits / <span class="s-routes-login-page" lang="es">Créditos</span></a
 			>
 		</div>
 
 		{#if isLoading}
-			<div class="loading-overlay" aria-label={$m.common_loading} role="status">
-				<div class="spinner"></div>
-				<p class="loading-text">{$m.common_loading}</p>
+			<div class="loading-overlay s-routes-login-page" aria-label={$m.common_loading} role="status">
+				<div class="spinner s-routes-login-page"></div>
+				<p class="loading-text s-routes-login-page">{$m.common_loading}</p>
 			</div>
 		{/if}
 	</div>
@@ -436,452 +474,34 @@
 <!-- The popup closes on its Close button, Escape, or a click outside the modal. -->
 {#if showForgotPopup}
 	<div
-		class="popup-backdrop"
+		class="popup-backdrop s-routes-login-page"
 		use:dismissible={{ onDismiss: closeForgotPopup }}
 		role="dialog"
 		aria-modal="true"
 		aria-label={$m.login_forgot_dialog_aria}
 	>
-		<div class="popup-card dialog-fit">
-			<div class="popup-icon-wrapper">
+		<div class="popup-card dialog-fit s-routes-login-page" use:trapFocus>
+			<div class="popup-icon-wrapper s-routes-login-page">
 				<svg
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
 					stroke-width="2"
-					class="popup-icon"
+					class="popup-icon s-routes-login-page"
 				>
-					<circle cx="12" cy="12" r="10" />
-					<line x1="12" y1="8" x2="12" y2="12" />
-					<line x1="12" y1="16" x2="12.01" y2="16" />
+					<circle class="s-routes-login-page" cx="12" cy="12" r="10" />
+					<line class="s-routes-login-page" x1="12" y1="8" x2="12" y2="12" />
+					<line class="s-routes-login-page" x1="12" y1="16" x2="12.01" y2="16" />
 				</svg>
 			</div>
 
-			<h3 class="popup-title">{$m.login_forgot_title}</h3>
+			<h3 class="popup-title s-routes-login-page">{$m.login_forgot_title}</h3>
 
-			<p class="popup-message">{$m.login_forgot_message}</p>
+			<p class="popup-message s-routes-login-page">{$m.login_forgot_message}</p>
 
-			<button type="button" class="popup-close-btn" onclick={closeForgotPopup}>
+			<button type="button" class="popup-close-btn s-routes-login-page" onclick={closeForgotPopup}>
 				{$m.common_close}
 			</button>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.login-wrapper {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 100vh;
-		background-color: var(--color-bg);
-		padding: 24px 16px;
-	}
-
-	.login-card {
-		position: relative;
-		width: 100%;
-		max-width: 370px;
-		background-color: var(--color-surface);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-		box-shadow: var(--shadow-lg);
-	}
-
-	.login-card.is-loading .form-area {
-		pointer-events: none;
-		opacity: 0.5;
-	}
-
-	.card-logo-area {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-		padding: 32px 24px 0;
-	}
-
-	.form-area {
-		padding: 28px 24px 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
-	.field-group {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.field-label {
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-		color: var(--color-light-grey);
-	}
-
-	.input-wrapper {
-		position: relative;
-		display: flex;
-		align-items: center;
-	}
-
-	.input-icon {
-		position: absolute;
-		left: 12px;
-		width: 18px;
-		height: 18px;
-		color: var(--color-light-grey);
-		pointer-events: none;
-	}
-
-	.input-wrapper .input {
-		padding-left: 40px;
-		background-color: var(--color-surface-alt);
-		border-color: #323a31;
-	}
-
-	.input-wrapper .input:focus {
-		border-color: var(--color-primary);
-		outline: none;
-	}
-
-	.input-with-action {
-		padding-right: 44px;
-	}
-
-	.input-action-btn {
-		position: absolute;
-		right: 10px;
-		width: 32px;
-		height: 32px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--color-light-grey);
-		border-radius: var(--radius-sm);
-		transition: color var(--transition-fast);
-	}
-
-	.input-action-btn:hover {
-		color: var(--color-light);
-	}
-	.input-action-btn svg {
-		width: 18px;
-		height: 18px;
-	}
-
-	.input-error {
-		border-color: var(--color-error) !important;
-	}
-
-	/* There is no "remember me" checkbox: the session persists either way
-	   (NEH-152). */
-	.row-options {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 8px;
-	}
-
-	.forgot-link {
-		background: none;
-		border: none;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-secondary);
-		cursor: pointer;
-		padding: 0;
-		transition: opacity var(--transition-fast);
-		white-space: nowrap;
-	}
-
-	.forgot-link:hover {
-		opacity: 0.8;
-	}
-	.forgot-link:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
-	.notice {
-		margin: 0 0 16px;
-		padding: 12px 14px;
-		border: 1px solid rgba(90, 140, 98, 0.4);
-		border-radius: var(--radius-md);
-		background-color: rgba(90, 140, 98, 0.08);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.4;
-	}
-	.notice-title {
-		margin: 0 0 4px;
-		font-weight: var(--fw-bold);
-	}
-	.notice-text {
-		margin: 0;
-		color: var(--color-light-grey);
-	}
-
-	.alert {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 14px;
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-medium);
-	}
-
-	.alert-error {
-		background-color: var(--color-error-bg);
-		border: 1px solid var(--color-error);
-		color: var(--color-error);
-	}
-
-	.alert-icon {
-		width: 18px;
-		height: 18px;
-		flex-shrink: 0;
-	}
-
-	.btn-login {
-		width: 100%;
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		background-color: var(--color-primary);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 14px;
-		min-height: var(--touch-target-lg);
-		cursor: pointer;
-		transition:
-			background-color var(--transition-base),
-			opacity var(--transition-base);
-	}
-
-	.btn-login:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.btn-login:active:not(:disabled) {
-		transform: scale(0.98);
-	}
-	.btn-login:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-		letter-spacing: 0.08em;
-	}
-
-	.card-footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 12px 16px;
-		background-color: rgba(255, 255, 255, 0.03);
-		border-top: 1px solid var(--border-color);
-		min-height: 44px;
-	}
-
-	.credits-link {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		color: var(--color-secondary);
-	}
-
-	.connection-status {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-	}
-
-	.status-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-
-	.status-dot.success {
-		background-color: var(--color-success);
-	}
-	.status-dot.error {
-		background-color: var(--color-error);
-	}
-	.status-text {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-	}
-
-	/* The question for a person with no language yet. */
-	.language-question {
-		gap: 10px;
-	}
-	.question-title {
-		margin: 0;
-		font-size: var(--text-h5);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		text-align: center;
-	}
-	.question-text {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		text-align: center;
-		line-height: 1.45;
-	}
-	.question-options {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.loading-overlay {
-		position: absolute;
-		inset: 0;
-		background-color: rgba(19, 17, 16, 0.65);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 14px;
-		border-radius: var(--radius-xl);
-		z-index: 10;
-		backdrop-filter: blur(2px);
-	}
-
-	.spinner {
-		width: 48px;
-		height: 48px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--color-light);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-
-	.loading-text {
-		font-size: var(--text-base);
-		font-weight: var(--fw-medium);
-		color: var(--color-light);
-		margin: 0;
-	}
-
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.popup-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-		backdrop-filter: blur(3px);
-		animation: fadeIn 0.15s ease;
-	}
-
-	.popup-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 32px 28px;
-		width: 100%;
-		max-width: 320px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 16px;
-		box-shadow: var(--shadow-lg);
-		animation: slideUp 0.2s ease;
-	}
-
-	.popup-icon-wrapper {
-		width: 52px;
-		height: 52px;
-		border-radius: 50%;
-		background-color: rgba(150, 177, 240, 0.12);
-		border: 1px solid var(--color-secondary);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-	}
-
-	.popup-icon {
-		width: 26px;
-		height: 26px;
-		color: var(--color-secondary);
-	}
-
-	.popup-title {
-		font-size: var(--text-h4); /* 20px */
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-		text-align: center;
-	}
-
-	.popup-message {
-		font-size: var(--text-base);
-		color: var(--color-light-grey);
-		text-align: center;
-		line-height: 1.6;
-		margin: 0;
-	}
-
-	.popup-close-btn {
-		width: 100%;
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		background-color: var(--color-primary);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 12px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-		margin-top: 4px;
-		transition: background-color var(--transition-base);
-	}
-
-	.popup-close-btn:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.popup-close-btn:active {
-		transform: scale(0.98);
-	}
-
-	@keyframes fadeIn {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-
-	@keyframes slideUp {
-		from {
-			opacity: 0;
-			transform: translateY(16px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-</style>

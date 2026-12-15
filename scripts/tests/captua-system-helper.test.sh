@@ -32,13 +32,17 @@
 # the work directory, and a timedatectl stub records its arguments, prints a
 # given list for list-timezones, and can make set-timezone fail.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$(dirname "$HERE")/captua-system-helper"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/captua-system-helper-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/captua-system-helper-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0
@@ -176,7 +180,9 @@ make_copy() {   # make_copy <dest> <python3 path> <marker owner uid>
         -e "s#^readonly UPDATE_PAGE_LOCK_WAIT=.*#readonly UPDATE_PAGE_LOCK_WAIT=1#" \
         -e "s#^readonly ZONEINFO_ROOT=.*#readonly ZONEINFO_ROOT=\"$T_ZONEINFO\"#" \
         -e "s#^readonly MOUNTS_ROOT=.*#readonly MOUNTS_ROOT=\"$T_MOUNTS\"#" \
-        -e "/^[[:space:]]*mkdir \(-p -- \"\$canon\"\|-- \"\$PROJECTS_DIR_NEW\"\)/a\\
+        -e "/^[[:space:]]*mkdir -p -- \"\$canon\"/a\\
+[ -z \"\${PREP_HOOK:-}\" ] || \"\$PREP_HOOK\"" \
+        -e "/^[[:space:]]*mkdir -- \"\$PROJECTS_DIR_NEW\"/a\\
 [ -z \"\${PREP_HOOK:-}\" ] || \"\$PREP_HOOK\"" \
         "$HELPER" > "$1"
     chmod +x "$1"

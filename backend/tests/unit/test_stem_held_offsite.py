@@ -9,7 +9,7 @@ captured: its stem cannot be changed or cleared, and the volume cannot be
 deleted. A stem with such keys under it cannot be given to a volume, unless
 every one of them belongs to an image of a record in that volume.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import pytest
@@ -38,9 +38,9 @@ def _project(db):
 
 
 def _volume(db, project, name="Tomo 1", **kw):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name=name, project_id=project.id, **kw)
+    v = Volume(name=name, project_id=project.id, **kw)
     db.add(v)
     db.commit()
     return v
@@ -51,7 +51,7 @@ def _stored_record(db, volume, key):
     from app.models.offsite_object import OffsiteObject
     from app.models.record import Record, RecordImage
 
-    rec = Record(title="f1", collection_id=volume.id, capture_mode="single")
+    rec = Record(title="f1", volume_id=volume.id, capture_mode="single")
     db.add(rec)
     db.commit()
     img = RecordImage(record_id=rec.id, filename="f1.jpg", file_path="/nonexistent/f1.jpg", format="JPG")
@@ -91,7 +91,7 @@ def _emptied_volume(admin, db, key="captua-test/xx-test-001/captures/f1.jpg"):
 def test_patch_refuses_to_change_a_stem_after_its_only_stored_record_was_deleted(admin, db_session, new):
     _, v = _emptied_volume(admin, db_session)
 
-    response = admin.patch(f"/collections/{v.id}", json={"filename_stem": new})
+    response = admin.patch(f"/volumes/{v.id}", json={"filename_stem": new})
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == (
@@ -102,29 +102,29 @@ def test_patch_refuses_to_change_a_stem_after_its_only_stored_record_was_deleted
 
 @pytest.mark.unit
 def test_delete_refuses_a_volume_whose_only_stored_record_was_deleted(admin, db_session):
-    from app.models.collection import STEM_RESERVED_MESSAGE, Collection
+    from app.models.volume import STEM_RESERVED_MESSAGE, Volume
 
     _, v = _emptied_volume(admin, db_session)
 
-    response = admin.delete(f"/collections/{v.id}")
+    response = admin.delete(f"/volumes/{v.id}")
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == STEM_RESERVED_MESSAGE
     db_session.expire_all()
-    assert db_session.get(Collection, v.id) is not None
+    assert db_session.get(Volume, v.id) is not None
 
 
 @pytest.mark.unit
 def test_the_read_schema_says_the_stem_is_reserved(admin, db_session):
     _, v = _emptied_volume(admin, db_session)
 
-    assert admin.get(f"/collections/{v.id}").json()["stem_reserved"] is True
+    assert admin.get(f"/volumes/{v.id}").json()["stem_reserved"] is True
 
 
 @pytest.mark.unit
 def test_the_model_refuses_the_change_and_the_delete_with_a_key_left_by_a_deleted_image(db_session):
     """record_image_id NULL, as Postgres leaves it; SQLite in the suite keeps the dangling id."""
-    from app.models.collection import StemReservedError
+    from app.models.volume import StemReservedError
     from app.models.record import ImmutableFieldError
 
     p = _project(db_session)
@@ -184,18 +184,18 @@ HELD_MESSAGE = ("Images are stored offsite under the file name stem xx-test-777,
 
 @pytest.mark.unit
 def test_post_refuses_a_stem_with_offsite_keys_under_it(admin, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     p = _project(db_session)
     _orphan_key(db_session, "captua-test/xx-test-777/captures/f1.jpg")
 
-    response = admin.post("/collections/", json={"name": "Tomo 9", "project_id": p.id,
+    response = admin.post("/volumes/", json={"name": "Tomo 9", "project_id": p.id,
                                                   "filename_stem": "xx-test-777"})
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == HELD_MESSAGE
     db_session.expire_all()
-    assert db_session.query(Collection).filter(Collection.filename_stem == "xx-test-777").first() is None
+    assert db_session.query(Volume).filter(Volume.filename_stem == "xx-test-777").first() is None
 
 
 @pytest.mark.unit
@@ -205,7 +205,7 @@ def test_patch_refuses_a_stem_with_offsite_keys_under_it(admin, db_session, befo
     v = _volume(db_session, p, filename_stem=before)
     _orphan_key(db_session, "earlier-tenant/xx-test-777/captures/f1.jpg")
 
-    response = admin.patch(f"/collections/{v.id}", json={"filename_stem": "xx-test-777"})
+    response = admin.patch(f"/volumes/{v.id}", json={"filename_stem": "xx-test-777"})
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == HELD_MESSAGE
@@ -221,11 +221,11 @@ def test_a_stem_released_around_the_model_is_not_given_to_another_volume(admin, 
     p, v = _emptied_volume(admin, db_session, key="captua-test/xx-test-777/captures/f1.jpg")
     volume_id = v.id
     db_session.expunge(v)
-    db_session.execute(sa.text("DELETE FROM collections WHERE id = :i"), {"i": volume_id})
+    db_session.execute(sa.text("DELETE FROM volumes WHERE id = :i"), {"i": volume_id})
     db_session.commit()
     other = _volume(db_session, p, name="Tomo 2")
 
-    response = admin.patch(f"/collections/{other.id}", json={"filename_stem": "xx-test-777"})
+    response = admin.patch(f"/volumes/{other.id}", json={"filename_stem": "xx-test-777"})
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == HELD_MESSAGE
@@ -239,10 +239,10 @@ def test_a_volume_takes_back_a_stem_whose_keys_are_all_its_own(admin, db_session
     p = _project(db_session)
     v = _volume(db_session, p, filename_stem="xx-test-777")
     _stored_record(db_session, v, "captua-test/xx-test-777/captures/f1.jpg")
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
     db_session.commit()
 
-    response = admin.patch(f"/collections/{v.id}", json={"filename_stem": "xx-test-777"})
+    response = admin.patch(f"/volumes/{v.id}", json={"filename_stem": "xx-test-777"})
 
     assert response.status_code == 200, response.text
 
@@ -255,10 +255,10 @@ def test_a_volume_does_not_take_a_stem_with_keys_beyond_its_own(admin, db_sessio
     v = _volume(db_session, p, filename_stem="xx-test-777")
     _stored_record(db_session, v, "captua-test/xx-test-777/captures/f1.jpg")
     _orphan_key(db_session, "captua-test/xx-test-777/captures/f2.jpg")
-    db_session.execute(sa.text("UPDATE collections SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
+    db_session.execute(sa.text("UPDATE volumes SET filename_stem = NULL WHERE id = :i"), {"i": v.id})
     db_session.commit()
 
-    response = admin.patch(f"/collections/{v.id}", json={"filename_stem": "xx-test-777"})
+    response = admin.patch(f"/volumes/{v.id}", json={"filename_stem": "xx-test-777"})
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["message"] == HELD_MESSAGE

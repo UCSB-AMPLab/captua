@@ -9,7 +9,7 @@
 // No import of api.ts, so the tests run in plain node: errors are matched by
 // shape (`status`, `detail`, `message`).
 //
-// Version: 0.1.0-beta
+// Version: 0.5.0
 
 export const REJECTION_COMMENT_MAX_LENGTH = 2000;
 
@@ -30,12 +30,13 @@ export function isCommentTooLong(error: unknown): boolean {
 	if (typeof error !== 'object' || error === null) return false;
 	const e = error as { status?: unknown; detail?: unknown; message?: unknown };
 	if (e.status !== 422) return false;
-	if (Array.isArray(e.detail)) {
-		for (const item of e.detail) {
-			if (typeof item !== 'object' || item === null) continue;
-			const loc = (item as { loc?: unknown }).loc;
-			if (Array.isArray(loc) && loc.includes('comment')) return true;
-		}
-	}
+	if (Array.isArray(e.detail) && e.detail.some(namesComment)) return true;
 	return typeof e.message === 'string' && e.message.includes('at most 2,000 characters');
+}
+
+/** Whether one entry of FastAPI's 422 list is about the `comment` field. */
+function namesComment(item: unknown): boolean {
+	if (typeof item !== 'object' || item === null) return false;
+	const loc = (item as { loc?: unknown }).loc;
+	return Array.isArray(loc) && loc.includes('comment');
 }

@@ -1,0 +1,56 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: 3 object(s) are stored offsite under keys other than captua-test/xx-test-001/captures/<file> and captua-test/xx-test-001/previews/<file>_preview.jpg (records 2, 3, 7): captua-test/xx-other-002/captures/xx-test-001-img_0002_c0.jpg; captua-test/xx-test-001/captures/sub/xx-test-001-img_0003_c0.jpg; captua-test/xx-test-001/captures/. Offsite keys never change, so those records have to be captured again. 2 image(s) are stored offsite under names not of the form xx-test-001-img_<nnnn>_c<n>.<ext> (records 4, 5): folio_001.jpg; xx-test-001-img_0005_c0_img9.jpg. Offsite keys never change, so those records have to be captured again. More than one image is stored under the name xx-test-001-img_0001_c0 (records 1, 6), and Fisqua names each page by it. Those records have to be captured again. The capture manifest holds no valid sha256 for 2 image(s) (records 8, 9). The manifest is never built from recomputed digests; run the integrity check on the volume and resolve what it reports.",
+ "problems": [
+  {
+   "rule": "key_outside",
+   "message": "3 object(s) are stored offsite under keys other than captua-test/xx-test-001/captures/<file> and captua-test/xx-test-001/previews/<file>_preview.jpg (records 2, 3, 7): captua-test/xx-other-002/captures/xx-test-001-img_0002_c0.jpg; captua-test/xx-test-001/captures/sub/xx-test-001-img_0003_c0.jpg; captua-test/xx-test-001/captures/. Offsite keys never change, so those records have to be captured again.",
+   "record_ids": [
+    2,
+    3,
+    7
+   ],
+   "image_ids": [
+    3,
+    4,
+    8
+   ]
+  },
+  {
+   "rule": "filename_form",
+   "message": "2 image(s) are stored offsite under names not of the form xx-test-001-img_<nnnn>_c<n>.<ext> (records 4, 5): folio_001.jpg; xx-test-001-img_0005_c0_img9.jpg. Offsite keys never change, so those records have to be captured again.",
+   "record_ids": [
+    4,
+    5
+   ],
+   "image_ids": [
+    5,
+    6
+   ]
+  },
+  {
+   "rule": "page_key_repeated",
+   "message": "More than one image is stored under the name xx-test-001-img_0001_c0 (records 1, 6), and Fisqua names each page by it. Those records have to be captured again.",
+   "record_ids": [
+    1,
+    6
+   ],
+   "image_ids": [
+    1,
+    7
+   ]
+  },
+  {
+   "rule": "sha256_missing",
+   "message": "The capture manifest holds no valid sha256 for 2 image(s) (records 8, 9). The manifest is never built from recomputed digests; run the integrity check on the volume and resolve what it reports.",
+   "record_ids": [
+    8,
+    9
+   ],
+   "image_ids": [
+    9,
+    10
+   ]
+  }
+ ]
+}

@@ -4,7 +4,7 @@
 // backend no longer knows the id, or the check gives up: 180 s of failed
 // asks, or 15 minutes while the backend says the capture is still running.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -380,6 +380,18 @@ describe('checkCaptureRequest: asks the backend for the capture saved under its 
 		expect(c.settled()).toBeNull();
 		await vi.advanceTimersByTimeAsync(CHECK_WINDOW_MS - CHECK_INTERVAL_MS * 2);
 		expect(c.settled()).toEqual({ kind: 'unknown', retry: true });
+	});
+
+	it('an answer that is not an object, or a 410 with another code, counts as a failed ask', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const other410 = new ApiError('Gone.', 410, { code: 'other', message: 'Gone.' });
+		const { lookup } = asker([null, other410, stored(5, [50])]);
+		const c = start(lookup);
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS * 2);
+		expect(c.settled()).toBeNull();
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
+		expect(c.settled()).toEqual({ kind: 'stored', answer: stored(5, [50]) });
+		vi.restoreAllMocks();
 	});
 
 	it('stops when its signal aborts, and leaves no timer behind', async () => {
@@ -823,6 +835,105 @@ describe('runPageCapture: the id, and the check after a timeout (NEH-401)', () =
 		expect(d.sent[1]).toMatch(UUID);
 		expect(d.sent[0]).not.toBe(d.sent[1]);
 		expect(d.opts.lookup).not.toHaveBeenCalled();
+	});
+
+	it('the order of the notices, the check and the capturing flag for an answer found by the check', async () => {
+		const d = deps();
+		d.failWith(new ApiError('HTTP 504', 504));
+		d.answers.push(stored(7, [70]));
+		const outcome = runPageCapture(d.opts);
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
+		await expect(outcome).resolves.toEqual({ result: stored(7, [70]) });
+		expect(d.notices).toEqual([null, null, 'maybe_saved', 'found']);
+		expect(d.opts.onCheck.mock.calls.map(([c]) => c === null)).toEqual([false, true]);
+		expect(d.opts.onCapturing.mock.calls).toEqual([[true], [false]]);
+	});
+
+	it('an answer that arrives once the screen has left: null, the record not added', async () => {
+		const d = deps();
+		let here = true;
+		d.opts.send = vi.fn(async () => {
+			here = false;
+			return { success: true, record_id: 5, image_ids: [50] };
+		});
+		await expect(runPageCapture({ ...d.opts, current: () => here })).resolves.toBeNull();
+		expect(d.known.hasRecord(5)).toBe(false);
+		expect(d.notices).toEqual([null]);
+		expect(d.gate.isBusy()).toBe(false);
+	});
+
+	it('an answer with success false is returned, and its record not added', async () => {
+		const d = deps();
+		d.opts.send = vi.fn(async () => ({ success: false, record_id: 5 }));
+		await expect(runPageCapture(d.opts)).resolves.toEqual({
+			result: { success: false, record_id: 5 }
+		});
+		expect(d.known.hasRecord(5)).toBe(false);
+	});
+
+	it('another failure is thrown on with no check; once the screen has left, nothing is', async () => {
+		const d = deps();
+		const boom = new ApiError('HTTP 500', 500);
+		d.failWith(boom);
+		await expect(runPageCapture(d.opts)).rejects.toBe(boom);
+		expect(d.opts.onCheck).not.toHaveBeenCalled();
+		expect(d.notices).toEqual([null, null]);
+		let here = true;
+		d.opts.send = vi.fn(async () => {
+			here = false;
+			throw boom;
+		});
+		await expect(runPageCapture({ ...d.opts, current: () => here })).resolves.toBeNull();
+		expect(d.opts.lookup).not.toHaveBeenCalled();
+	});
+
+	it('a check stopped through its controller: null, and the gate free', async () => {
+		const d = deps();
+		d.failWith(new ApiError('HTTP 504', 504));
+		d.answers.push(running);
+		d.opts.onCheck = vi.fn((c: AbortController | null) => c?.abort());
+		const outcome = runPageCapture(d.opts);
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
+		await expect(outcome).resolves.toBeNull();
+		expect(d.opts.onCheck).toHaveBeenLastCalledWith(null);
+		expect(d.gate.isBusy()).toBe(false);
+	});
+
+	it('a re-read that fails is logged, and the outcome is still unknown', async () => {
+		const d = deps();
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		d.failWith(new ApiError('HTTP 504', 504));
+		d.answers.push(noRoute());
+		const failure = new Error('read failed');
+		d.opts.reread = vi.fn(async () => {
+			throw failure;
+		});
+		const caught = runPageCapture(d.opts).catch((e) => e);
+		await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS);
+		expect(await caught).toBeInstanceOf(CaptureOutcomeUnknown);
+		expect(log).toHaveBeenCalledWith(
+			'[capture-check] The records could not be read again:',
+			failure
+		);
+		log.mockRestore();
+	});
+
+	it('an answer stored in the background once the screen has left is not handed over', async () => {
+		const d = deps();
+		let here = true;
+		d.failWith(new ApiError('HTTP 504', 504));
+		d.answers.push(new TypeError('Failed to fetch'));
+		const caught = runPageCapture({ ...d.opts, current: () => here }).catch((e) => e);
+		await vi.advanceTimersByTimeAsync(CHECK_WINDOW_MS);
+		const unknown = (await caught) as CaptureOutcomeUnknown;
+		const cleared = vi.fn();
+		unknown.whenFound(cleared);
+		here = false;
+		d.answers.splice(0, d.answers.length, stored(12, [120]));
+		await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+		expect(d.opts.onReconciled).not.toHaveBeenCalled();
+		expect(d.known.hasRecord(12)).toBe(false);
+		expect(cleared).not.toHaveBeenCalled();
 	});
 
 	for (const [name, error] of [

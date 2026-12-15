@@ -1,4 +1,4 @@
-# Version: 0.1.0-beta
+# Version: 0.5.0
 
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Optional, Union
@@ -127,7 +127,7 @@ def _relative_capture_path(file_path: Union[str, Path], project_root: Optional[P
     """Path of a captured file relative to the project root.
 
     Keeps the manifest's paths in the same tree as the images (including any
-    collection subdir). Falls back to images/main/<name> when the file is not
+    volume subdir). Falls back to images/main/<name> when the file is not
     under project_root.
     """
     p = Path(file_path)
@@ -192,6 +192,68 @@ def generate_manifest_project(
         default_camera_config=default_camera_config
     )
 
+def _default_roles(count: int) -> List[str]:
+    """The roles a record's files take when the caller names none: single, left/right, or cam0..camN."""
+    if count == 1:
+        return ["single"]
+    if count == 2:
+        return ["left", "right"]
+    return [f"cam{i}" for i in range(count)]
+
+
+def _capture_file(role: str, path, mimetype: str, project_root: Optional[Path],
+                  rotate_deg: Optional[int]) -> CaptureFile:
+    """The files entry for one written file: its size, then its digest, read from disk."""
+    return CaptureFile(
+        role=role,
+        relative_path=_relative_capture_path(path, project_root),
+        bytes=os.path.getsize(path),
+        mimetype=mimetype,
+        sha256=compute_sha256(path),
+        rotate_deg=rotate_deg,
+    )
+
+
+def _master_mimetype(path, config) -> str:
+    """A master's mimetype: a RAW master's by its suffix (app.core.paths.raw_media_type), any other `image/<encoding>`.
+
+    A body that writes a RAW master captures with the encoding "jpg", so
+    the encoding names the type of a JPEG master only.
+    """
+    from app.core.paths import raw_media_type
+
+    return raw_media_type(Path(path)) or f"image/{config.encoding}"
+
+
+def _files_of_capture(path, config, role: str, project_root: Optional[Path]) -> List[CaptureFile]:
+    """The files entries one camera's capture adds to a record, in order.
+
+    `path` is the master, or a (JPEG, raw buffer) tuple for a multi-format
+    capture: the JPEG under the role, the raw buffer under `<role>_raw`. A
+    RAW master, or a raw buffer, with a `_preview.jpg` sidecar is followed
+    by its `<role>_preview` entry.
+    """
+    rotate_deg = recorded_rotation(config)
+    if isinstance(path, tuple):
+        jpeg_path, raw_path = path
+        files = [_capture_file(role, jpeg_path, f"image/{config.encoding}", project_root, rotate_deg)]
+        # Note: Using .raw extension due to picamera2 DNG save bug
+        # Contains compressed raw sensor data (Pi 5) or packed pixels (Pi 4)
+        files.append(_capture_file(f"{role}_raw", raw_path, "application/octet-stream",
+                                   project_root, rotate_deg))
+        master = raw_path
+    else:
+        files = [_capture_file(role, path, _master_mimetype(path, config), project_root, rotate_deg)]
+        master = path
+    # A RAW master's preview is the image Fisqua's pipeline reads
+    # (exchange contract 1.1, section 4), so its digest is recorded
+    # here, with the master's, rather than in a record of its own.
+    preview = _preview_file(master, role, project_root, rotate_deg)
+    if preview is not None:
+        files.append(preview)
+    return files
+
+
 def generate_manifest_record(
     project_name: str,
     img_paths: list,
@@ -218,61 +280,24 @@ def generate_manifest_record(
     
     Returns:
         CaptureRecord object
+
+    Raises:
+        ValueError: img_paths, cam_configs and roles differ in length. It
+            is raised before any file is read, so no record, and no
+            manifest line, is made from lists that disagree.
     """
     if roles is None:
-        if len(img_paths) == 1:
-            roles = ["single"]
-        elif len(img_paths) == 2:
-            roles = ["left", "right"]
-        else:
-            roles = [f"cam{i}" for i in range(len(img_paths))]
-    
-    # Handle both single paths and multi-format (JPEG+raw) tuples
-    files = []
-    for i, (path, config, role) in enumerate(zip(img_paths, cam_configs, roles)):
-        rotate_deg = recorded_rotation(config)
-        # Check if path is a tuple (multi-format: JPEG + raw buffer)
-        if isinstance(path, tuple):
-            jpeg_path, raw_path = path
-            
-            files.append(CaptureFile(
-                role=role,
-                relative_path=_relative_capture_path(jpeg_path, project_root),
-                bytes=os.path.getsize(jpeg_path),
-                mimetype=f"image/{config.encoding}",
-                sha256=compute_sha256(jpeg_path),
-                rotate_deg=rotate_deg,
-            ))
+        roles = _default_roles(len(img_paths))
+    if not len(img_paths) == len(cam_configs) == len(roles):
+        raise ValueError(
+            f"A capture record needs one camera and one role for each file: got "
+            f"{len(img_paths)} files, {len(cam_configs)} cameras, {len(roles)} roles"
+        )
 
-            # Note: Using .raw extension due to picamera2 DNG save bug
-            # Contains compressed raw sensor data (Pi 5) or packed pixels (Pi 4)
-            files.append(CaptureFile(
-                role=f"{role}_raw",
-                relative_path=_relative_capture_path(raw_path, project_root),
-                bytes=os.path.getsize(raw_path),
-                mimetype="application/octet-stream",  # Binary raw sensor data
-                sha256=compute_sha256(raw_path),
-                rotate_deg=rotate_deg,
-            ))
-            preview = _preview_file(raw_path, role, project_root, rotate_deg)
-            if preview is not None:
-                files.append(preview)
-        else:
-            files.append(CaptureFile(
-                role=role,
-                relative_path=_relative_capture_path(path, project_root),
-                bytes=os.path.getsize(path),
-                mimetype=f"image/{config.encoding}",
-                sha256=compute_sha256(path),
-                rotate_deg=rotate_deg,
-            ))
-            # A RAW master's preview is the image Fisqua's pipeline reads
-            # (exchange contract 1.1, section 4), so its digest is recorded
-            # here, with the master's, rather than in a record of its own.
-            preview = _preview_file(path, role, project_root, rotate_deg)
-            if preview is not None:
-                files.append(preview)
-    
+    files = []
+    for path, config, role in zip(img_paths, cam_configs, roles):
+        files.extend(_files_of_capture(path, config, role, project_root))
+
     cameras = []
     for config in cam_configs:
         # Key metadata by camera_index so an asymmetric-None result never misattributes it
@@ -282,14 +307,13 @@ def generate_manifest_record(
             config=config.to_dict(),
             camera_controls_metadata=metadata
         ))
-    
+
     timing = {}
-    if times:
-        for i, t in enumerate(times):
-            timing[f'camera{i+1}_seconds'] = t
+    for i, t in enumerate(times or ()):
+        timing[f'camera{i+1}_seconds'] = t
     if stagger is not None:
         timing['stagger_ms'] = stagger
-    
+
     return CaptureRecord(
         project_name=project_name,
         pair_id=pair_id,
@@ -363,12 +387,20 @@ PREVIEW_DIGEST_RECORD_TYPE = "preview_digest"
 # not a page: no record or image row is ever made from this line.
 CALIBRATION_RECORD_TYPE = "calibration"
 
-# Records that carry a capture id but are not capture records: the fixity
-# index reads them, but the export bag, the startup repair of a volume's
-# manifest, a rebuild from disk and the index's set of captured ids do not
-# count them.
+# The page roles of a volume exchanged by an administrator
+# (app.core.page_exchange), written after the exchange is committed:
+# `{"record_type": "role_exchange", "exchanged_at", "exchanged_by",
+# "records", "images", "image_ids", "colour_card_shots",
+# "colour_card_shot_ids"}`. It carries no capture id. The capture records
+# keep the roles written at capture time; the rows hold the roles now.
+ROLE_EXCHANGE_RECORD_TYPE = "role_exchange"
+
+# Records that are not capture records: the fixity index reads those that
+# carry a capture id, but the export bag, the startup repair of a volume's
+# manifest, a rebuild from disk, an adoption's copies and the index's set of
+# captured ids do not count them.
 NON_CAPTURE_RECORD_TYPES = frozenset({RELOCATION_RECORD_TYPE, PREVIEW_DIGEST_RECORD_TYPE,
-                                      CALIBRATION_RECORD_TYPE})
+                                      CALIBRATION_RECORD_TYPE, ROLE_EXCHANGE_RECORD_TYPE})
 
 
 def is_capture_record(entry) -> bool:
@@ -487,5 +519,19 @@ def append_calibration_record(volume_root: Path, payload: Dict) -> None:
     metadata_dir = volume_root / "metadata"
     metadata_dir.mkdir(parents=True, exist_ok=True)
     line = (json.dumps({"record_type": CALIBRATION_RECORD_TYPE, **payload}, ensure_ascii=False) + "\n").encode("utf-8")
+    with _manifest_append_lock:
+        _append_line(metadata_dir / "manifest.jsonl", line)
+
+
+def append_role_exchange_record(volume_root: Path, payload: Dict) -> None:
+    """Append a page exchange's line (ROLE_EXCHANGE_RECORD_TYPE) to a volume's capture manifest.
+
+    `payload` carries every key but `record_type`, which is set here. One
+    O_APPEND write, fsynced, a newline first if the last line is torn, as
+    append_manifest_record writes. Raises OSError when it cannot be written.
+    """
+    metadata_dir = volume_root / "metadata"
+    metadata_dir.mkdir(parents=True, exist_ok=True)
+    line = (json.dumps({"record_type": ROLE_EXCHANGE_RECORD_TYPE, **payload}, ensure_ascii=False) + "\n").encode("utf-8")
     with _manifest_append_lock:
         _append_line(metadata_dir / "manifest.jsonl", line)

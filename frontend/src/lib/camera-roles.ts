@@ -26,7 +26,7 @@
 //
 // No import of api.ts values, so the tests run in plain node.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import type { CameraDevice, CameraSetup } from './api';
 
@@ -38,24 +38,34 @@ export type WhichScreen =
 	| { kind: 'ask'; reason: AskReason }
 	| { kind: 'port'; left: CameraDevice; right: CameraDevice };
 
+/**
+ * Why the operator is asked which camera takes which page, from the set-up's
+ * codes: a changed pair, a conflict, a role not confirmed, in that order;
+ * null when only the port changed, so the port screen may serve; by hand
+ * otherwise.
+ */
+function askReason(codes: Set<string>): AskReason | null {
+	if (codes.has('pair_changed')) return 'pair_changed';
+	if (codes.has('role_conflict')) return 'conflict';
+	if (codes.has('role_unconfirmed')) return 'unconfirmed';
+	return codes.has('port_changed') ? null : 'by_hand';
+}
+
+/** The port screen for two cameras whose pages are both known; otherwise the question, as unconfirmed. */
+function portScreen(cameras: CameraDevice[]): WhichScreen {
+	const left = cameras.find((d) => d.role === 'left');
+	const right = cameras.find((d) => d.role === 'right');
+	if (left && right && left !== right) return { kind: 'port', left, right };
+	return { kind: 'ask', reason: 'unconfirmed' };
+}
+
 export function whichScreen(setup: CameraSetup | null, devices: CameraDevice[]): WhichScreen {
-	const codes = new Set((setup?.reasons ?? []).map((r) => r.code));
+	const codes = new Set<string>((setup?.reasons ?? []).map((r) => r.code));
 	if (codes.has('identity_missing') || codes.has('identity_ambiguous')) return { kind: 'identity' };
 	const cameras = [...devices].sort((a, b) => a.index - b.index).slice(0, 2);
 	if (cameras.length < 2) return { kind: 'one_camera' };
-	const pair = codes.has('pair_changed');
-	const conflict = codes.has('role_conflict');
-	const unconfirmed = codes.has('role_unconfirmed');
-	if (codes.has('port_changed') && !pair && !conflict && !unconfirmed) {
-		const left = cameras.find((d) => d.role === 'left');
-		const right = cameras.find((d) => d.role === 'right');
-		if (left && right && left !== right) return { kind: 'port', left, right };
-		return { kind: 'ask', reason: 'unconfirmed' };
-	}
-	if (pair) return { kind: 'ask', reason: 'pair_changed' };
-	if (conflict) return { kind: 'ask', reason: 'conflict' };
-	if (unconfirmed) return { kind: 'ask', reason: 'unconfirmed' };
-	return { kind: 'ask', reason: 'by_hand' };
+	const reason = askReason(codes);
+	return reason === null ? portScreen(cameras) : { kind: 'ask', reason };
 }
 
 // The camera index the saved roles put on the left page, or null when they
@@ -103,6 +113,20 @@ export function identityToAssign(
 	setup: CameraSetup | null,
 	devices: CameraDevice[]
 ): { index: number; side: PageParity } | null {
+	const { missing, ambiguous } = identityReasons(setup);
+	const body = [...devices]
+		.sort((a, b) => a.index - b.index)
+		.find((d) => missing.has(d.hardware_id) || (ambiguous.has(d.hardware_id) && !d.serial));
+	if (!body) return null;
+	const side = freeParity(body, devices);
+	return side ? { index: body.index, side } : null;
+}
+
+// The hardware ids that identity_missing and identity_ambiguous name.
+function identityReasons(setup: CameraSetup | null): {
+	missing: Set<string | null>;
+	ambiguous: Set<string | null>;
+} {
 	const missing = new Set<string | null>();
 	const ambiguous = new Set<string | null>();
 	for (const reason of setup?.reasons ?? []) {
@@ -114,14 +138,16 @@ export function identityToAssign(
 					: null;
 		for (const id of reason.hardware_ids) into?.add(id);
 	}
-	const body = [...devices]
-		.sort((a, b) => a.index - b.index)
-		.find((d) => missing.has(d.hardware_id) || (ambiguous.has(d.hardware_id) && !d.serial));
-	if (!body) return null;
+	return { missing, ambiguous };
+}
+
+// The parity for `body`: the one on its card when no other body shoots it,
+// else even, else odd, whichever no other body shoots; undefined when both
+// are taken.
+function freeParity(body: CameraDevice, devices: CameraDevice[]): PageParity | undefined {
 	const held = new Set(devices.filter((d) => d.index !== body.index).map((d) => d.side ?? null));
 	const own = body.side === 'odd' || body.side === 'even' ? body.side : null;
-	const side = [own, 'even', 'odd'].find(
+	return [own, 'even', 'odd'].find(
 		(p): p is PageParity => p !== null && !held.has(p as PageParity)
 	);
-	return side ? { index: body.index, side } : null;
 }

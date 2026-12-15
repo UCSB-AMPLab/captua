@@ -79,7 +79,7 @@ async function open(w: number, h: number, t: typeof en) {
 	render(CameraCheck, {
 		leftIndex: 0,
 		projectName: 'Rionegro',
-		collectionName: 'Tomo 6',
+		volumeName: 'Tomo 6',
 		rotateDeg: { 0: 90, 1: 270 },
 		onClose: vi.fn()
 	});

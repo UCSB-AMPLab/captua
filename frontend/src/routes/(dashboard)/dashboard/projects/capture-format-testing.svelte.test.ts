@@ -142,7 +142,7 @@ describe('the project page', () => {
 		return {
 			'GET /system/unit': TESTING_UNIT,
 			'GET /projects/{project_id}': project,
-			'GET /collections/': [],
+			'GET /volumes/': [],
 			'GET /records/count': { count: 0 },
 			'GET /cameras/capabilities': caps,
 			'PUT /projects/{project_id}': put

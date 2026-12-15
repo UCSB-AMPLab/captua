@@ -135,7 +135,7 @@ function serve() {
 		if (/\/cameras\/\d\/orientation$/.test(path)) return json({});
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -208,7 +208,7 @@ beforeEach(() => {
 	locale.set('en');
 	// No focus check over the screen.
 	recordFocusActivity(USER, Date.now());
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	authStore.setSession(
 		{ id: USER, username: 'operator', email: null, role: 'operator', is_active: true },
 		{ signIn: true }
@@ -505,7 +505,7 @@ describe('capture screen: "Leave the capture screen" while set-up is needed', ()
 
 		buttonIn(step(), en.camwhich_leave)!.click();
 		await settle();
-		expect(nav.goto).toHaveBeenCalledWith('/dashboard/projects/2/collections/9');
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/projects/2/volumes/9');
 		nav.goto.mockClear();
 		first.unmount();
 		watch.disconnect();
@@ -516,7 +516,7 @@ describe('capture screen: "Leave the capture screen" while set-up is needed', ()
 		await expect.poll(() => step()?.textContent ?? '').toContain(en.camwhich_identity_title);
 		// The same target as the top bar's back button.
 		(document.querySelector(`button[aria-label="${en.tb_back}"]`) as HTMLButtonElement).click();
-		expect(nav.goto).toHaveBeenCalledWith('/dashboard/projects/2/collections/9');
+		expect(nav.goto).toHaveBeenCalledWith('/dashboard/projects/2/volumes/9');
 	});
 });
 

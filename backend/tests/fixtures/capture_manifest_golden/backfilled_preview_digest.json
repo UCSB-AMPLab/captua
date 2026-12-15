@@ -1,0 +1,50 @@
+{
+ "contract": "fisqua-captua-exchange",
+ "version": "1.12",
+ "kind": "capture-manifest",
+ "id": "11111111-2222-4333-8444-555555555555",
+ "generatedAt": "2026-12-01T12:30:45Z",
+ "generatedBy": {
+  "system": "captua",
+  "instance": "captua-test",
+  "systemVersion": "0.0.0-golden"
+ },
+ "inReplyTo": null,
+ "project": {
+  "captuaProjectId": 1,
+  "name": "Fondo Concejo"
+ },
+ "transfer": {
+  "channel": "upload",
+  "root": "captua-test/"
+ },
+ "volumes": [
+  {
+   "externalId": "xx-test-001",
+   "captuaCollectionId": 1,
+   "stem": "xx-test-001",
+   "title": "Tomo 55",
+   "records": [
+    {
+     "captuaRecordId": 1,
+     "sequence": 1,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000001",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c0.cr2",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c0.cr2",
+       "sha256": "ad8373b1795c9f6457383b2bcf43bab6339190a895febff107f81f7b0a0089d1",
+       "previewObjectKey": "xx-test-001/previews/xx-test-001-img_0001_c0_preview.jpg",
+       "previewSha256": "5b510e08eba9a1b50936d11fcae74dd7634815e6f706a1b8e38bb547a6d61036"
+      }
+     ]
+    }
+   ],
+   "calibrationStatus": "skipped"
+  }
+ ]
+}

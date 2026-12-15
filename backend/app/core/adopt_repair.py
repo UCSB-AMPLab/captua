@@ -99,7 +99,7 @@ ADOPTION_LOCK, taken without waiting (`adoption_running` while an adoption
 or a recovery holds it), and with both volumes held for file changes
 (export_jobs.hold_for_file_changes, as the adoption holds them, so the
 offsite upload reads neither): each missing file is copied from the bucket
-through the read remote (offsite_free._copy_result, the copy restore makes)
+through the read remote (offsite_restore._copy_result, the copy restore makes)
 into the staging directory, `<projects root>/.captua-adoption-repair/`
 (staging_dir), flat and in no volume, under the projects root in use now,
 never a path taken from the journal: computed once per repair and used by
@@ -156,19 +156,25 @@ fetched before a recovery that still stops stay where they were placed:
 they are correct copies at the names the records decide. The repair is
 written to the system log as `volume_captures_adoption_repaired` (WARN).
 
-Version: 0.3.3
+This module holds the report, the refusals, the missing files, precheck and
+the staging directory (staging_dir). The repair's run (repair, the fetch,
+the checks of the digests, the thumbnails, the renames into place, and
+sweep_staging_at_startup) is in app.core.adopt_refetch.
+
+Its tests are in backend/tests/unit (test_adopt_repair.py,
+test_adopt_apply_branches.py, test_adoption_requests.py); run them with
+pytest from backend/.
+
+Version: 0.5.0
 """
 
 import logging
 import os
-import secrets
 import threading
-from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import adopt_journal
@@ -288,13 +294,13 @@ class _Missing:
 # The report
 # ---------------------------------------------------------------------------
 
-def _volume(db: Session, collection_id: Optional[int]) -> Optional[dict]:
-    from app.models.collection import Collection
+def _volume(db: Session, volume_id: Optional[int]) -> Optional[dict]:
+    from app.models.volume import Volume
 
-    if collection_id is None:
+    if volume_id is None:
         return None
-    row = db.query(Collection.id, Collection.name, Collection.filename_stem).filter(
-        Collection.id == collection_id).first()
+    row = db.query(Volume.id, Volume.name, Volume.filename_stem).filter(
+        Volume.id == volume_id).first()
     return {"id": row[0], "name": row[1], "filename_stem": row[2]} if row else None
 
 
@@ -462,10 +468,24 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     (Lock.locked(), which takes neither).
     """
     from app.core.export_jobs import export_jobs
-    from app.core.offsite_free import restore_available
-    from app.core.storage_override import StorageUnavailableError, refuse_writes_under_unusable_root
 
     checked = _Checked(staging=staging_dir())
+    refused = _precheck_journal(db, checked, journal, repair_running=repair_running,
+                                adoption_running=adoption_running)
+    if refused is not None:
+        return refused
+    refused = _precheck_files(checked)
+    if refused is not None:
+        return refused
+    held = export_jobs.file_changes_refusal(checked.volume_ids, HELD_MESSAGE)
+    if held is not None:
+        return checked.refuse(VOLUME_HELD, detail=held)
+    return checked
+
+
+def _precheck_journal(db: Session, checked: _Checked, journal, *, repair_running: bool,
+                      adoption_running: bool) -> Optional[_Checked]:
+    """precheck's checks up to the journal's root: the locks, the journal read and analysed; the refusal or None."""
     if repair_running:
         return checked.refuse("repair_running")
     if adoption_running:
@@ -486,6 +506,15 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     if not adopt_journal.journal_root_is_active(journal):
         return checked.refuse(STORAGE_NOT_ACTIVE, missing=[],
                               journal_root=str(adopt_journal.journal_projects_root(journal)))
+    return None
+
+
+def _precheck_files(checked: _Checked) -> Optional[_Checked]:
+    """precheck's checks of the missing files: the storage, the files at both paths, what can be repaired, the
+    bucket and the staging's filesystem; the refusal or None."""
+    from app.core.offsite_free import restore_available
+    from app.core.storage_override import StorageUnavailableError, refuse_writes_under_unusable_root
+
     destinations = [m.new if checked.landed else m.old for m in checked.missing] if checked.landed is not None \
         else []
     try:
@@ -502,10 +531,7 @@ def precheck(db: Session, journal, *, repair_running: bool, adoption_running: bo
     checked.same_filesystem = _same_filesystem(checked.staging, checked.missing, checked.landed)
     if not checked.same_filesystem:
         return checked.refuse(OTHER_FILESYSTEM, staging=str(checked.staging))
-    held = export_jobs.file_changes_refusal(checked.volume_ids, HELD_MESSAGE)
-    if held is not None:
-        return checked.refuse(VOLUME_HELD, detail=held)
-    return checked
+    return None
 
 
 def _available(missing: List[_Missing], can_read_bucket: bool) -> bool:
@@ -575,19 +601,37 @@ def _missing(db: Session, journal: dict, landed: Optional[bool], where: Optional
     Every lookup goes through indexes built once: the moves by (kind,
     owner), the files' places, and the rows read in chunks of 500 ids.
     """
-    from app.core.paths import is_raw_suffix
-    from app.models.colour_card import ColourCardObject, ColourCardShot
-    from app.models.offsite_object import OffsiteObject
-    from app.models.record import RecordImage
-
     moves = journal.get("moves") or []
     where = where if where is not None else _where(moves)
     by_move = {(m["kind"], _owner(m)[1]): m for m in moves}
     absent = [m for m in moves if where[_key(m)] == "neither"]
+    rows = _missing_rows(db, absent)
 
-    def source_kind(owner) -> str:
-        master = by_move.get(("master", owner))
-        return "preview" if master is not None and is_raw_suffix(Path(master["old"])) else "master"
+    out: List[_Missing] = []
+    by_missing = {}
+    for move in absent:
+        id_key, owner = _owner(move)
+        kind = move["kind"]
+        m = _Missing(kind, Path(move["old"]), Path(move["new"]), id_key, owner)
+        out.append(m)
+        by_missing[(kind, owner)] = m
+        _name_source(m, landed, rows, by_move, by_missing, where)
+    return out
+
+
+def _missing_source_kind(by_move: dict, owner) -> str:
+    """The kind of the move a page's thumbnail is made from: a RAW master's preview, else the master."""
+    from app.core.paths import is_raw_suffix
+
+    master = by_move.get(("master", owner))
+    return "preview" if master is not None and is_raw_suffix(Path(master["old"])) else "master"
+
+
+def _missing_rows(db: Session, absent: list) -> tuple:
+    """(page rows, card rows, capture ids, card digests) of the absent moves' owners, read in chunks; rolled back."""
+    from app.models.colour_card import ColourCardObject, ColourCardShot
+    from app.models.offsite_object import OffsiteObject
+    from app.models.record import RecordImage
 
     pages, cards = set(), set()
     for move in absent:
@@ -608,40 +652,44 @@ def _missing(db: Session, journal: dict, landed: Optional[bool], where: Optional
             ColourCardShot.id, ColourCardShot.sha256, ColourCardShot.preview_sha256).filter(
             ColourCardShot.id.in_(chunk)))
     db.rollback()
+    return page_rows, card_rows, capture_ids, card_digests
 
-    out: List[_Missing] = []
-    by_missing = {}
-    for move in absent:
-        id_key, owner = _owner(move)
-        kind = move["kind"]
-        m = _Missing(kind, Path(move["old"]), Path(move["new"]), id_key, owner)
-        out.append(m)
-        by_missing[(kind, owner)] = m
-        if kind in _BUFFER_KINDS:
-            m.why_not = "never_uploaded"
-        elif landed is None:
-            m.why_not = "undecided"
-        elif kind in _PAGE_KINDS:
-            row = page_rows.get((owner, _PAGE_KINDS[kind]))
-            if row is None:
-                m.why_not = "no_verified_object"
-            else:
-                m.key, m.sha1 = row
-                m.capture_id = capture_ids.get(owner)
-        elif kind in _CARD_KINDS:
-            row = card_rows.get((owner, _CARD_KINDS[kind]))
-            if row is None:
-                m.why_not = "no_verified_object"
-            else:
-                m.key, m.sha1 = row
-                digests = card_digests.get(owner)
-                if digests:
-                    m.sha256 = digests[0] if kind == "colour_card_shot" else digests[1]
-        elif kind == "thumbnail":
-            _thumbnail_source(m, source_kind(owner), by_move, by_missing, where, page_rows, capture_ids)
+
+def _name_source(m: _Missing, landed: Optional[bool], rows: tuple, by_move: dict, by_missing: dict,
+                 where: dict) -> None:
+    """Name the verified object a missing file is fetched or made from, or why it cannot be repaired."""
+    page_rows, card_rows, capture_ids, card_digests = rows
+    kind = m.kind
+    if kind in _BUFFER_KINDS:
+        m.why_not = "never_uploaded"
+    elif landed is None:
+        m.why_not = "undecided"
+    elif kind in _PAGE_KINDS:
+        row = page_rows.get((m.owner, _PAGE_KINDS[kind]))
+        if row is None:
+            m.why_not = "no_verified_object"
         else:
-            m.why_not = "unknown_kind"
-    return out
+            m.key, m.sha1 = row
+            m.capture_id = capture_ids.get(m.owner)
+    elif kind in _CARD_KINDS:
+        _card_source(m, card_rows, card_digests)
+    elif kind == "thumbnail":
+        _thumbnail_source(m, _missing_source_kind(by_move, m.owner), by_move, by_missing, where, page_rows,
+                          capture_ids)
+    else:
+        m.why_not = "unknown_kind"
+
+
+def _card_source(m: _Missing, card_rows: dict, card_digests: dict) -> None:
+    """A missing shot's or shot preview's verified object and sha256, or why it has none."""
+    row = card_rows.get((m.owner, _CARD_KINDS[m.kind]))
+    if row is None:
+        m.why_not = "no_verified_object"
+        return
+    m.key, m.sha1 = row
+    digests = card_digests.get(m.owner)
+    if digests:
+        m.sha256 = digests[0] if m.kind == "colour_card_shot" else digests[1]
 
 
 def _thumbnail_source(m: _Missing, kind: str, by_move: dict, by_missing: dict, where: dict, page_rows: dict,
@@ -670,131 +718,6 @@ def _thumbnail_source(m: _Missing, kind: str, by_move: dict, by_missing: dict, w
     m.source_path = Path(move[place])
     m.source_sha1 = row[1]
     m.capture_id = capture_ids.get(m.owner)
-
-
-# ---------------------------------------------------------------------------
-# The repair
-# ---------------------------------------------------------------------------
-
-def repair(db: Session, actor: Optional[str] = None, run_id: Optional[str] = None) -> dict:
-    """POST /system/adoption/repair (module header); raises RepairRefused for the refusals.
-
-    Both locks are taken without waiting, and whether each was taken goes to
-    precheck, which refuses on it as on every other check. Holding
-    ADOPTION_LOCK, the repair publishes itself (adopt_journal.running).
-    With `run_id`, a journal with another run id, or none, is refused with
-    `journal_changed` before anything else is checked or done. Every
-    refusal raised once the journal was read names its volumes (`source`,
-    `target`, None when it names none or cannot be read), and so does the
-    answer.
-    """
-    got_repair = _REPAIR_LOCK.acquire(blocking=False)
-    try:
-        got_adoption = got_repair and adopt_journal.ADOPTION_LOCK.acquire(blocking=False)
-        try:
-            if got_adoption:
-                adopt_journal.publish_running("repair")   # never raises
-            return _repair(db, actor, repair_running=not got_repair,
-                           adoption_running=got_repair and not got_adoption, run_id=run_id)
-        finally:
-            if got_adoption:
-                # Nested, so the release runs whatever the withdrawal does (it never raises).
-                try:
-                    adopt_journal.clear_running()
-                finally:
-                    adopt_journal.lock_holder_request_id = None
-                    adopt_journal.ADOPTION_LOCK.release()
-    finally:
-        if got_repair:
-            _REPAIR_LOCK.release()
-
-
-def _named(db: Session, journal) -> tuple:
-    """(source, target) of a journal read, each {id, name, filename_stem} or None."""
-    if not isinstance(journal, dict):
-        return None, None
-    try:
-        return _volume(db, journal.get("source_id")), _volume(db, journal.get("target_id"))
-    except Exception:  # noqa: BLE001 - a malformed id names no volume
-        db.rollback()
-        return None, None
-
-
-def _repair(db: Session, actor: Optional[str], *, repair_running: bool, adoption_running: bool,
-            run_id: Optional[str] = None) -> dict:
-    try:
-        journal = adopt_journal.read_journal()
-    except adopt_journal.JournalUnreadable:
-        journal = None
-    else:
-        journal = NO_JOURNAL if journal is None else journal
-    if not (repair_running or adoption_running):
-        adopt_journal.refine_running(journal)
-    source, target = _named(db, journal)
-    db.rollback()
-    try:
-        return _repair_read(db, actor, journal, repair_running=repair_running, adoption_running=adoption_running,
-                            run_id=run_id, named={"source": source, "target": target})
-    except RepairRefused as exc:
-        exc.extra.setdefault("source", source)
-        exc.extra.setdefault("target", target)
-        raise
-
-
-def _repair_read(db: Session, actor: Optional[str], journal, *, repair_running: bool, adoption_running: bool,
-                 run_id: Optional[str], named: dict) -> dict:
-    from app.core.export_jobs import export_jobs
-
-    if run_id is not None and not (repair_running or adoption_running) and \
-            (not isinstance(journal, dict) or journal.get("run_id") != run_id):
-        raise RepairRefused(409, "journal_changed", RUN_CHANGED_MESSAGE, reason="journal_changed")
-    checked = precheck(db, journal, repair_running=repair_running, adoption_running=adoption_running)
-    db.rollback()
-    if checked.refusal is not None:
-        checked.raise_refusal()
-    run_id = journal.get("run_id")
-    staging = checked.staging
-    with ExitStack() as stack:
-        try:
-            stack.enter_context(export_jobs.hold_for_file_changes(checked.volume_ids, HELD_MESSAGE))
-        except HTTPException as exc:
-            raise RepairRefused(409, "volume_held", HELD_MESSAGE, reason=VOLUME_HELD, detail=str(exc.detail)) from exc
-        # The repair's first write: whatever is at the staging name goes (module header).
-        if not _sweep_staging(staging):
-            raise RepairRefused(409, "repair_write_failed", WRITE_MESSAGE, reason="staging_not_cleared",
-                                staging=str(staging))
-        placed = _fetch_and_place(checked.landed, checked.missing, staging) if checked.missing else []
-        try:
-            adopt_journal._require_own(run_id)
-        except adopt_journal.JournalTaken as exc:
-            raise RepairRefused(409, "journal_changed", CHANGED_MESSAGE,
-                                fetched=[_entry(m) for m in placed]) from exc
-        result = adopt_journal.recover_holding_lock(db)
-    return {**_answer(db, journal, actor, placed, result), **named}
-
-
-def _entry(m: _Missing) -> dict:
-    return {"kind": m.kind, m.id_key: m.owner, "path": str(m.dest), "key": m.key}
-
-
-def _answer(db: Session, journal: dict, actor: Optional[str], placed: List[_Missing], result: Optional[dict]) -> dict:
-    from app.core import audit
-
-    outcome = (result or {}).get("outcome")
-    answer = {"result": {"completed": "finished", "reverted": "reverted"}.get(outcome, "unfinished"),
-              "reason": (result or {}).get("reason"),
-              "fetched": [_entry(m) for m in placed if m.kind != "thumbnail"],
-              "derived": [_entry(m) for m in placed if m.kind == "thumbnail"]}
-    if answer["result"] == "unfinished":
-        answer["code"] = (result or {}).get("code")
-        answer["message"] = KEPT_MESSAGE if placed else MESSAGES.get(answer["code"], MESSAGES[NOT_RUN])
-    names = ", ".join(m.dest.name for m in placed)
-    audit.log_event(db, level="WARN", category=CATEGORY, action=REPAIRED_ACTION, actor=actor,
-                    subject=journal.get("target_stem"),
-                    detail=(f"source={journal.get('source_id')} ({journal.get('source_stem')}) "
-                            f"target={journal.get('target_id')} result={answer['result']} "
-                            f"files={len(placed)}: {names}")[:500])
-    return answer
 
 
 def staging_dir() -> Path:
@@ -842,174 +765,3 @@ def _same_filesystem(staging: Path, missing: List["_Missing"], landed: Optional[
         return all(device((m.new if landed else m.old).parent) == here for m in missing)
     except OSError:
         return False
-
-
-def _sweep_staging(path: Path) -> bool:
-    """Remove whatever is at the staging name `path`; True when nothing is left there. Never raises.
-
-    The name belongs to the repair by itself (module header): a directory
-    goes whole, by shutil.rmtree, which removes a symbolic link inside it
-    without following it; a symbolic link at the name is unlinked, never
-    followed; a file is unlinked.
-    """
-    import shutil
-
-    try:
-        if not os.path.lexists(path):
-            return True
-        if path.is_symlink() or not path.is_dir():
-            path.unlink()
-        else:
-            shutil.rmtree(path)
-        return not os.path.lexists(path)
-    except Exception as exc:  # noqa: BLE001 - a sweep never raises
-        logger.error(f"Adoption repair: {path} could not be removed: {exc!r}")
-        return False
-
-
-def sweep_staging_at_startup() -> None:
-    """Startup recovery's sweep of the staging directory under the current projects root; never raises."""
-    try:
-        _sweep_staging(staging_dir())
-    except Exception as exc:  # noqa: BLE001
-        logger.error(f"Adoption repair: the staging sweep at startup failed: {exc!r}")
-
-
-def _staged_name(m: "_Missing") -> str:
-    return f"{secrets.token_hex(6)}-{m.dest.name}.part"
-
-
-def _place(staging: Path, dest: Path) -> None:
-    os.rename(staging, dest)
-
-
-def _fetch_and_place(landed: bool, missing: List[_Missing], staging: Path) -> List[_Missing]:
-    """Fetch and verify every missing file, derive the thumbnails from verified bytes, then place them all.
-
-    Everything is staged in `staging`, the one directory this repair uses
-    from start to end, cleanups included; the renames into the volumes are
-    the only writes there, made once every file is ready. A refusal or an
-    error before them removes the staging directory and changes nothing.
-    """
-    from app.core import offsite_free
-    from app.core.storage_override import refuse_writes_under_unusable_root
-
-    ready: List[tuple] = []
-    fetched = {}
-    index = None
-    try:
-        for m in missing:
-            m.dest = m.new if landed else m.old
-            _check_destination(m.dest)
-        refuse_writes_under_unusable_root([m.dest for m in missing] + [staging])
-        staging.mkdir(mode=0o700)
-        for m in (x for x in missing if x.kind != "thumbnail"):
-            path = staging / _staged_name(m)
-            rc, error = offsite_free._copy_result(m.key, path)
-            if error is not None:
-                logger.warning(f"Adoption repair: {error}")
-                if rc in offsite_free.ABSENT_RETURN_CODES:
-                    raise RepairRefused(409, "repair_object_missing", OBJECT_MISSING_MESSAGE, file=_entry(m))
-                raise RepairRefused(503, "repair_copy_failed", COPY_FAILED_MESSAGE, file=_entry(m))
-            index = _verify(path, m, m.sha1, m.sha256, index, "repair_digest_mismatch")
-            offsite_free._fsync_file(path)
-            fetched[(m.kind, m.owner)] = path
-            ready.append((path, m))
-        for m in (x for x in missing if x.kind == "thumbnail"):
-            source = fetched.get(m.source)
-            if source is None:
-                # A copy on disk: hashed now against what the records hold for it.
-                index = _verify(m.source_path, m, m.source_sha1, None, index, "repair_not_possible",
-                                source_kind=m.source[0])
-                source = m.source_path
-            ready.append((_derive_thumbnail(m, source, staging), m))
-        for _, m in ready:
-            if os.path.lexists(m.old) or os.path.lexists(m.new):
-                raise RepairRefused(409, "repair_destination_taken", TAKEN_MESSAGE, file=_entry(m))
-        for path, m in ready:
-            _place(path, m.dest)
-        for directory in sorted({m.dest.parent for _, m in ready}):
-            offsite_free._fsync_dir(directory)
-    except OSError as exc:
-        logger.error(f"Adoption repair: a fetched file could not be written: {exc}")
-        _sweep_staging(staging)
-        raise RepairRefused(409, "repair_write_failed", WRITE_MESSAGE) from exc
-    except Exception:
-        _sweep_staging(staging)
-        raise
-    # A BaseException (a kill) leaves the staging directory as a dead process would; the next repair or start
-    # removes it.
-    _sweep_staging(staging)
-    return [m for _, m in ready]
-
-
-def _verify(path: Path, m: "_Missing", sha1: Optional[str], sha256: Optional[str], index, code: str,
-            source_kind: Optional[str] = None):
-    """Check `path` against the SHA1 and the sha256 recorded for it; return the fixity index, built at most once.
-
-    For a fetched file the refusal is `code`; for a thumbnail's source on
-    disk it is repair_not_possible, the thumbnail being
-    `thumbnail_source_unverified`.
-    """
-    from app.core import offsite_free
-    from app.core.integrity import _sha256
-
-    def refuse(digest):
-        if source_kind is not None:
-            raise RepairRefused(409, "repair_not_possible", NOT_POSSIBLE_MESSAGE,
-                                missing=[{**m.as_dict(), "repairable": False,
-                                          "why_not": "thumbnail_source_unverified"}])
-        raise RepairRefused(409, code, DIGEST_MESSAGE, file=_entry(m), digest=digest)
-
-    if offsite_free._stable_sha1(path) != sha1:
-        refuse("sha1")
-    kind = source_kind or m.kind
-    if sha256 is None and kind in _PAGE_KINDS:
-        index = index or _fixity_index()
-        sha256 = _page_sha256(index, kind, m)
-    if sha256 is not None and _sha256(path) != sha256:
-        refuse("sha256")
-    return index
-
-
-def _check_destination(dest: Path) -> None:
-    from app.core.paths import resolve_within_storage
-
-    if resolve_within_storage(str(dest)) is None:
-        raise RepairRefused(409, "repair_not_possible", NOT_POSSIBLE_MESSAGE,
-                            missing=[{"path": str(dest), "why_not": "outside_storage"}])
-
-
-def _fixity_index():
-    from app.core import config
-    from app.core.integrity import build_fixity_index
-
-    return build_fixity_index(config.settings.projects_dir.resolve())
-
-
-def _page_sha256(index, kind: str, m: "_Missing") -> Optional[str]:
-    """The manifests' sha256 for an image's master (by the image) or preview (by its path), or None.
-
-    For a thumbnail's source, `m` is the thumbnail and the paths looked up
-    are its source's; for a fetched file, its own.
-    """
-    old, new = (m.old, m.new) if m.source_path is None else (m.source_path, m.source_path)
-    if kind == "master":
-        found = index.expected(m.capture_id, m.owner, old.resolve())
-        return found or index.expected(m.capture_id, None, new.resolve())
-    return index.expected(m.capture_id, None, old.resolve()) or index.expected(m.capture_id, None, new.resolve())
-
-
-def _derive_thumbnail(m: "_Missing", source: Path, staging: Path) -> Path:
-    """Make the thumbnail again from verified bytes, written by generate_thumbnail into the staging directory."""
-    from app.core import offsite_free, thumbnail
-
-    try:
-        made = thumbnail.generate_thumbnail(source, staging)
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many kinds
-        logger.warning(f"Adoption repair: the thumbnail {m.dest.name} could not be made from {source}: {exc}")
-        made = None
-    if not made:
-        raise RepairRefused(409, "repair_thumbnail_failed", THUMBNAIL_MESSAGE, file=_entry(m))
-    offsite_free._fsync_file(Path(made))
-    return Path(made)

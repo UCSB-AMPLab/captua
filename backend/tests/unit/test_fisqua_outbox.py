@@ -9,7 +9,7 @@ handed to the transport, with backoff on errors.
 
     python -m pytest tests/unit/test_fisqua_outbox.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from tests.unit.test_capture_manifest_export import TENANT, Volume, _as, tenant, vol  # noqa: F401
+from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
 
 # The shape of a Fisqua unit token: 64 lowercase hex characters, opaque to the unit.
 TOKEN = "5e0c9a7b1d3f42e8a6b0c4d2e9f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d1e3f5"
@@ -39,10 +39,10 @@ def fisqua(monkeypatch, tenant, tmp_path):
     # The unit-level auth error is a file in the data directory.
     monkeypatch.setattr(config.settings, "DATA_DIR", str(tmp_path / "data"))
     # The call budget is process-wide; each test starts with a full one.
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox, fisqua_outbox_status
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget())
-    monkeypatch.setattr(fisqua_outbox, "_status_cursor", None)
-    monkeypatch.setattr(fisqua_outbox, "_decisions_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_status_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_decisions_cursor", None)
     return ENV
 
 
@@ -51,7 +51,7 @@ def _reference_before_the_rule(db, col, value):
     import sqlalchemy as sa
     # The test client shares this session: drop what a refused request left in it.
     db.rollback()
-    db.execute(sa.text("UPDATE collections SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
+    db.execute(sa.text("UPDATE volumes SET external_id = :v WHERE id = :id"), {"v": value, "id": col.id})
     db.commit()
     db.expire_all()
 
@@ -99,28 +99,28 @@ def _delivered(external_id="fq-1", response=None):
 def _rows(db, col):
     from app.models.fisqua import FisquaOutbox
     db.expire_all()
-    return db.query(FisquaOutbox).filter(FisquaOutbox.collection_id == col.id).order_by(FisquaOutbox.id).all()
+    return db.query(FisquaOutbox).filter(FisquaOutbox.volume_id == col.id).order_by(FisquaOutbox.id).all()
 
 
 def _handover(client, col):
-    resp = _as(client, "operator").post(f"/collections/{col.id}/promote")
+    resp = _as(client, "operator").post(f"/volumes/{col.id}/promote")
     assert resp.status_code == 200, resp.text
     return resp.json()
 
 
 def _take_back(client, col):
-    resp = _as(client, "operator").post(f"/collections/{col.id}/take-back")
+    resp = _as(client, "operator").post(f"/volumes/{col.id}/take-back")
     assert resp.status_code == 200, resp.text
     return resp.json()
 
 
 def _run(db, transport, now=None):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     return run_fisqua_outbox(db, transport=transport, now=now)
 
 
 def _poll(db, transport, now=None):
-    from app.core.fisqua_outbox import poll_fisqua_status
+    from app.core.fisqua_outbox_status import poll_fisqua_status
     return poll_fisqua_status(db, transport=transport, now=now)
 
 
@@ -152,7 +152,7 @@ def test_the_amended_volume_states_are_known_and_not_final():
 
 @pytest.mark.unit
 def test_a_volume_fisqua_reports_approved_is_polled_again(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import volumes_to_poll
+    from app.core.fisqua_outbox_status import volumes_to_poll
     vol.record(status="captured")
     _handover(client, vol.col)
     _run(db_session, FakeTransport(sends=[_delivered()]))
@@ -225,12 +225,23 @@ def test_a_handover_that_promotes_nothing_enqueues_nothing(client, db_session, v
 
 @pytest.mark.unit
 def test_a_refused_handover_enqueues_nothing(client, db_session, vol, fisqua):
+    # A record waiting for a retake makes promote refuse the volume (409).
+    vol.record(status="captured")
+    vol.record(status="rejected")
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
+    assert resp.status_code == 409
+    assert _rows(db_session, vol.col) == []
+
+
+@pytest.mark.unit
+def test_a_handover_that_leaves_only_records_with_no_image_enqueues_nothing(client, db_session, vol, fisqua):
     from app.models.record import RecordImage
+    vol.record(status="in_review")
     rec = vol.record(status="captured")
     db_session.query(RecordImage).filter(RecordImage.record_id == rec.id).delete()
     db_session.commit()
-    resp = _as(client, "operator").post(f"/collections/{vol.col.id}/promote")
-    assert resp.status_code == 422
+    resp = _as(client, "operator").post(f"/volumes/{vol.col.id}/promote")
+    assert resp.status_code == 200 and resp.json()["promoted"] == 0
     assert _rows(db_session, vol.col) == []
 
 
@@ -238,7 +249,7 @@ def test_a_refused_handover_enqueues_nothing(client, db_session, vol, fisqua):
 def test_a_volume_with_no_recorded_reference_code_is_sent_and_polled_under_its_stem(
         client, db_session, override_projects_root, fisqua):
     """The stem is the reference code (contract 1.2 §8) when external_id is not recorded."""
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     v.record(status="captured")
     assert _handover(client, v.col)["promoted"] == 1
     assert _rows(db_session, v.col)[0].state == "waiting_for_upload"
@@ -252,7 +263,7 @@ def test_a_volume_with_no_recorded_reference_code_is_sent_and_polled_under_its_s
     assert transport.polled == [[v.stem]]
 
     # The download carries the same code, so the file and the link agree.
-    resp = _as(client, "operator").get(f"/collections/{v.col.id}/capture-manifest")
+    resp = _as(client, "operator").get(f"/volumes/{v.col.id}/capture-manifest")
     assert resp.status_code == 200, resp.text
     assert resp.json()["volumes"][0]["externalId"] == v.stem
 
@@ -260,10 +271,11 @@ def test_a_volume_with_no_recorded_reference_code_is_sent_and_polled_under_its_s
 @pytest.mark.unit
 def test_the_poll_takes_the_stem_when_no_reference_code_is_recorded(
         client, db_session, override_projects_root, fisqua):
-    from app.core.fisqua_outbox import _now, volumes_to_poll
+    from app.core.fisqua_outbox import _now
+    from app.core.fisqua_outbox_status import volumes_to_poll
     from app.models.fisqua import FisquaOutbox
-    v = Volume(db_session, override_projects_root, external_id=None)
-    db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id="m-1", stem=v.stem, state="delivered",
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
+    db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id="m-1", stem=v.stem, state="delivered",
                                 attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     assert volumes_to_poll(db_session) == {v.stem: (v.col.id, "m-1")}
@@ -271,16 +283,16 @@ def test_the_poll_takes_the_stem_when_no_reference_code_is_recorded(
 
 @pytest.mark.unit
 def test_a_volume_with_neither_stem_nor_reference_code_is_refused_for_its_stem(client, db_session, fisqua):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="Tomo", project_id=proj.id)
+    col = Volume(name="Tomo", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
-    rec = Record(title="r", collection_id=col.id, status="captured", capture_mode="single", sequence=1)
+    rec = Record(title="r", volume_id=col.id, status="captured", capture_mode="single", sequence=1)
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="f.jpg", file_path="/f.jpg", format="jpg",
@@ -305,7 +317,7 @@ def test_a_volume_whose_reference_code_differs_from_its_stem_is_refused_at_hando
     The model refuses such a pair (`ReferenceCodeDiffersFromStemError`);
     this is a row written around the rule, which the outbox still refuses.
     """
-    v = Volume(db_session, override_projects_root, stem="xx-test-001", external_id=None)
+    v = StagedVolume(db_session, override_projects_root, stem="xx-test-001", external_id=None)
     _reference_before_the_rule(db_session, v.col, "xx-other-009")
     v.record(status="captured")
     _handover(client, v.col)
@@ -461,16 +473,16 @@ def test_a_non_exportable_volume_is_refused_locally_with_its_problems(client, db
 
 @pytest.mark.unit
 def test_a_volume_without_a_stem_is_refused_rather_than_left_waiting(client, db_session, fisqua):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="Tomo", project_id=proj.id, external_id="xx-nostem-001")
+    col = Volume(name="Tomo", project_id=proj.id, external_id="xx-nostem-001")
     db_session.add(col)
     db_session.commit()
-    rec = Record(title="r", collection_id=col.id, status="captured", capture_mode="single", sequence=1)
+    rec = Record(title="r", volume_id=col.id, status="captured", capture_mode="single", sequence=1)
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="f.jpg", file_path="/f.jpg", format="jpg",
@@ -510,12 +522,12 @@ def test_the_build_holds_the_volume_for_reading(client, db_session, vol, fisqua,
     seen = []
     real = capture_manifest.build_capture_manifest
 
-    def spy(db, collection, **kw):
+    def spy(db, volume, **kw):
         with pytest.raises(HTTPException) as exc:
-            with export_jobs.hold_for_file_changes([collection.id]):
+            with export_jobs.hold_for_file_changes([volume.id]):
                 pass
         seen.append(exc.value.status_code)
-        return real(db, collection, **kw)
+        return real(db, volume, **kw)
 
     monkeypatch.setattr(capture_manifest, "build_capture_manifest", spy)
     _run(db_session, FakeTransport(sends=[_delivered()]))
@@ -609,7 +621,8 @@ def test_a_transport_error_fails_the_row_and_retries_after_a_backoff(client, db_
 def test_the_backoff_runs_from_when_the_answer_came_not_from_the_start_of_the_pass(
         client, db_session, vol, fisqua, monkeypatch):
     from app.core import config
-    from app.core.fisqua_outbox import TransportResult, run_fisqua_outbox
+    from app.core.fisqua_outbox import TransportResult
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     monkeypatch.setattr(config.settings, "FISQUA_RETRY_BASE_SECONDS", 60)
     vol.record(status="captured")
     _handover(client, vol.col)
@@ -630,7 +643,7 @@ def test_the_backoff_runs_from_when_the_answer_came_not_from_the_start_of_the_pa
 
 @pytest.mark.unit
 def test_delivered_at_is_when_the_answer_came(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     t0 = datetime(2026, 10, 24, 12, 0, 0)
@@ -649,10 +662,10 @@ def test_delivered_at_is_when_the_answer_came(client, db_session, vol, fisqua):
 def test_at_most_60_manifests_are_sent_per_pass(client, db_session, override_projects_root, fisqua):
     from app.core.fisqua_outbox import _now
     from app.models.fisqua import FisquaOutbox
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 71)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                     state="ready", attempts=0, manifest={"id": "m"}, created_at=_now()))
     db_session.commit()
     from app.core import fisqua_outbox
@@ -706,7 +719,8 @@ def test_a_row_left_sending_by_a_crash_is_retried(client, db_session, vol, fisqu
 
 @pytest.mark.unit
 def test_the_null_transport_leaves_ready_rows_ready(client, db_session, vol, fisqua):
-    from app.core.fisqua_outbox import NullTransport, run_fisqua_outbox
+    from app.core.fisqua_outbox import NullTransport
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     result = run_fisqua_outbox(db_session, transport=NullTransport())
@@ -747,7 +761,7 @@ def test_a_well_formed_token_is_not_reported_invalid(client, fisqua):
 @pytest.mark.parametrize("mode,allows", [("offline", False), ("backup", False), ("fisqua", True)])
 def test_the_unit_summary_says_whether_the_mode_allows_the_link(client, db_session, fisqua, mode, allows):
     """NEH-319: `mode_allows` follows unit_mode.link_on; `configured` stays the configuration's answer."""
-    from app.core.fisqua_outbox import unit_fisqua_summary
+    from app.core.fisqua_outbox_status import unit_fisqua_summary
     from app.models.unit_settings import UnitSettings
     db_session.add(UnitSettings(id=1, mode=mode, projects_enabled=False))
     db_session.commit()
@@ -823,11 +837,12 @@ def test_not_configured_the_step_does_nothing(client, db_session, vol, fisqua, m
 
 @pytest.mark.unit
 def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, monkeypatch):
-    from app.core import fisqua_outbox, image_upload
+    from app.core import fisqua_outbox_send
+    from app.core import image_upload_schedule
     calls = []
-    monkeypatch.setattr(image_upload, "run_image_upload", lambda db, stop=None: calls.append("upload") or {"status": "done"})
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
-    scheduler = image_upload.ImageUploadScheduler()
+    monkeypatch.setattr(image_upload_schedule, "run_image_upload", lambda db, stop=None: calls.append("upload") or {"status": "done"})
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
+    scheduler = image_upload_schedule.ImageUploadScheduler()
     assert scheduler.tick() == {"status": "done"}
     assert calls == ["upload", "fisqua"]
     assert scheduler.last_fisqua_result == {"status": "done"}
@@ -835,14 +850,15 @@ def test_the_upload_schedule_runs_the_step_after_each_upload_run(db_session, mon
 
 @pytest.mark.unit
 def test_the_step_runs_even_when_the_upload_run_raised(db_session, monkeypatch):
-    from app.core import fisqua_outbox, image_upload
+    from app.core import fisqua_outbox_send
+    from app.core import image_upload_schedule
     calls = []
 
     def boom(db, stop=None):
         raise RuntimeError("upload broke")
-    monkeypatch.setattr(image_upload, "run_image_upload", boom)
-    monkeypatch.setattr(fisqua_outbox, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
-    image_upload.ImageUploadScheduler().tick()
+    monkeypatch.setattr(image_upload_schedule, "run_image_upload", boom)
+    monkeypatch.setattr(fisqua_outbox_send, "run_fisqua_outbox", lambda db, stop=None: calls.append("fisqua") or {"status": "done"})
+    image_upload_schedule.ImageUploadScheduler().tick()
     assert calls == ["fisqua"]
 
 
@@ -933,7 +949,7 @@ def test_problems_are_kept_in_any_state(client, db_session, vol, fisqua):
         vol.col.external_id, mid, state="published", problems=[{"rule": "x", "message": "y"}]))]))
     db_session.expire_all()
     assert db_session.get(FisquaStatus, vol.col.id).problems == [{"rule": "x", "message": "y"}]
-    body = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()
     assert body["fisqua"]["status"]["problems"] == [{"rule": "x", "message": "y"}]
 
 
@@ -975,30 +991,31 @@ def test_the_poll_candidates_are_found_in_one_query_without_loading_manifests(
         client, db_session, override_projects_root, fisqua):
     import sqlalchemy as sa
 
-    from app.core.fisqua_outbox import _now, volumes_to_poll
+    from app.core.fisqua_outbox import _now
+    from app.core.fisqua_outbox_status import volumes_to_poll
     from app.models.fisqua import FisquaOutbox, FisquaStatus
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 6)]
     big = {"volumes": [{"records": ["x" * 1000] * 50}]}
     ids = {}
     for v in vols:
         for state in ("delivered", "failed", "delivered"):
-            row = FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+            row = FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                state=state, attempts=1, manifest=big, response=big, created_at=_now(),
                                delivered_at=_now() if state == "delivered" else None)
             db_session.add(row)
             db_session.flush()
             ids[v.col.id] = row.manifest_id
     # A newer unsent row is not a candidate; the newest sent one is.
-    db_session.add(FisquaOutbox(collection_id=vols[0].col.id, manifest_id=str(uuid.uuid4()), stem="s",
+    db_session.add(FisquaOutbox(volume_id=vols[0].col.id, manifest_id=str(uuid.uuid4()), stem="s",
                                 state="ready", attempts=0, created_at=_now()))
     # Volume 2's newest manifest is final: left out. Volume 3's final state is for an older one: kept.
     # Volume 4 has a status with no state and no manifest id: kept.
-    db_session.add(FisquaStatus(collection_id=vols[3].col.id, manifest_id=None, status=None,
+    db_session.add(FisquaStatus(volume_id=vols[3].col.id, manifest_id=None, status=None,
                                 status_checked_at=_now()))
-    db_session.add(FisquaStatus(collection_id=vols[1].col.id, manifest_id=ids[vols[1].col.id],
+    db_session.add(FisquaStatus(volume_id=vols[1].col.id, manifest_id=ids[vols[1].col.id],
                                 status="published", status_checked_at=_now()))
-    db_session.add(FisquaStatus(collection_id=vols[2].col.id, manifest_id="older",
+    db_session.add(FisquaStatus(volume_id=vols[2].col.id, manifest_id="older",
                                 status="published", status_checked_at=_now()))
     db_session.commit()
 
@@ -1036,13 +1053,13 @@ def test_a_volume_never_sent_is_not_polled(client, db_session, vol, fisqua):
 
 @pytest.mark.unit
 def test_the_poll_batches_at_most_100_refs_per_call(client, db_session, override_projects_root, fisqua):
-    from tests.unit.test_capture_manifest_export import Volume
+    from tests.unit.test_capture_manifest_export import StagedVolume
     from app.models.fisqua import FisquaOutbox
     from app.core.fisqua_outbox import _now
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 251)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                     state="delivered", attempts=1, delivered_at=_now(), created_at=_now()))
     db_session.commit()
     transport = FakeTransport(statuses=[_status(), _status(), _status()])
@@ -1054,20 +1071,20 @@ def test_the_poll_batches_at_most_100_refs_per_call(client, db_session, override
 
 @pytest.mark.unit
 def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
-    from app.core import config, fisqua_outbox
+    from app.core import config, fisqua_outbox_status
     assert config.settings.FISQUA_POLL_INTERVAL_SECONDS == 600
     seen = []
-    monkeypatch.setattr(fisqua_outbox, "poll_fisqua_status", lambda db: seen.append(1) or {"status": "done"})
+    monkeypatch.setattr(fisqua_outbox_status, "poll_fisqua_status", lambda db: seen.append(1) or {"status": "done"})
     # The queue sync and the users sent at start run in the same thread; no call leaves the test.
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     queued = []
-    monkeypatch.setattr(fisqua_queue, "sync_fisqua_queue", lambda db: queued.append(1) or {"status": "unchanged"})
+    monkeypatch.setattr(fisqua_queue_sync, "sync_fisqua_queue", lambda db: queued.append(1) or {"status": "unchanged"})
     started = []
     monkeypatch.setattr(fisqua_queue, "send_operators", lambda db: started.append(1) or {"status": "sent"})
     monkeypatch.setattr(config.settings, "OFFSITE_BACKUP_DELAY_SECONDS", 0)
     monkeypatch.setattr(config.settings, "FISQUA_POLL_INTERVAL_SECONDS", 0.05)
     import time
-    scheduler = fisqua_outbox.FisquaStatusScheduler()
+    scheduler = fisqua_outbox_status.FisquaStatusScheduler()
     assert scheduler.start()
     time.sleep(0.3)
     scheduler.stop()
@@ -1078,10 +1095,10 @@ def test_the_status_scheduler_polls_on_its_own_interval(fisqua, monkeypatch):
 
 @pytest.mark.unit
 def test_the_status_scheduler_does_not_start_unconfigured(monkeypatch):
-    from app.core import fisqua_outbox
+    from app.core import fisqua_outbox_status
     from app.core import config
     monkeypatch.setattr(config.settings, "FISQUA_ENV", "")
-    assert fisqua_outbox.FisquaStatusScheduler().start() is False
+    assert fisqua_outbox_status.FisquaStatusScheduler().start() is False
 
 
 # ---------------------------------------------------------------------------
@@ -1090,7 +1107,7 @@ def test_the_status_scheduler_does_not_start_unconfigured(monkeypatch):
 
 @pytest.mark.unit
 def test_offsite_state_has_a_null_fisqua_when_not_configured(client, db_session, vol):
-    resp = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite")
+    resp = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite")
     assert resp.status_code == 200, resp.text
     assert resp.json()["fisqua"] is None
 
@@ -1100,7 +1117,7 @@ def test_offsite_state_carries_the_outbox_and_the_status(client, db_session, vol
     from app.core.fisqua_outbox import TransportResult
     vol.record(status="captured")
     _handover(client, vol.col)
-    body = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()
     assert body["fisqua"]["status"] is None
     [entry] = body["fisqua"]["outbox"]
     assert entry["state"] == "waiting_for_upload"
@@ -1108,7 +1125,7 @@ def test_offsite_state_carries_the_outbox_and_the_status(client, db_session, vol
     _run(db_session, FakeTransport(sends=[_delivered("fq-1")]))
     mid = _rows(db_session, vol.col)[0].manifest_id
     _poll(db_session, FakeTransport(statuses=[_status(_entry(vol.col.external_id, mid, state="registered"))]))
-    body = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()
     fq = body["fisqua"]
     [entry] = fq["outbox"]
     assert entry["state"] == "delivered"
@@ -1127,7 +1144,7 @@ def test_offsite_state_lists_the_newest_manifest_first(client, db_session, vol, 
     _handover(client, vol.col)
     _take_back(client, vol.col)
     _handover(client, vol.col)
-    body = _as(client, "reviewer").get(f"/collections/{vol.col.id}/offsite").json()
+    body = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()
     assert [e["state"] for e in body["fisqua"]["outbox"]] == ["waiting_for_upload", "withdrawn"]
 
 
@@ -1182,7 +1199,7 @@ def test_the_token_never_reaches_logs_rows_or_responses(client, db_session, vol,
         assert TOKEN not in str(value)
 
     texts = [caplog.text]
-    texts += [_as(client, "admin").get(f"/collections/{vol.col.id}/offsite").text]
+    texts += [_as(client, "admin").get(f"/volumes/{vol.col.id}/offsite").text]
     texts += [_as(client, "admin").get("/system/storage").text]
     texts += [str(r.detail) for r in db_session.query(SystemLog).all()]
     from app.core import config
@@ -1248,6 +1265,75 @@ def test_a_row_delivered_while_a_take_back_came_stays_delivered(client, db_sessi
     _run(db_session, _DuringSend(lambda: _take_back(client, vol.col), sends=[_delivered()]))
     [row] = _rows(db_session, vol.col)
     assert row.state == "delivered" and row.cancel_requested is None
+
+
+@pytest.mark.unit
+def test_a_delivery_is_not_counted_when_the_row_was_no_longer_sending(client, db_session, vol, fisqua, caplog):
+    import sqlalchemy as sa
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+
+    def move_away():
+        db_session.execute(sa.text("UPDATE fisqua_outbox SET state = 'withdrawn' WHERE id = :id"), {"id": row.id})
+        db_session.commit()
+
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(move_away, sends=[_delivered()]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["delivered"] == 0
+    assert not any("delivered=1" in r.getMessage() for r in caplog.records)
+
+
+def _move_away(db, row_id):
+    """During the send, the row is taken out of `sending` (set to withdrawn) behind the pass's back."""
+    import sqlalchemy as sa
+
+    def move():
+        db.execute(sa.text("UPDATE fisqua_outbox SET state = 'withdrawn' WHERE id = :id"), {"id": row_id})
+        db.commit()
+    return move
+
+
+@pytest.mark.unit
+def test_a_refusal_is_not_counted_or_logged_when_the_row_was_no_longer_sending(
+        client, db_session, vol, fisqua, caplog):
+    from app.core.fisqua_outbox import TransportResult
+    from app.models.system_log import SystemLog
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+    problems = [{"rule": "object-missing", "message": "not in the masters bucket",
+                 "objectKey": f"{vol.stem}/captures/a.jpg", "kind": "capture"}]
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(_move_away(db_session, row.id),
+                                              sends=[TransportResult(outcome="refused", status_code=422,
+                                                                     problems=problems)]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["refused"] == 0
+    assert not any("Fisqua refused" in r.getMessage() or "missing from the masters bucket" in r.getMessage()
+                   for r in caplog.records)
+    assert db_session.query(SystemLog).filter(SystemLog.action == "fisqua_object_missing").count() == 0
+
+
+@pytest.mark.unit
+def test_a_version_refusal_stops_the_unit_even_when_the_row_was_no_longer_sending(
+        client, db_session, vol, fisqua, caplog):
+    from app.core import fisqua_contract as fc
+    from app.core.fisqua_outbox import TransportResult, _current_stop
+    vol.record(status="captured")
+    _handover(client, vol.col)
+    [row] = _rows(db_session, vol.col)
+    version = [{"rule": "version", "message": "unsupported"}]
+    with caplog.at_level(logging.INFO, logger="app.core.fisqua_outbox"):
+        result = _run(db_session, _DuringSend(_move_away(db_session, row.id),
+                                              sends=[TransportResult(outcome="refused", status_code=400,
+                                                                     problems=version, error="version")]))
+    assert _rows(db_session, vol.col)[0].state == "withdrawn"
+    assert result["status"] == "config_error"
+    assert (_current_stop() or {}).get("reason") == fc.VERSION_REASON
+    assert result["refused"] == 0
+    assert not any("Fisqua refused" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.unit
@@ -1334,10 +1420,10 @@ def test_sixty_sends_leave_no_call_for_a_poll_in_the_same_minute(client, db_sess
     from app.models.fisqua import FisquaOutbox
     clock = FakeClock()
     fisqua_outbox.call_budget = fisqua_outbox.CallBudget(clock=clock)
-    vols = [Volume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
+    vols = [StagedVolume(db_session, override_projects_root, stem=f"xx-test-{n:03d}", name=f"T{n}",
                    external_id=f"xx-test-{n:03d}") for n in range(1, 61)]
     for v in vols:
-        db_session.add(FisquaOutbox(collection_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
+        db_session.add(FisquaOutbox(volume_id=v.col.id, manifest_id=str(uuid.uuid4()), stem=v.stem,
                                     state="ready", attempts=0, manifest={"id": "m"}, created_at=_now()))
     db_session.commit()
     transport = FakeTransport(sends=[_delivered() for _ in range(60)], statuses=[_status(), _status()])
@@ -1376,13 +1462,13 @@ def _upload_all(vol, rec):
 @pytest.mark.unit
 def test_a_reference_code_set_differently_while_uploads_wait_is_refused_at_build(
         client, db_session, override_projects_root, fisqua):
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured", upload=False)
     _handover(client, v.col)
     assert _rows(db_session, v.col)[0].state == "waiting_for_upload"
     # The API refuses the change (backend #140); a row changed around it
     # is still refused when its manifest is built.
-    resp = _as(client, "admin").patch(f"/collections/{v.col.id}", json={"external_id": "xx-other-777"})
+    resp = _as(client, "admin").patch(f"/volumes/{v.col.id}", json={"external_id": "xx-other-777"})
     assert resp.status_code == 409, resp.text
     _reference_before_the_rule(db_session, v.col, "xx-other-777")
     _upload_all(v, rec)
@@ -1400,10 +1486,10 @@ def test_a_reference_code_set_differently_while_uploads_wait_is_refused_at_build
 @pytest.mark.unit
 def test_a_reference_code_set_to_the_stem_while_uploads_wait_is_sent(
         client, db_session, override_projects_root, fisqua):
-    v = Volume(db_session, override_projects_root, external_id=None)
+    v = StagedVolume(db_session, override_projects_root, external_id=None)
     rec = v.record(status="captured", upload=False)
     _handover(client, v.col)
-    _as(client, "admin").patch(f"/collections/{v.col.id}", json={"external_id": v.stem})
+    _as(client, "admin").patch(f"/volumes/{v.col.id}", json={"external_id": v.stem})
     _upload_all(v, rec)
     transport = FakeTransport(sends=[_delivered()])
     _run(db_session, transport)
@@ -1419,7 +1505,7 @@ def test_a_reference_code_set_to_the_stem_while_uploads_wait_is_sent(
 def test_a_shutdown_stops_a_pass_with_waiting_manifests(client, db_session, vol, fisqua):
     import threading
 
-    from app.core.fisqua_outbox import run_fisqua_outbox
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     shutdown = threading.Event()
@@ -1436,7 +1522,8 @@ def test_a_non_version_configuration_error_with_a_waiting_manifest_takes_the_con
         client, db_session, vol, fisqua):
     import threading
 
-    from app.core.fisqua_outbox import record_config_error, run_fisqua_outbox, _now
+    from app.core.fisqua_outbox import record_config_error, _now
+    from app.core.fisqua_outbox_send import run_fisqua_outbox
     vol.record(status="captured")
     _handover(client, vol.col)
     record_config_error(401, "token", _now())
@@ -1489,15 +1576,15 @@ class _Counted:
 
 
 def _paths():
-    from app.core import fisqua_outbox, fisqua_queue, unit_mode
+    from app.core import fisqua_lookup, fisqua_outbox_send, fisqua_outbox_status, fisqua_queue, fisqua_queue_sync
     return {
-        "outbox": lambda db: fisqua_outbox.run_fisqua_outbox(db),
-        "status poll": lambda db: fisqua_outbox.poll_fisqua_status(db),
+        "outbox": lambda db: fisqua_outbox_send.run_fisqua_outbox(db),
+        "status poll": lambda db: fisqua_outbox_status.poll_fisqua_status(db),
         "operators": lambda db: fisqua_queue.send_operators(db),
         "operators with a mode": lambda db: fisqua_queue.send_operators_with_mode(db, "fisqua"),
-        "queue": lambda db: fisqua_queue.sync_fisqua_queue(db),
-        "reference code": lambda db: unit_mode.check_reference_code(db, "xx-test-901"),
-        "description search": lambda db: unit_mode.search_descriptions(db, "tomo"),
+        "queue": lambda db: fisqua_queue_sync.sync_fisqua_queue(db),
+        "reference code": lambda db: fisqua_lookup.check_reference_code(db, "xx-test-901"),
+        "description search": lambda db: fisqua_lookup.search_descriptions(db, "tomo"),
     }
 
 
@@ -1545,10 +1632,10 @@ def test_a_transport_the_call_builds_is_closed_when_the_call_raises(pool, db_ses
 
 @pytest.mark.unit
 def test_a_transport_the_caller_passes_in_is_left_open(pool, db_session):
-    from app.core import fisqua_queue
+    from app.core import fisqua_queue, fisqua_queue_sync
     given = _Counted(False)
     fisqua_queue.send_operators(db_session, transport=given)
-    fisqua_queue.sync_fisqua_queue(db_session, transport=given)
+    fisqua_queue_sync.sync_fisqua_queue(db_session, transport=given)
     assert pool.opened == []
     assert given.closes == 0
 

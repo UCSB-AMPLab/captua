@@ -61,7 +61,7 @@ const device = (i: number, over: Partial<CameraDevice> = {}): CameraDevice => ({
 const props = (s: CameraSetup) => ({
 	setup: s,
 	projectName: 'Rionegro',
-	collectionName: 'Tomo 6',
+	volumeName: 'Tomo 6',
 	rotateDeg: { 0: 90, 1: 270 },
 	onSaved: vi.fn(),
 	onReread: vi.fn(async () => {})

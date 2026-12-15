@@ -2,7 +2,7 @@
 // there are, a read every 30 s while the tab is visible and none while it is
 // hidden, a 501 that drops the state, and the indicator's three states.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 
@@ -89,6 +89,15 @@ describe('readNetworkStatus', () => {
 		expect(readNetworkStatus(s)).toEqual(s);
 		expect(readNetworkStatus({ id: 1, username: 'admin' })).toBeNull();
 		expect(readNetworkStatus(null)).toBeNull();
+	});
+
+	it("keeps each interface's connection profile uuid, and leaves it out of an older answer that has none (NEH-383)", () => {
+		const uuid = '11111111-1111-4111-8111-111111111111';
+		const read = readNetworkStatus(status([iface({ connectionUuid: uuid }), iface()]));
+		expect(read?.interfaces[0].connectionUuid).toBe(uuid);
+		expect(read?.interfaces[1]).not.toHaveProperty('connectionUuid');
+		const odd = readNetworkStatus(status([{ ...iface(), connectionUuid: 7 } as never]));
+		expect(odd?.interfaces[0]).not.toHaveProperty('connectionUuid');
 	});
 });
 

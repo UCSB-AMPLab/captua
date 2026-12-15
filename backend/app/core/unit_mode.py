@@ -90,7 +90,12 @@ transaction), so a newly set-up unit asks. An administrator changes it
 (set_colour_card_shots); each change is logged
 `unit_colour_card_shots_changed`. In as_api as `colourCardShots`.
 
-Version: 0.4.0
+**Fisqua lookups.** The reference code check (check_reference_code) and the
+description search (search_descriptions), which an admin's code and the
+volume form ask of Fisqua in fisqua mode, are in app.core.fisqua_lookup; the
+problem codes and messages their refusals carry are defined here.
+
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -98,7 +103,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Optional
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -230,7 +235,7 @@ def mode_for_insert(db: Session) -> str:
     kept_on_unit and Fisqua-mode gates): read in the transaction that
     commits the insert, so a change of mode (change(), which takes the row
     FOR UPDATE) either commits before this read or waits for the insert's
-    commit. Lock order: unit_settings, then collections, as change() takes
+    commit. Lock order: unit_settings, then volumes, as change() takes
     them. With no row yet, the inferred mode, and nothing is locked.
     """
     from app.models.unit_settings import UnitSettings
@@ -275,10 +280,10 @@ def _recipient_valid() -> bool:
 
 def prerequisites() -> dict:
     """The missing prerequisites of `backup` and `fisqua`, as codes, from the configuration alone (no call)."""
-    from app.core import catalogue_backup, fisqua_outbox, image_upload
+    from app.core import catalogue_backup, fisqua_outbox, image_upload_keys
 
     backup = []
-    if not image_upload.is_enabled():
+    if not image_upload_keys.is_enabled():
         backup.append(OFFSITE_NOT_CONFIGURED)
     if not catalogue_backup.is_configured() or not _recipient_valid():
         backup.append(CATALOGUE_DUMP_NOT_CONFIGURED)
@@ -446,7 +451,7 @@ def change(db: Session, *, actor: str, mode: Optional[str] = None,
     race, `mode_changed`, or its commit failed), the mode actually stored is
     sent at once, best effort, and the outcome logged `unit_mode_resent`.
     """
-    from app.core import audit, fisqua_queue
+    from app.core import fisqua_queue
 
     if mode is not None and mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}")
@@ -463,64 +468,108 @@ def change(db: Session, *, actor: str, mode: Optional[str] = None,
         if kept is not None and kept not in (KEPT_INCLUDE, KEPT_KEEP):
             raise ValueError(f"unknown kept volumes decision {kept!r}")
         if target != before.mode:
-            missing = prerequisites()[target] if target in (BACKUP, FISQUA) else []
-            problems = [_problem(code) for code in missing]
-            if leaving_offline and kept is None and _any_kept(db):
-                problems.append(_problem(kept_volumes.KEPT_VOLUMES_DECISION))
-            if problems:
-                raise ModeRefused(target, problems)
-            if target == FISQUA:
-                if offsite_hold.held("switch to fisqua mode"):
-                    raise ModeRefused(target, [_problem(OFFSITE_HELD)])
-                ok, error = fisqua_queue.send_operators_with_mode(db, FISQUA, transport=transport,
-                                                                      lock_held=True)
-                if not ok:
-                    raise ModeRefused(target, [_problem(FISQUA_UNREACHABLE, error)])
-                told = FISQUA
-            elif before.mode == FISQUA:
-                # Before the link stops; best effort.
-                ok, error = fisqua_queue.send_operators_with_mode(db, target, transport=transport,
-                                                                      lock_held=True)
-                if ok:
-                    told = target
-                else:
-                    unsent = error
-                    logger.warning("Fisqua was not told the unit's new mode %s (%s); the switch goes ahead",
-                                   target, error)
+            _refuse_missing(db, target, leaving_offline and kept is None)
+            told, unsent = _tell_fisqua(db, before.mode, target, transport)
         try:
-            row = _ensure_row(db)
-            old_mode, old_projects = row.mode, bool(row.projects_enabled)
-            if (old_mode, old_projects) != (before.mode, before.projects_enabled):
-                # Committed by another change since `before` was read: the checks
-                # and the PUT above were for a state that no longer holds.
-                db.rollback()
-                _resend_stored(db, told, actor, transport)
-                raise ModeRefused(target, [_problem(MODE_CHANGED)])
-            if leaving_offline and kept is None and _any_kept(db):
-                # A volume created in offline mode committed after the first
-                # check and before this lock (creation holds the row FOR
-                # SHARE through its insert, so none can commit from here on).
-                db.rollback()
-                _resend_stored(db, told, actor, transport)
-                raise ModeRefused(target, [_problem(kept_volumes.KEPT_VOLUMES_DECISION)])
-            if target != old_mode:
-                row.mode = target
-                row.mode_set_at = _now()
-                row.mode_set_by = actor
-            if projects_enabled is not None:
-                row.projects_enabled = bool(projects_enabled)
-            if leaving_offline and kept is not None:
-                _decide_kept(db, kept, actor)
-            row.updated_at = _now()
-            row.updated_by = actor
-            new_projects = bool(row.projects_enabled)
-            db.commit()
+            old_mode, old_projects, new_projects = _store_change(
+                db, before, target, actor=actor, projects_enabled=projects_enabled, kept=kept,
+                leaving_offline=leaving_offline, told=told, transport=transport)
         except ModeRefused:
             raise
         except Exception:
             db.rollback()
             _resend_stored(db, told, actor, transport)
             raise
+    _log_change(db, actor, old_mode, target, unsent, old_projects, new_projects)
+    return current(db)
+
+
+def _refuse_missing(db: Session, target: str, decision_needed: bool) -> None:
+    """ModeRefused with every missing prerequisite of `target`, and kept_volumes_decision when one is needed
+    and a volume is kept."""
+    missing = prerequisites()[target] if target in (BACKUP, FISQUA) else []
+    problems = [_problem(code) for code in missing]
+    if decision_needed and _any_kept(db):
+        problems.append(_problem(kept_volumes.KEPT_VOLUMES_DECISION))
+    if problems:
+        raise ModeRefused(target, problems)
+
+
+def _tell_fisqua(db: Session, mode_before: str, target: str, transport) -> tuple[Optional[str], Optional[str]]:
+    """Send Fisqua the operators with the new mode, under the lock change holds.
+
+    Returns (the mode Fisqua accepted, the error of a send that failed).
+
+    Into fisqua mode the send must succeed (ModeRefused fisqua_unreachable
+    otherwise) and is refused while the off-site link is held; out of fisqua
+    mode it is best effort, before the link stops. Any other switch sends nothing.
+    """
+    from app.core import fisqua_queue
+
+    if target == FISQUA:
+        if offsite_hold.held("switch to fisqua mode"):
+            raise ModeRefused(target, [_problem(OFFSITE_HELD)])
+        ok, error = fisqua_queue.send_operators_with_mode(db, FISQUA, transport=transport,
+                                                              lock_held=True)
+        if not ok:
+            raise ModeRefused(target, [_problem(FISQUA_UNREACHABLE, error)])
+        return FISQUA, None
+    if mode_before == FISQUA:
+        # Before the link stops; best effort.
+        ok, error = fisqua_queue.send_operators_with_mode(db, target, transport=transport,
+                                                              lock_held=True)
+        if ok:
+            return target, None
+        logger.warning("Fisqua was not told the unit's new mode %s (%s); the switch goes ahead",
+                       target, error)
+        return None, error
+    return None, None
+
+
+def _store_change(db: Session, before: UnitState, target: str, *, actor: str, projects_enabled: Optional[bool],
+                  kept: Optional[str], leaving_offline: bool, told: Optional[str], transport) -> tuple:
+    """Write the change to the settings row held FOR UPDATE and commit.
+
+    Returns (old mode, old projects flag, new projects flag).
+
+    ModeRefused, rolled back and the stored mode resent to Fisqua, when the
+    row no longer holds `before` or a kept volume committed since the first check.
+    """
+    row = _ensure_row(db)
+    old_mode, old_projects = row.mode, bool(row.projects_enabled)
+    if (old_mode, old_projects) != (before.mode, before.projects_enabled):
+        # Committed by another change since `before` was read: the checks
+        # and the PUT above were for a state that no longer holds.
+        db.rollback()
+        _resend_stored(db, told, actor, transport)
+        raise ModeRefused(target, [_problem(MODE_CHANGED)])
+    if leaving_offline and kept is None and _any_kept(db):
+        # A volume created in offline mode committed after the first
+        # check and before this lock (creation holds the row FOR
+        # SHARE through its insert, so none can commit from here on).
+        db.rollback()
+        _resend_stored(db, told, actor, transport)
+        raise ModeRefused(target, [_problem(kept_volumes.KEPT_VOLUMES_DECISION)])
+    if target != old_mode:
+        row.mode = target
+        row.mode_set_at = _now()
+        row.mode_set_by = actor
+    if projects_enabled is not None:
+        row.projects_enabled = bool(projects_enabled)
+    if leaving_offline and kept is not None:
+        _decide_kept(db, kept, actor)
+    row.updated_at = _now()
+    row.updated_by = actor
+    new_projects = bool(row.projects_enabled)
+    db.commit()
+    return old_mode, old_projects, new_projects
+
+
+def _log_change(db: Session, actor: str, old_mode: str, target: str, unsent: Optional[str], old_projects: bool,
+                new_projects: bool) -> None:
+    """Log unit_mode_changed for a new mode, WARN when Fisqua was not told, and unit_projects_changed for a new flag."""
+    from app.core import audit
+
     if old_mode != target:
         detail = f"{old_mode} -> {target}"
         if unsent is not None:
@@ -530,15 +579,14 @@ def change(db: Session, *, actor: str, mode: Optional[str] = None,
     if old_projects != new_projects:
         audit.log_event(db, level="INFO", category="system", action="unit_projects_changed", actor=actor,
                         detail=f"projects_enabled {old_projects} -> {new_projects}")
-    return current(db)
 
 
 def _any_kept(db: Session) -> bool:
     """Whether any volume but a testing one is kept: testing volumes are kept for good and ask for no decision."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    return (db.query(Collection.id)
-            .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
+    return (db.query(Volume.id)
+            .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
             .first() is not None)
 
 
@@ -569,7 +617,7 @@ def _decide_kept(db: Session, kept: str, actor: Optional[str]) -> None:
 
     The kept rows are locked FOR NO KEY UPDATE in ascending id order (the row lock
     is taken above the sort) before the UPDATE that releases them, so the
-    include locks collection rows in the order keep(), release(),
+    include locks volume rows in the order keep(), release(),
     lock_for_reparent and refuse_kept_move take them (app.core.kept_volumes,
     "Lock order"). It holds the unit_settings row first, which none of
     those take, so that lock cannot close a cycle either.
@@ -577,16 +625,16 @@ def _decide_kept(db: Session, kept: str, actor: Optional[str]) -> None:
     Testing volumes (app.core.testing_space) are not among them: they stay
     kept whatever the decision, and are neither locked nor counted.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    ids = [cid for (cid,) in db.query(Collection.id)
-           .filter(Collection.kept_on_unit.is_(True), Collection.testing.is_(False))
-           .order_by(Collection.id).with_for_update(key_share=True).all()]
+    ids = [cid for (cid,) in db.query(Volume.id)
+           .filter(Volume.kept_on_unit.is_(True), Volume.testing.is_(False))
+           .order_by(Volume.id).with_for_update(key_share=True).all()]
     if not ids:
         return
     if kept == KEPT_INCLUDE:
-        (db.query(Collection).filter(Collection.id.in_(ids))
-         .update({Collection.kept_on_unit: False}, synchronize_session=False))
+        (db.query(Volume).filter(Volume.id.in_(ids))
+         .update({Volume.kept_on_unit: False}, synchronize_session=False))
         _log_in_session(db, "kept_volumes_released", released_detail(ids), actor=actor)
         logger.info("Leaving offline mode: %d kept volume(s) released", len(ids))
     else:
@@ -829,7 +877,7 @@ def default_project(db: Session, actor: Optional[str]):
 
 
 # ---------------------------------------------------------------------------
-# The reference code lookup (contract 1.8)
+# The transport for a change of mode, and the mode read on its own session
 # ---------------------------------------------------------------------------
 
 def get_transport():
@@ -861,249 +909,3 @@ def stored_mode_now() -> Optional[str]:
         return None
     finally:
         db.close()
-
-
-class CodeRefused(Exception):
-    """A reference code an admin gave in fisqua mode that cannot be saved: an HTTP status and a detail."""
-
-    def __init__(self, status: int, code: str, message: str, reference_code: str, error: Optional[str] = None):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
-        self.reference_code = reference_code
-        self.error = error
-
-    def detail(self) -> dict:
-        detail = {"code": self.code, "message": self.message, "referenceCode": self.reference_code}
-        if self.error is not None:
-            detail["error"] = self.error
-        return detail
-
-
-def get_lookup_transport():
-    """The gated transport the reference-code lookup uses (no bypass); a seam for the tests."""
-    from app.core import fisqua_outbox
-
-    return fisqua_outbox.get_transport()
-
-
-def check_reference_code(db: Session, reference_code: str, *, transport=None,
-                         now: Optional[datetime] = None) -> Any:
-    """Ask Fisqua whether its workspace holds `reference_code`; return the description, or raise CodeRefused.
-
-    One GET /api/capture/v1/descriptions/{code} through the link's call
-    budget, configuration stop, hold and redaction. 200: the description.
-    404 with rule unknown-reference-code: 422 unknown_reference_code. A
-    200 whose referenceCode is not exactly `reference_code`: 422
-    unknown_reference_code; a 200 without a string referenceCode: 409
-    fisqua_unreachable. A
-    bare 404 or a 405: 409 fisqua_no_lookup (a Fisqua without 1.8). A
-    401, 403 or redirect is recorded as the link's configuration stop, as
-    on every other path, and with a network error, a timeout, a 429 or
-    any other answer is 409 fisqua_unreachable; a Retry-After holds the
-    link back as elsewhere.
-    """
-    from app.core import fisqua_outbox
-    from app.core.fisqua_outbox import NullTransport, TransportResult
-
-    def unreachable(error: str) -> CodeRefused:
-        return CodeRefused(409, FISQUA_UNREACHABLE, FISQUA_UNREACHABLE_MESSAGE.format(code=reference_code),
-                           reference_code, error)
-
-    if not fisqua_outbox.fisqua_configured():
-        raise unreachable("not_configured")
-    if offsite_hold.held("Fisqua reference code lookup"):
-        raise unreachable("held")
-    if fisqua_outbox.config_error() is not None:
-        raise unreachable("config_error: the link is stopped until its configuration changes")
-    # The gated transport: the lookup runs only in fisqua mode, so it needs no
-    # bypass, and a switch out of fisqua made meanwhile stops it (off_in_this_mode).
-    owned = transport is None
-    transport = transport if transport is not None else get_lookup_transport()
-    try:
-        if isinstance(transport, NullTransport):
-            raise unreachable("not_configured")
-        if fisqua_outbox.call_budget.cooling():
-            raise unreachable("cooling_down")
-        if not fisqua_outbox.call_budget.take():
-            raise unreachable("rate_limited")
-        try:
-            answer = transport.get_description(reference_code)
-        except Exception as exc:
-            answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-        answer = fisqua_outbox._redacted(answer)
-        if answer.outcome == "description":
-            body = answer.response
-            answered = body.get(fc.F_REFERENCE_CODE) if isinstance(body, dict) else None
-            if not isinstance(answered, str):
-                raise unreachable(f"unreadable: the answer has no {fc.F_REFERENCE_CODE}")
-            if answered != reference_code:
-                # Not the description asked for: the code is not known as given.
-                raise CodeRefused(422, UNKNOWN_REFERENCE_CODE,
-                                  UNKNOWN_REFERENCE_CODE_MESSAGE.format(code=reference_code), reference_code)
-            return body
-        if answer.outcome == "unknown_code":
-            raise CodeRefused(422, UNKNOWN_REFERENCE_CODE, UNKNOWN_REFERENCE_CODE_MESSAGE.format(code=reference_code),
-                              reference_code)
-        if answer.outcome == "unsupported":
-            raise CodeRefused(409, FISQUA_NO_LOOKUP, FISQUA_NO_LOOKUP_MESSAGE, reference_code,
-                              f"unsupported: HTTP {answer.status_code}")
-        if answer.outcome == "config_error":
-            fisqua_outbox.record_config_error(answer.status_code, answer.reason,
-                                              fisqua_outbox._naive(now) or fisqua_outbox._now())
-        elif answer.retry_after is not None:
-            fisqua_outbox.call_budget.cool_down(answer.retry_after)
-        raise unreachable(f"{answer.outcome}: {fisqua_outbox.scrub(answer.error or answer.outcome)}")
-    finally:
-        if owned:
-            fisqua_outbox.close_transport(transport)
-
-
-def check_reference_codes(db: Session, codes) -> None:
-    """check_reference_code for each distinct non-empty code, in order."""
-    seen = set()
-    for code in codes:
-        if code is None or code in seen:
-            continue
-        seen.add(code)
-        check_reference_code(db, code)
-
-
-# ---------------------------------------------------------------------------
-# The description search (contract 1.10)
-# ---------------------------------------------------------------------------
-
-class SearchRefused(Exception):
-    """A description search that gets no list: an HTTP status, a problem code, and a Retry-After when there is one."""
-
-    def __init__(self, status: int, code: str, error: Optional[str] = None,
-                 retry_after: Optional[int] = None):
-        super().__init__(SEARCH_MESSAGES[code])
-        self.status = status
-        self.code = code
-        self.message = SEARCH_MESSAGES[code]
-        self.error = error
-        self.retry_after = retry_after
-
-    def detail(self) -> dict:
-        detail = {"code": self.code, "message": self.message}
-        if self.error is not None:
-            detail["error"] = self.error
-        return detail
-
-
-def _seconds(value: float) -> int:
-    """A Retry-After in whole seconds, rounded up, at least 1."""
-    import math
-
-    return max(1, math.ceil(value))
-
-
-def _text_or_none(value: Any) -> Optional[str]:
-    return value if isinstance(value, str) else None
-
-
-def _search_entry(entry: Any) -> Optional[dict]:
-    """One result in the 1.8 answer's shape, or None for an entry without a string referenceCode."""
-    if not isinstance(entry, dict) or not isinstance(entry.get(fc.F_REFERENCE_CODE), str):
-        return None
-    dates = entry.get(fc.F_DATES)
-    dates = dates if isinstance(dates, dict) else {}
-    title = entry.get(fc.F_TITLE)
-    return {
-        fc.F_REFERENCE_CODE: entry[fc.F_REFERENCE_CODE],
-        fc.F_TITLE: title if isinstance(title, str) else "",
-        fc.F_LEVEL: _text_or_none(entry.get(fc.F_LEVEL)),
-        fc.F_DATES: {key: _text_or_none(dates.get(key))
-                     for key in (fc.F_DATES_DISPLAY, fc.F_DATES_START, fc.F_DATES_END)},
-    }
-
-
-def search_descriptions(db: Session, q: Optional[str], *, transport=None,
-                        now: Optional[datetime] = None) -> dict:
-    """Search Fisqua's descriptions for `q` (contract 1.10); the answer for the form, or raise SearchRefused.
-
-    Only in fisqua mode (409 off_in_this_mode) with Fisqua configured (409
-    fisqua_not_configured). `q` is trimmed; under fc.SEARCH_MIN_CHARS
-    characters it is a 400 query_too_short, and Fisqua is not called.
-    Otherwise one GET /api/capture/v1/descriptions?q= through what the 1.8
-    lookup goes through: the hold, the configuration stop, the gated
-    transport and the link's call budget, taken with
-    fc.SEARCH_RESERVED_CALLS held back for the decisions reads and the
-    save-time 1.8 lookup. The session's transaction is committed after the
-    mode is read, so no pooled connection is held while Fisqua answers; the
-    rest needs no database. The call has its own short timeout
-    (fc.SEARCH_TIMEOUT_SECONDS).
-
-    200 from Fisqua: {results}, each entry in the 1.8 shape, entries
-    without a string referenceCode dropped, at most fc.SEARCH_MAX_RESULTS;
-    a 200 without a results list is 503 fisqua_unreachable. A bare 404 or a
-    405 (a Fisqua without 1.10): {results: [], search: False}. 400
-    query-too-short: 400 query_too_short. 429, or the budget spent or
-    cooling down: 429 rate_limited, with the Retry-After when there is
-    one (none when the reserve stops it), and Fisqua's Retry-After holds the link back as elsewhere. 401,
-    403 or a redirect is recorded as the link's configuration stop, as the
-    lookup records it, and is 503 fisqua_unreachable, as are a stop
-    already in place, the hold, 5xx, any other answer, a timeout and a
-    network failure. A switch out of fisqua mode meanwhile: 409
-    off_in_this_mode.
-    """
-    from app.core import fisqua_outbox
-    from app.core.fisqua_outbox import NullTransport, TransportResult
-
-    if mode(db) != FISQUA:
-        raise SearchRefused(409, OFF_STATUS)
-    if not fisqua_outbox.fisqua_configured():
-        raise SearchRefused(409, FISQUA_NOT_CONFIGURED)
-    query = (q or "").strip()
-    if len(query) < fc.SEARCH_MIN_CHARS:
-        raise SearchRefused(400, QUERY_TOO_SHORT)
-    # Nothing below reads the database: release its connection to the pool
-    # before a call that can take up to the search's timeout.
-    db.commit()
-    if offsite_hold.held("Fisqua description search"):
-        raise SearchRefused(503, FISQUA_UNREACHABLE, "held")
-    if fisqua_outbox.config_error() is not None:
-        raise SearchRefused(503, FISQUA_UNREACHABLE,
-                            "config_error: the link is stopped until its configuration changes")
-    owned = transport is None
-    transport = transport if transport is not None else get_lookup_transport()
-    try:
-        if isinstance(transport, NullTransport):
-            raise SearchRefused(409, FISQUA_NOT_CONFIGURED)
-        if fisqua_outbox.call_budget.cooling():
-            raise SearchRefused(429, RATE_LIMITED, "cooling_down",
-                                _seconds(fisqua_outbox.call_budget.cooling_for()))
-        if not fisqua_outbox.call_budget.take(reserve=fc.SEARCH_RESERVED_CALLS):
-            raise SearchRefused(429, RATE_LIMITED, "rate_limited")
-        try:
-            answer = transport.search_descriptions(query)
-        except Exception as exc:
-            answer = TransportResult(outcome="error", error=f"{type(exc).__name__}: {exc}")
-        answer = fisqua_outbox._redacted(answer)
-        if answer.outcome == "search":
-            results = answer.response.get(fc.F_RESULTS) if isinstance(answer.response, dict) else None
-            if not isinstance(results, list):
-                raise SearchRefused(503, FISQUA_UNREACHABLE, f"unreadable: the answer has no {fc.F_RESULTS} list")
-            entries = [e for e in (_search_entry(entry) for entry in results) if e is not None]
-            return {fc.F_RESULTS: entries[:fc.SEARCH_MAX_RESULTS]}
-        if answer.outcome == "unsupported":
-            return {fc.F_RESULTS: [], "search": False}
-        if answer.outcome == "query_too_short":
-            raise SearchRefused(400, QUERY_TOO_SHORT)
-        if answer.outcome == OFF_STATUS:
-            raise SearchRefused(409, OFF_STATUS)
-        if answer.outcome == "config_error":
-            fisqua_outbox.record_config_error(answer.status_code, answer.reason,
-                                              fisqua_outbox._naive(now) or fisqua_outbox._now())
-        elif answer.retry_after is not None:
-            fisqua_outbox.call_budget.cool_down(answer.retry_after)
-        error = f"{answer.outcome}: {fisqua_outbox.scrub(answer.error or answer.outcome)}"
-        if answer.status_code == 429:
-            raise SearchRefused(429, RATE_LIMITED, error,
-                                _seconds(answer.retry_after) if answer.retry_after is not None else None)
-        raise SearchRefused(503, FISQUA_UNREACHABLE, error)
-    finally:
-        if owned:
-            fisqua_outbox.close_transport(transport)

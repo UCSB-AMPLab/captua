@@ -34,8 +34,8 @@ RESCAN_COMPLETED = "rescan_volume_completed"
 
 
 def _volume(db_session, test_project, name, stem, custom_attributes=None):
-    from app.models.collection import Collection
-    v = Collection(name=name, project_id=test_project.id, filename_stem=stem,
+    from app.models.volume import Volume
+    v = Volume(name=name, project_id=test_project.id, filename_stem=stem,
                    custom_attributes=custom_attributes)
     db_session.add(v)
     db_session.commit()
@@ -47,7 +47,7 @@ def _record(db_session, volume, status, sequence, capture_mode="single", rejecti
     # sequence may be None: a record with no sequence sorts after every numbered one.
     from app.models.record import Record, RecordImage, RecordRejection
     rec = Record(title=f"folio {sequence}", status=status, capture_mode=capture_mode,
-                 collection_id=volume.id, sequence=sequence)
+                 volume_id=volume.id, sequence=sequence)
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -78,13 +78,13 @@ def _events(db_session, action):
 
 
 def _capture(api, test_project, volume, **extra):
-    payload = {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id}
+    payload = {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id}
     payload.update(extra)
     return api.post("/cameras/capture", json=payload)
 
 
 def _capture_dual(api, test_project, volume, **extra):
-    payload = {"project_name": test_project.name, "collection_id": volume.id}
+    payload = {"project_name": test_project.name, "volume_id": volume.id}
     payload.update(extra)
     return api.post("/cameras/capture/dual", json=payload)
 
@@ -92,7 +92,7 @@ def _capture_dual(api, test_project, volume, **extra):
 def _records_in(db_session, volume):
     from app.models.record import Record
     db_session.expire_all()
-    return db_session.query(Record).filter(Record.collection_id == volume.id).count()
+    return db_session.query(Record).filter(Record.volume_id == volume.id).count()
 
 
 @pytest.fixture
@@ -141,15 +141,15 @@ def test_summary_shape_counts_and_order(client, db_session, test_project):
     body = _summary(_client_as(client, "op", "operator"))
 
     assert body["pendingRecords"] == 7
-    assert [v["collectionId"] for v in body["volumes"]] == [b.id, d.id, a.id]
+    assert [v["volumeId"] for v in body["volumes"]] == [b.id, d.id, a.id]
     assert body["volumes"][0] == {
-        "collectionId": b.id, "projectId": test_project.id, "name": "Tomo B",
+        "volumeId": b.id, "projectId": test_project.id, "name": "Tomo B",
         "filenameStem": "co-test-b", "pending": 3, "total": 3, "excluded": 0,
         "firstPendingRecordId": first_b.id,
         "pendingRecordIds": [first_b.id, b2.id, b4.id],
         "missingSideRecordIds": [],
     }
-    by_id = {v["collectionId"]: v for v in body["volumes"]}
+    by_id = {v["volumeId"]: v for v in body["volumes"]}
     assert (by_id[a.id]["pending"], by_id[a.id]["total"]) == (2, 3)
     assert by_id[a.id]["firstPendingRecordId"] == first_a.id
     assert by_id[d.id]["firstPendingRecordId"] == first_d.id
@@ -188,8 +188,8 @@ def test_finishing_a_volume_opens_the_new_turn_and_writes_the_event_once(
     assert str(a.id) in events[0].detail and "co-test-a" in events[0].detail
 
     body = _summary(api)
-    assert body["turn"] == {"state": "new", "unlockedBy": {"collectionId": a.id, "name": "Tomo A"}}
-    assert [v["collectionId"] for v in body["volumes"]] == [b.id]
+    assert body["turn"] == {"state": "new", "unlockedBy": {"volumeId": a.id, "name": "Tomo A"}}
+    assert [v["volumeId"] for v in body["volumes"]] == [b.id]
 
     # Retaking a record of the finished volume again (now captured) writes nothing.
     assert _capture(api, test_project, a, record_id=r2.id).status_code == 200
@@ -257,7 +257,7 @@ def test_turns_do_not_accumulate(client, db_session, test_project, fakes):
     assert _capture(api, test_project, b, record_id=rb.id).status_code == 200
     assert len(_events(db_session, COMPLETED)) == 2
     body = _summary(api)
-    assert body["turn"] == {"state": "new", "unlockedBy": {"collectionId": b.id, "name": "Tomo B"}}
+    assert body["turn"] == {"state": "new", "unlockedBy": {"volumeId": b.id, "name": "Tomo B"}}
 
     assert _capture(api, test_project, empty1).status_code == 200
     assert _summary(api)["turn"]["state"] == "recaptures"
@@ -404,7 +404,7 @@ def test_a_full_rescan_leaves_the_new_turn_open(client, db_session, test_project
     api = _client_as(client, "op", "operator")
 
     assert _capture(api, test_project, a, record_id=r.id).status_code == 200
-    opened = {"state": "new", "unlockedBy": {"collectionId": a.id, "name": "Tomo A"}}
+    opened = {"state": "new", "unlockedBy": {"volumeId": a.id, "name": "Tomo A"}}
     assert _summary(api)["turn"] == opened
 
     assert _capture(api, test_project, rescan).status_code == 200
@@ -452,8 +452,8 @@ def test_a_full_rescan_with_nothing_pending_writes_no_start(client, db_session, 
 ])
 def test_volume_is_full_rescan(custom_attributes, expected):
     from app.core.recapture_turn import volume_is_full_rescan
-    from app.models.collection import Collection
-    assert volume_is_full_rescan(Collection(name="x", custom_attributes=custom_attributes)) is expected
+    from app.models.volume import Volume
+    assert volume_is_full_rescan(Volume(name="x", custom_attributes=custom_attributes)) is expected
 
 
 @pytest.mark.unit
@@ -466,7 +466,7 @@ def test_promoting_a_full_rescan_opens_the_new_turn(client, db_session, test_pro
     api = _client_as(client, "op", "operator")
     assert _summary(api)["turn"] == {"state": "recaptures", "unlockedBy": None}
 
-    resp = api.post(f"/collections/{rescan.id}/promote")
+    resp = api.post(f"/volumes/{rescan.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 2
     events = _events(db_session, RESCAN_COMPLETED)
@@ -475,8 +475,8 @@ def test_promoting_a_full_rescan_opens_the_new_turn(client, db_session, test_pro
     assert events[0].subject == "Tomo R"
     assert _events(db_session, COMPLETED) == []
     body = _summary(api)
-    assert body["turn"] == {"state": "new", "unlockedBy": {"collectionId": rescan.id, "name": "Tomo R"}}
-    assert [v["collectionId"] for v in body["volumes"]] == [a.id]
+    assert body["turn"] == {"state": "new", "unlockedBy": {"volumeId": rescan.id, "name": "Tomo R"}}
+    assert [v["volumeId"] for v in body["volumes"]] == [a.id]
 
 
 @pytest.mark.unit
@@ -489,7 +489,7 @@ def test_a_rescan_completion_is_spent_by_the_next_new_volume(client, db_session,
     _record(db_session, rescan, "captured", 1)
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert _summary(api)["turn"]["state"] == "new"
     assert _capture(api, test_project, empty1).status_code == 200
     assert _summary(api)["turn"] == {"state": "recaptures", "unlockedBy": None}
@@ -508,14 +508,14 @@ def test_promoting_a_rescan_again_after_a_take_back_opens_no_second_turn(
     _record(db_session, rescan, "captured", 1)
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert _capture(api, test_project, empty).status_code == 200
     assert _summary(api)["turn"]["state"] == "recaptures"
 
-    resp = api.post(f"/collections/{rescan.id}/take-back")
+    resp = api.post(f"/volumes/{rescan.id}/take-back")
     assert resp.status_code == 200, resp.text
     assert resp.json()["taken_back"] == 1
-    resp = api.post(f"/collections/{rescan.id}/promote")
+    resp = api.post(f"/volumes/{rescan.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
     assert len(_events(db_session, RESCAN_COMPLETED)) == 1
@@ -535,7 +535,7 @@ def test_another_volumes_rescan_event_does_not_count_as_this_ones(client, db_ses
     db_session.commit()
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert len(_events(db_session, RESCAN_COMPLETED)) == 2
 
 
@@ -550,7 +550,7 @@ def test_promoting_any_other_volume_records_nothing(client, db_session, test_pro
     _record(db_session, other, "captured", 1)
     api = _client_as(client, "op", "operator")
 
-    resp = api.post(f"/collections/{other.id}/promote")
+    resp = api.post(f"/volumes/{other.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
     assert _events(db_session, RESCAN_COMPLETED) == []
@@ -567,10 +567,10 @@ def test_a_refused_or_empty_rescan_promotion_records_nothing(client, db_session,
     _record(db_session, rescan, "captured", 2)
     api = _client_as(client, "op", "operator")
 
-    resp = api.post(f"/collections/{rescan.id}/promote")
+    resp = api.post(f"/volumes/{rescan.id}/promote")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "recaptures_pending"
-    resp = api.post(f"/collections/{empty.id}/promote")
+    resp = api.post(f"/volumes/{empty.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 0
     assert _events(db_session, RESCAN_COMPLETED) == []
@@ -592,7 +592,7 @@ def test_a_rescans_retakes_before_its_promotion_earn_no_turn(client, db_session,
     assert _events(db_session, COMPLETED) == []
     assert _summary(api)["turn"] == {"state": "recaptures", "unlockedBy": None}
 
-    assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert len(_events(db_session, RESCAN_COMPLETED)) == 1
     assert _summary(api)["turn"]["state"] == "new"
     # Exactly one turn: one new volume, then the second waits.
@@ -611,7 +611,7 @@ def test_a_rescans_retakes_after_its_promotion_earn_turns(client, db_session, te
     rec = _record(db_session, rescan, "captured", 1)
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert _capture(api, test_project, empty).status_code == 200
     assert _summary(api)["turn"]["state"] == "recaptures"
 
@@ -624,17 +624,17 @@ def test_a_rescans_retakes_after_its_promotion_earn_turns(client, db_session, te
     events = _events(db_session, COMPLETED)
     assert len(events) == 1
     assert f"collection_id={rescan.id} " in events[0].detail
-    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"collectionId": rescan.id, "name": "Tomo R"}}
+    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"volumeId": rescan.id, "name": "Tomo R"}}
 
 
-def _spy_locks(monkeypatch, collection_id):
+def _spy_locks(monkeypatch, volume_id):
     """Record, in order, each lock of this volume's row and each turn lock."""
     from app.core import recapture_turn, volume_stem
     taken = []
     real_volume, real_turn = volume_stem.locked_volume_query, recapture_turn.lock_turn
 
     def volume(db, cid):
-        if cid == collection_id:
+        if cid == volume_id:
             taken.append("volume")
         return real_volume(db, cid)
 
@@ -656,7 +656,7 @@ def test_a_rescan_promotion_locks_the_volume_before_the_turn(client, db_session,
     _record(db_session, rescan, "captured", 1)
     taken = _spy_locks(monkeypatch, rescan.id)
 
-    assert _client_as(client, "op", "operator").post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert _client_as(client, "op", "operator").post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert "turn" in taken
     assert "volume" in taken[:taken.index("turn")], taken
 
@@ -667,7 +667,7 @@ def test_any_other_promotion_takes_the_volume_once_and_not_the_turn(client, db_s
     other = _volume(db_session, test_project, "Tomo V", "co-test-v", _with_action("full-digitisation"))
     _record(db_session, other, "captured", 1)
     taken = _spy_locks(monkeypatch, other.id)
-    assert _client_as(client, "op", "operator").post(f"/collections/{other.id}/promote").status_code == 200
+    assert _client_as(client, "op", "operator").post(f"/volumes/{other.id}/promote").status_code == 200
     assert taken == ["volume"]
 
 
@@ -676,7 +676,7 @@ def test_a_rescan_promotion_takes_the_volume_once(client, db_session, test_proje
     rescan = _volume(db_session, test_project, "Tomo R", "co-test-r", _with_action("full-rescan"))
     _record(db_session, rescan, "captured", 1)
     taken = _spy_locks(monkeypatch, rescan.id)
-    assert _client_as(client, "op", "operator").post(f"/collections/{rescan.id}/promote").status_code == 200
+    assert _client_as(client, "op", "operator").post(f"/volumes/{rescan.id}/promote").status_code == 200
     assert taken == ["volume", "turn"]
 
 
@@ -712,7 +712,7 @@ def test_a_rescan_sent_to_review_record_by_record_opens_the_turn_once(client, db
     events = _events(db_session, RESCAN_COMPLETED)
     assert len(events) == 1
     assert f"collection_id={rescan.id} " in events[0].detail
-    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"collectionId": rescan.id, "name": "Tomo R"}}
+    assert _summary(api)["turn"] == {"state": "new", "unlockedBy": {"volumeId": rescan.id, "name": "Tomo R"}}
 
     # A reviewer's ruling afterwards writes no second event.
     _patch(_client_as(client, "rev", "reviewer"), r1, "approved")
@@ -732,7 +732,7 @@ def test_a_rescan_sent_to_review_in_bulk_opens_the_turn_once(client, db_session,
     assert _summary(api)["turn"]["state"] == "new"
 
     # Taken back and sent again: no second event.
-    assert api.post(f"/collections/{rescan.id}/take-back").json()["taken_back"] == 3
+    assert api.post(f"/volumes/{rescan.id}/take-back").json()["taken_back"] == 3
     assert len(_bulk(api, recs, "in_review")) == 3
     assert len(_events(db_session, RESCAN_COMPLETED)) == 1
 
@@ -843,7 +843,7 @@ def test_a_volume_with_rejected_records_cannot_be_promoted(client, db_session, t
     captured = _record(db_session, a, "captured", 3)
     api = _client_as(client, "u", role)
 
-    resp = api.post(f"/collections/{a.id}/promote")
+    resp = api.post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 409, resp.text
     detail = resp.json()["detail"]
     assert detail["code"] == "recaptures_pending"
@@ -858,7 +858,7 @@ def test_a_volume_with_only_rejected_records_left_is_refused_too(client, db_sess
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     _rejected(db_session, a, 1)
     _record(db_session, a, "in_review", 2)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["pending"] == 1
 
@@ -867,7 +867,7 @@ def test_a_volume_with_only_rejected_records_left_is_refused_too(client, db_sess
 def test_a_volume_whose_retakes_are_done_can_be_promoted(client, db_session, test_project):
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     _record(db_session, a, "captured", 1, rejections=1)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
 
@@ -903,7 +903,7 @@ def test_a_prepared_record_is_still_pending(client, db_session, test_project):
     body = _summary(api)
     assert body["pendingRecords"] == 1
     assert body["volumes"] == [{
-        "collectionId": a.id, "projectId": test_project.id, "name": "Tomo A",
+        "volumeId": a.id, "projectId": test_project.id, "name": "Tomo A",
         "filenameStem": "co-test-a", "pending": 1, "total": 1, "excluded": 0,
         "firstPendingRecordId": prepared.id,
         "pendingRecordIds": [prepared.id],
@@ -928,7 +928,7 @@ def test_a_prepared_record_blocks_promotion(client, db_session, test_project):
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     _record(db_session, a, "captured", 1)
     _prepared(client, db_session, a, 2)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "recaptures_pending"
     assert resp.json()["detail"]["pending"] == 1
@@ -955,13 +955,13 @@ def test_retaking_a_prepared_record_completes_the_volume_once(client, db_session
     assert _capture(api, test_project, a, record_id=prepared.id).status_code == 200
     assert len(_events(db_session, COMPLETED)) == 1
     body = _summary(api)
-    assert body["turn"] == {"state": "new", "unlockedBy": {"collectionId": a.id, "name": "Tomo A"}}
-    assert [v["collectionId"] for v in body["volumes"]] == [b.id]
+    assert body["turn"] == {"state": "new", "unlockedBy": {"volumeId": a.id, "name": "Tomo A"}}
+    assert [v["volumeId"] for v in body["volumes"]] == [b.id]
 
     # The volume is at zero now: another retake of the same record writes no second event.
     assert _capture(api, test_project, a, record_id=prepared.id).status_code == 200
     assert len(_events(db_session, COMPLETED)) == 1
-    assert _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote").status_code == 200
+    assert _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote").status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -1025,7 +1025,7 @@ def test_each_volume_lists_only_its_own_pending_ids(client, db_session, test_pro
     a1 = _rejected(db_session, a, 1)
     b1 = _rejected(db_session, b, 1)
     b2 = _prepared(client, db_session, b, 2)
-    by_id = {v["collectionId"]: v for v in _summary(_client_as(client, "op", "operator"))["volumes"]}
+    by_id = {v["volumeId"]: v for v in _summary(_client_as(client, "op", "operator"))["volumes"]}
     assert by_id[a.id]["pendingRecordIds"] == [a1.id]
     assert by_id[b.id]["pendingRecordIds"] == [b1.id, b2.id]
 
@@ -1040,12 +1040,12 @@ def test_the_volume_and_its_ids_go_when_nothing_is_pending(client, db_session, t
     api = _client_as(client, "op", "operator")
 
     assert _capture(api, test_project, a, record_id=prepared.id).status_code == 200
-    by_id = {v["collectionId"]: v for v in _summary(api)["volumes"]}
+    by_id = {v["volumeId"]: v for v in _summary(api)["volumes"]}
     assert by_id[a.id]["pendingRecordIds"] == [r2.id]
     assert by_id[a.id]["firstPendingRecordId"] == r2.id
 
     assert _capture(api, test_project, a, record_id=r2.id).status_code == 200
-    assert [v["collectionId"] for v in _summary(api)["volumes"]] == [b.id]
+    assert [v["volumeId"] for v in _summary(api)["volumes"]] == [b.id]
 
 
 # ---------------------------------------------------------------------------
@@ -1098,7 +1098,7 @@ def test_an_excluded_record_is_not_in_the_summary_or_its_pending_ids(client, db_
 
     assert body["pendingRecords"] == 1
     [vol] = body["volumes"]
-    assert vol["collectionId"] == a.id
+    assert vol["volumeId"] == a.id
     assert (vol["pending"], vol["firstPendingRecordId"], vol["pendingRecordIds"]) == (1, waiting.id, [waiting.id])
 
 
@@ -1116,7 +1116,7 @@ def test_an_excluded_record_does_not_block_promotion(client, db_session, test_pr
     a = _volume(db_session, test_project, "Tomo A", "co-test-a")
     _excluded(db_session, a, 1)
     _record(db_session, a, "captured", 2)
-    resp = _client_as(client, "op", "operator").post(f"/collections/{a.id}/promote")
+    resp = _client_as(client, "op", "operator").post(f"/volumes/{a.id}/promote")
     assert resp.status_code == 200, resp.text
     assert resp.json()["promoted"] == 1
 
@@ -1134,7 +1134,7 @@ def test_the_summary_counts_a_volumes_exclusions_and_leaves_them_out_of_total(cl
     body = _summary(_client_as(client, "op", "operator"))
 
     assert body["volumes"] == [{
-        "collectionId": a.id, "projectId": test_project.id, "name": "Tomo A",
+        "volumeId": a.id, "projectId": test_project.id, "name": "Tomo A",
         "filenameStem": "co-test-a", "pending": 1, "total": 2, "excluded": 2,
         "firstPendingRecordId": waiting.id,
         "pendingRecordIds": [waiting.id],
@@ -1148,12 +1148,12 @@ def test_a_rescans_row_is_locked_before_any_status_change(client, db_session, te
     # Two requests over one rescan must queue on its row before either writes
     # a history row (whose key share lock on the volume would otherwise have
     # to be upgraded by both). PostgreSQL only; here the order is what can be tested.
-    from app.api import collections as collections_api, records as records_api
+    from app.api import records_status, volumes_handover
     rescan = _volume(db_session, test_project, "Tomo R", "co-test-r", _with_action("full-rescan"))
     recs = [_record(db_session, rescan, "captured", 1), _record(db_session, rescan, "captured", 2)]
     api = _client_as(client, "op", "operator")
     taken = _spy_lock_order(monkeypatch)
-    for module in (records_api, collections_api):
+    for module in (records_status, volumes_handover):
         real = module._apply_status_change
 
         def spy(db, rec, status, user, _real=real):
@@ -1166,7 +1166,7 @@ def test_a_rescans_row_is_locked_before_any_status_change(client, db_session, te
     elif route == "bulk":
         _bulk(api, recs, "in_review")
     else:
-        assert api.post(f"/collections/{rescan.id}/promote").status_code == 200
+        assert api.post(f"/volumes/{rescan.id}/promote").status_code == 200
     first_status = next(i for i, t in enumerate(taken) if isinstance(t, tuple) and t[0] == "status")
     assert taken[0] == ("volume", rescan.id), taken
     assert first_status > 0 and taken.index("turn") > first_status, taken

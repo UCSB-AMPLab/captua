@@ -5,6 +5,7 @@ import threading
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import MODEL, PORT, GP_EVENT_UNKNOWN
 
@@ -13,7 +14,7 @@ OTHER = "usb:003,002"
 
 @pytest.fixture(autouse=True)
 def backoff_state(monkeypatch):
-    monkeypatch.setattr(gb, "_init_backoff", {}, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_init_backoff", {}, raising=False)
 
 
 def test_f1_preview_polls_back_off_only_the_failed_socket(rig):
@@ -42,9 +43,9 @@ def test_f1_backoff_clears_after_expiry_or_reenumeration(rig, change):
     rig.wedged[PORT] = -10
     rig.init_hook = lambda port: rig.clock.advance(1.1)
     with pytest.raises(rig.gp.GPhoto2Error):
-        gb._init_camera(MODEL, PORT, rig.attachment(PORT), False)
+        gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False)
     with pytest.raises(RuntimeError, match="preview startup is paused"):
-        gb._init_camera(MODEL, PORT, rig.attachment(PORT), False)
+        gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False)
     rig.wedged.clear()
     port = PORT
     if change == "expiry":
@@ -55,7 +56,7 @@ def test_f1_backoff_clears_after_expiry_or_reenumeration(rig, change):
         rig.ports[port] = ("1-1", 9, 124)
     else:
         rig.ports[PORT] = ("1-1", 5, 124)
-    cam = gb._init_camera(MODEL, port, rig.attachment(port), False)
+    cam = gphoto2_init._init_camera(MODEL, port, rig.attachment(port), False)
     cam.exit()
     assert sum(rig.inits.values()) == 2
 
@@ -63,10 +64,10 @@ def test_f1_backoff_clears_after_expiry_or_reenumeration(rig, change):
 def test_f1_reset_retry_is_exempt_and_success_clears_backoff(rig):
     rig.wedged[PORT] = -10
     rig.init_hook = lambda port: rig.clock.advance(1.1)
-    cam = gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+    cam = gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
     cam.exit()
     assert rig.inits[PORT] == 2 and len(rig.resets) == 1
-    cam = gb._init_camera(MODEL, PORT, rig.attachment(PORT), False)
+    cam = gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False)
     cam.exit()
     assert rig.inits[PORT] == 3
 
@@ -83,18 +84,18 @@ def test_f1_unlabelled_holder_uses_the_busy_message(rig, monkeypatch):
 
     def holder():
         try:
-            gb._init_camera(MODEL, PORT, rig.attachment(PORT), False).exit()
+            gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), False).exit()
         except BaseException as exc:
             errors.append(exc)
 
     rig.init_hook = native
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
     thread = threading.Thread(target=holder, daemon=True)
     thread.start()
     try:
         assert entered.wait(1)
         with pytest.raises(RuntimeError) as caught:
-            gb._init_camera(MODEL, OTHER, rig.attachment(OTHER), False)
+            gphoto2_init._init_camera(MODEL, OTHER, rig.attachment(OTHER), False)
         message = str(caught.value)
         assert message == "The cameras are busy starting. Wait and try again."
         assert rig.inits[OTHER] == 0
@@ -110,7 +111,7 @@ def test_f1_unlabelled_holder_uses_the_busy_message(rig, monkeypatch):
 def test_f2_routine_success_is_quiet_even_when_slow(monkeypatch, caplog, reason):
     backend, _, _, clock = _session(monkeypatch)
     with caplog.at_level(logging.INFO, logger=gb.__name__):
-        with gb._wait_log(PORT, reason):
+        with gphoto2_init._wait_log(PORT, reason):
             clock.advance(10)
     assert not [r.message for r in caplog.records if r.name == gb.__name__], reason
 
@@ -128,7 +129,7 @@ def test_f2_recovery_summaries_remain_visible(monkeypatch, caplog, mode):
     backend, _, _, clock = _session(monkeypatch)
     with caplog.at_level(logging.INFO, logger=gb.__name__):
         try:
-            with gb._wait_log(PORT, "startup events") as details:
+            with gphoto2_init._wait_log(PORT, "startup events") as details:
                 details.update(count=0, files=mode == "file")
                 if mode == "slow":
                     clock.advance(1.001)
@@ -179,7 +180,7 @@ def test_f4_any_open_exit_closes_and_releases_the_claim(monkeypatch, recovery_st
     else:
         method = dict(drain="_drain_startup", preset="_apply_speed_preset", poweroff="_disable_autopoweroff",
                       focus="_warn_if_af", flash="_enforce_flash_off", identity="_read_body_model").get(step)
-        monkeypatch.setattr(gb._PTPSession if method else gp.Camera, method or "get_config", fail)
+        monkeypatch.setattr(gphoto2_ptp_session._PTPSession if method else gp.Camera, method or "get_config", fail)
     with pytest.raises(KeyboardInterrupt) as caught:
         backend._get_or_open_session(0)
     assert caught.value is error
@@ -191,6 +192,6 @@ def test_f4_any_open_exit_closes_and_releases_the_claim(monkeypatch, recovery_st
 def test_f2_camera_lock_reports_only_unusual_contention(monkeypatch, caplog, duration, expected):
     _, _, _, clock = _session(monkeypatch)
     with caplog.at_level(logging.INFO, logger=gb.__name__):
-        with gb._wait_log("camera 0", "camera lock"):
+        with gphoto2_init._wait_log("camera 0", "camera lock"):
             clock.advance(duration)
     assert len([r for r in caplog.records if r.name == gb.__name__]) == expected

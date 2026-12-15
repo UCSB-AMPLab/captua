@@ -27,6 +27,7 @@ import pytest
 import threading
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports, gphoto2_preview, gphoto2_ptp_session
 from capture.backends.errors import CameraNotConnectedError, PreviewFrameFailedError
 
 pytestmark = pytest.mark.unit
@@ -78,12 +79,12 @@ class _Session:
 
 
 def _backend(monkeypatch, results, port_map=None):
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "gp", SimpleNamespace(GPhoto2Error=_GPError))
-    monkeypatch.setattr(gb, "_PREVIEW_RETRY_DELAY_S", 0.0, raising=False)
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: True)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "gp", SimpleNamespace(GPhoto2Error=_GPError))
+    monkeypatch.setattr(gphoto2_preview, "_PREVIEW_RETRY_DELAY_S", 0.0, raising=False)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: True)
     clock = _Clock()
-    monkeypatch.setattr(gb, "_monotonic", clock)
+    monkeypatch.setattr(gphoto2_init, "_monotonic", clock)
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-preview-retry"))
     state = SimpleNamespace(
         port_map=dict(port_map if port_map is not None else {0: (MODEL, PORT)}),
@@ -135,7 +136,7 @@ def test_a_frame_that_fails_twice_is_reported_without_closing_the_session(monkey
 
 def test_a_body_whose_port_node_is_gone_is_re_detected_and_its_session_closed(monkeypatch):
     backend, session, state = _backend(monkeypatch, [_unspecified()])
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: False)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: False)
 
     def refresh():
         state.refreshes += 1
@@ -203,7 +204,7 @@ def test_a_session_that_fails_every_frame_for_the_scan_interval_is_closed(monkey
 
     with pytest.raises(RuntimeError):
         backend.capture_preview(0)
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S - 1
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S - 1
     with pytest.raises(RuntimeError):
         backend.capture_preview(0)
     assert session.close_calls == 0
@@ -223,9 +224,9 @@ def test_a_good_frame_resets_the_failure_window(monkeypatch):
 
     with pytest.raises(RuntimeError):
         backend.capture_preview(0)
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S - 1
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S - 1
     assert backend.capture_preview(0) == FRAME
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S - 1
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S - 1
     with pytest.raises(RuntimeError):
         backend.capture_preview(0)
 
@@ -318,7 +319,7 @@ def test_the_retry_releases_a_real_lock_when_the_index_is_gone(monkeypatch):
     backend, session, state = _backend(monkeypatch, [_unspecified()])
     lock = threading.Lock()
     monkeypatch.setattr(backend, "_get_camera_lock", lambda index: lock)
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: False)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: False)
 
     def refresh():
         state.refreshes += 1
@@ -342,11 +343,11 @@ def test_the_retry_releases_a_real_lock_on_the_wrong_body(monkeypatch):
         calls.append(index)
         if len(calls) == 1:
             return session
-        raise gb.CameraIdentityError("another body answered")
+        raise gphoto2_ports.CameraIdentityError("another body answered")
 
     monkeypatch.setattr(backend, "_get_or_open_session", resolve)
 
-    with pytest.raises(gb.CameraIdentityError):
+    with pytest.raises(gphoto2_ports.CameraIdentityError):
         backend.capture_preview(0)
 
     assert len(calls) == 2
@@ -372,7 +373,7 @@ def test_the_retry_gives_way_to_a_capture_holding_a_real_lock(monkeypatch):
         assert taken.wait(5)
         return True
 
-    monkeypatch.setattr(gb, "_port_node_exists", node_exists)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", node_exists)
     try:
         with pytest.raises(PreviewFrameFailedError, match="camera busy"):
             backend.capture_preview(0)
@@ -402,15 +403,15 @@ class _Bus:
 
 
 def _scanning_backend(monkeypatch, detected):
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
     bus = _Bus(detected)
-    monkeypatch.setattr(gb, "gp", SimpleNamespace(GPhoto2Error=_GPError, Camera=bus))
-    monkeypatch.setattr(gb, "_PREVIEW_RETRY_DELAY_S", 0.0, raising=False)
+    monkeypatch.setattr(gphoto2_init, "gp", SimpleNamespace(GPhoto2Error=_GPError, Camera=bus))
+    monkeypatch.setattr(gphoto2_preview, "_PREVIEW_RETRY_DELAY_S", 0.0, raising=False)
     # The ports whose usbfs node exists; none until a test says so.
     nodes = set()
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: port in nodes)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: port in nodes)
     clock = _Clock()
-    monkeypatch.setattr(gb, "_monotonic", clock)
+    monkeypatch.setattr(gphoto2_init, "_monotonic", clock)
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-preview-scan"))
     backend._pins.clear()
     backend._seeded_serials.clear()
@@ -432,7 +433,7 @@ def test_a_failed_scan_keeps_a_connected_camera_connected(monkeypatch, caplog):
     bus.detected = _GPError("[-7] I/O problem")
     caplog.set_level(logging.INFO)
     for _ in range(3):
-        clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+        clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
         assert backend.is_camera_connected(0) is True
 
     assert bus.calls == 4
@@ -445,7 +446,7 @@ def test_a_failed_scan_keeps_an_absent_camera_absent(monkeypatch):
     assert backend.is_camera_connected(1) is False
 
     bus.detected = _GPError("[-7] I/O problem")
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
     assert backend.is_camera_connected(1) is False
 
 
@@ -458,7 +459,7 @@ def test_a_failed_scan_does_not_keep_a_body_whose_node_is_gone(monkeypatch):
     nodes.discard(PORT)
     bus.detected = _GPError("[-7] I/O problem")
     assert backend.is_camera_connected(0) is False
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
     assert backend.is_camera_connected(0) is False
 
 
@@ -468,11 +469,11 @@ def test_a_scan_that_succeeds_without_the_body_still_answers_false(monkeypatch, 
     assert backend.is_camera_connected(0) is True
 
     bus.detected = _GPError("[-7] I/O problem")
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
     assert backend.is_camera_connected(0) is True
 
     bus.detected = []
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
     caplog.set_level(logging.INFO)
     assert backend.is_camera_connected(0) is False
     assert any("bus scan" in r.getMessage() and r.levelno == logging.INFO
@@ -484,7 +485,7 @@ def test_the_failure_log_rearms_after_a_good_scan(monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     for detected in (_GPError("a"), _GPError("b"), [(MODEL, PORT)], _GPError("c")):
         bus.detected = detected
-        clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+        clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
         backend.is_camera_connected(0)
 
     assert len(_scan_errors(caplog)) == 2
@@ -519,6 +520,7 @@ def api(client):
 def _route_with(monkeypatch, raises):
     """The route over a stub capture service; returns the connection checks made."""
     import capture.service as capture_service
+    import capture.service_preview as service_preview
 
     asked = []
 
@@ -527,7 +529,7 @@ def _route_with(monkeypatch, raises):
             return FRAME
         raise raises
 
-    monkeypatch.setattr(capture_service, "capture_preview_frame", frame)
+    monkeypatch.setattr(service_preview, "capture_preview_frame", frame)
     monkeypatch.setattr(
         capture_service, "is_camera_connected",
         lambda index: asked.append(index) or True,
@@ -559,7 +561,7 @@ def test_the_route_answers_404_for_a_camera_that_is_not_connected(monkeypatch, a
 
 
 def test_the_route_answers_404_for_the_wrong_body_at_an_index(monkeypatch, api):
-    asked = _route_with(monkeypatch, gb.CameraIdentityError("wrong body"))
+    asked = _route_with(monkeypatch, gphoto2_ports.CameraIdentityError("wrong body"))
 
     resp = api.get("/cameras/preview/0")
 
@@ -603,7 +605,7 @@ def test_a_404_for_an_absent_camera_costs_one_bus_scan(monkeypatch, api, detecte
     backend, bus, clock, nodes = _scanning_backend(monkeypatch, detected)
     _route_over(monkeypatch, backend)
     backend.is_camera_connected(0)
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
     bus.calls = 0
 
     resp = api.get("/cameras/preview/1")
@@ -625,7 +627,7 @@ def test_a_good_frame_is_served_while_the_bus_scan_fails(monkeypatch, api):
     assert backend.is_camera_connected(0) is True
     _live_session(backend, [FRAME])
     bus.detected = _GPError("[-7] I/O problem")
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
 
     resp = api.get("/cameras/preview/0")
 
@@ -640,7 +642,7 @@ def test_a_failed_frame_while_the_bus_scan_fails_is_a_503(monkeypatch, api):
     assert backend.is_camera_connected(0) is True
     session = _live_session(backend, [_unspecified(), _unspecified()])
     bus.detected = _GPError("[-7] I/O problem")
-    clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+    clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
 
     resp = api.get("/cameras/preview/0")
 
@@ -687,7 +689,7 @@ def test_a_failed_re_detect_with_the_node_gone_is_a_404_and_closes_the_session(
     bus.detected = _GPError("[-7] I/O problem")
     # Present for the connection check, gone from the retry on.
     checks = iter([True])
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: next(checks, False))
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: next(checks, False))
 
     resp = api.get("/cameras/preview/0")
 
@@ -707,7 +709,7 @@ def test_a_failed_re_detect_with_the_node_back_is_a_503(monkeypatch, api):
     # Present for the connection check, gone at the retry, present again
     # once the re-detect has failed.
     checks = iter([True, False, True])
-    monkeypatch.setattr(gb, "_port_node_exists", lambda port: next(checks))
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", lambda port: next(checks))
 
     resp = api.get("/cameras/preview/0")
 
@@ -823,7 +825,7 @@ def test_a_scan_published_during_the_second_frame_is_read_before_answering(
 
     def check_from_another_thread():
         bus.detected = []
-        clock.now += gb._ROUTINE_SCAN_MIN_S + 1
+        clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S + 1
         answers.append(backend.is_camera_connected(0))
 
     def published_during_the_frame():
@@ -903,7 +905,7 @@ def test_two_pollers_skipping_each_others_retries_still_close_a_dead_session(
             resume[local.k].wait(5)
         return True
 
-    monkeypatch.setattr(gb, "_port_node_exists", node_exists)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", node_exists)
     results = [None] * polls
     threads = []
 
@@ -999,7 +1001,7 @@ def test_an_unknown_model_on_open_does_not_scan_under_the_lock(monkeypatch):
     def unknown_model(port, model, logger):
         raise _GPError("[-105] Unknown model")
 
-    monkeypatch.setattr(gb, "_PTPSession", unknown_model)
+    monkeypatch.setattr(gphoto2_ptp_session, "_PTPSession", unknown_model)
 
     with pytest.raises(_GPError, match="-105"):
         backend.capture_preview(0)
@@ -1023,9 +1025,9 @@ def test_the_wrong_body_on_open_does_not_scan_under_the_lock(monkeypatch):
         opened.body_model = None
         return opened
 
-    monkeypatch.setattr(gb, "_PTPSession", other_body)
+    monkeypatch.setattr(gphoto2_ptp_session, "_PTPSession", other_body)
 
-    with pytest.raises(gb.CameraIdentityError):
+    with pytest.raises(gphoto2_ports.CameraIdentityError):
         backend.capture_preview(0)
 
     assert under_lock == []
@@ -1052,7 +1054,7 @@ def _pause_before_recording(monkeypatch, thread_name):
                 release.wait(5)
         return True
 
-    monkeypatch.setattr(gb, "_port_node_exists", node_exists)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", node_exists)
     return reached, release
 
 
@@ -1089,7 +1091,7 @@ def test_a_failure_recorded_after_a_later_good_frame_does_not_start_a_run(
     assert not thread.is_alive()
     assert isinstance(results["A"], PreviewFrameFailedError)
 
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S
     with pytest.raises(PreviewFrameFailedError):
         backend.capture_preview(0)
 
@@ -1136,7 +1138,7 @@ def test_the_retry_closes_a_session_whose_run_fell_due_during_the_first_attempt(
             b_resume.wait(5)
         return True
 
-    monkeypatch.setattr(gb, "_port_node_exists", node_exists)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", node_exists)
     results = {}
 
     def poll(name):
@@ -1147,7 +1149,7 @@ def test_the_retry_closes_a_session_whose_run_fell_due_during_the_first_attempt(
         if name == "B":
             b_done.set()
 
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S
     thread_b = threading.Thread(target=poll, args=("B",), name="poll-B", daemon=True)
     thread_a = threading.Thread(target=poll, args=("A",), name="poll-A", daemon=True)
     try:
@@ -1209,10 +1211,10 @@ def test_a_late_failure_is_placed_when_its_attempt_started(monkeypatch):
     # the time it is recorded it would make a run of ten seconds.
     backend, session, state = _backend(monkeypatch, [_unspecified()] * 2)
     old_attempt = backend._preview_attempt()
-    state.clock.now += gb._PREVIEW_FAILURE_GAP_S + 1
+    state.clock.now += gphoto2_preview._PREVIEW_FAILURE_GAP_S + 1
     with pytest.raises(PreviewFrameFailedError):
         backend.capture_preview(0)
-    state.clock.now += gb._ROUTINE_SCAN_MIN_S
+    state.clock.now += gphoto2_ports._ROUTINE_SCAN_MIN_S
 
     backend._record_preview_failure(0, session, old_attempt)
 
@@ -1299,9 +1301,9 @@ def _any_run_spans_the_window(starts):
     ordered = sorted(starts)
     first = ordered[0]
     for earlier, later in zip(ordered, ordered[1:]):
-        if later - earlier > gb._PREVIEW_FAILURE_GAP_S:
+        if later - earlier > gphoto2_preview._PREVIEW_FAILURE_GAP_S:
             first = later
-        elif later - first >= gb._ROUTINE_SCAN_MIN_S:
+        elif later - first >= gphoto2_ports._ROUTINE_SCAN_MIN_S:
             return True
     return False
 
@@ -1317,7 +1319,7 @@ def test_the_decision_does_not_depend_on_the_order_failures_are_recorded(
 
     backend, session, _state = _backend(monkeypatch, [])
     rng = random.Random(385)
-    gap, window = gb._PREVIEW_FAILURE_GAP_S, gb._ROUTINE_SCAN_MIN_S
+    gap, window = gphoto2_preview._PREVIEW_FAILURE_GAP_S, gphoto2_ports._ROUTINE_SCAN_MIN_S
     sets = [
         [0.0, window, window + gap + 1.0],
         [0.0, gap, gap + 1.0],
@@ -1448,7 +1450,7 @@ def test_a_due_run_closes_at_the_next_acquisition_whatever_is_still_unrecorded(
                 release[name].wait(5)
         return True
 
-    monkeypatch.setattr(gb, "_port_node_exists", node_exists)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", node_exists)
     results = {}
 
     def poll(name):
@@ -1584,8 +1586,8 @@ def test_the_decision_holds_while_old_failures_are_dropped(monkeypatch):
 
     backend, session, _state = _backend(monkeypatch, [])
     rng = random.Random(3850)
-    horizon = gb._PREVIEW_FAILURE_HORIZON_S
-    window = gb._ROUTINE_SCAN_MIN_S
+    horizon = gphoto2_preview._PREVIEW_FAILURE_HORIZON_S
+    window = gphoto2_ports._ROUTINE_SCAN_MIN_S
     sets = [
         [0.0, window, horizon + 1.0],
         [0.0, window, horizon + window + 21.0],

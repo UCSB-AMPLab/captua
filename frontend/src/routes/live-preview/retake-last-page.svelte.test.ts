@@ -24,7 +24,7 @@ const current = vi.hoisted(() => {
 		}
 	};
 });
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -68,7 +68,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: Img[];
 	missing_side: string | null;
 	missing_expected: string | null;
@@ -97,7 +97,7 @@ function pair(id: number, sequence: number): Rec {
 		status: 'captured',
 		sequence,
 		capture_mode: 'dual',
-		collection_id: 9,
+		volume_id: 9,
 		images: [img(id * 10, id, 'left'), img(id * 10 + 1, id, 'right')],
 		missing_side: null,
 		missing_expected: null,
@@ -151,7 +151,7 @@ function serve() {
 		}
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		if (/\/collections\/\d+$/.test(path)) {
+		if (/\/volumes\/\d+$/.test(path)) {
 			const id = Number(path.split('/').pop());
 			return json({
 				id,
@@ -173,9 +173,7 @@ function serve() {
 			served.recordReads++;
 			const next = served.recordsNext.shift();
 			if (next) return next();
-			return json(
-				url.searchParams.get('collection_id') === '10' ? served.records10 : served.records
-			);
+			return json(url.searchParams.get('volume_id') === '10' ? served.records10 : served.records);
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
 			const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
@@ -212,7 +210,7 @@ beforeEach(() => {
 	current.url = BASE_URL;
 	current.subs.clear();
 	served.records = [pair(41, 95), pair(43, 97)];
-	served.records10 = [{ ...pair(81, 1), collection_id: 10, title: 'Folio 1' }];
+	served.records10 = [{ ...pair(81, 1), volume_id: 10, title: 'Folio 1' }];
 	served.captures = [];
 	served.held = null;
 	served.recordsNext = [];
@@ -400,7 +398,7 @@ describe('Retake the last opening (NEH-388)', () => {
 		await screenReady();
 		await captureOne();
 		await vi.waitFor(() => expect(retakeLast()).toBeTruthy());
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await vi.waitFor(() => expect(thumb('Folio 1')).toBeTruthy());
 		await vi.waitFor(() => expect(captureButton().disabled).toBe(false));
 		expect(retakeLast()).toBeUndefined();
@@ -651,5 +649,50 @@ describe('Retake the last opening that ends in a timeout (NEH-401)', () => {
 		await advance(5_000);
 		expect(banner()).toBe(es.lv_capture_unknown('retake', false));
 		expect(captureButton().disabled).toBe(false);
+	});
+});
+
+describe('A retake from the image window names the images it replaces (NEH-406)', () => {
+	async function retakeInWindow(screen: ReturnType<typeof render>, title: string) {
+		await vi.waitFor(() => expect(thumb(title)?.disabled).toBe(false));
+		thumb(title)!.click();
+		const dialog = screen.getByRole('dialog');
+		await dialog.getByRole('button', { name: es.lvm_retake, exact: true }).click();
+		await dialog.getByRole('button', { name: es.common_confirm, exact: true }).click();
+		return dialog;
+	}
+
+	it('sends the ids of the images the window shows', async () => {
+		serve();
+		const screen = render(LivePreview);
+		await screenReady();
+		await retakeInWindow(screen, 'Par 95');
+		await vi.waitFor(() => expect(served.captures).toHaveLength(1));
+		expect(served.captures[0].body.record_id).toBe(41);
+		expect(served.captures[0].body.expected_image_ids).toEqual([410, 411]);
+	});
+
+	it('refused with record_changed: the record is read again, the window says so and shows its images now', async () => {
+		serve();
+		const screen = render(LivePreview);
+		await screenReady();
+		// Another screen retakes record 41 while this window shows its old images.
+		served.records[0].images = [img(900, 41, 'left'), img(901, 41, 'right')];
+		served.failNext = {
+			status: 409,
+			detail: { code: 'record_changed', message: 'The record changed.' }
+		};
+		const reads = served.recordReads;
+		const dialog = await retakeInWindow(screen, 'Par 95');
+		await vi.waitFor(() => expect(served.captures).toHaveLength(1));
+		expect(served.captures[0].body.expected_image_ids).toEqual([410, 411]);
+		await expect.element(dialog.getByText(es.lvm_retake_changed(false))).toBeVisible();
+		expect(served.recordReads).toBeGreaterThan(reads);
+
+		// The window now holds the record as read again: its retake names the new images.
+		await dialog.getByRole('button', { name: es.lvm_retake, exact: true }).click();
+		await dialog.getByRole('button', { name: es.common_confirm, exact: true }).click();
+		await vi.waitFor(() => expect(served.captures).toHaveLength(2));
+		expect(served.captures[1].body.expected_image_ids).toEqual([900, 901]);
 	});
 });

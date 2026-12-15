@@ -41,17 +41,25 @@
 	// A camera counts as OK only when the unit can capture with it: a listed
 	// device that carries an `error` (two bodies on one parity, a body with no
 	// identity) is shown as unavailable, with a notice that sends to the
-	// camera check. Cameras of another kind than the unit is set for put
+	// camera check. A listed device whose start has not returned
+	// (`not_answering`, NEH-467) is shown as not answering, with a notice that
+	// names it as lv_camera_in_sentence does and offers no action: the
+	// remedy is to switch it off and on, or to restart the unit. That notice
+	// comes after the ones for a missing camera and before the one for an
+	// unavailable camera. Cameras of another kind than the unit is set for put
 	// their notice in place of the other camera notices, and then the camera
 	// block offers no Reconnect: the cameras are there, of the wrong kind.
 	//
 	// Among the notices of "Needs attention", right above the storage notice,
 	// an administrator sees a move of captures the unit could not settle
-	// (NEH-420, AdoptionNotice).
+	// (NEH-420, AdoptionNotice). After the volumes to send, an administrator
+	// sees the unit's exposure when it is not chosen or a camera did not take
+	// it (NEH-346, ExposureNotice), then the cameras' alignment when the step
+	// is due or a camera needs adjusting (NEH-462, AlignmentNotice).
 	//
 	// After the retake notice, the roles that send to review (admin and
 	// operator, canHandOver) see the volumes sent to review before that hold
-	// new records not sent (GET /collections/to-send, UnsentVolumes). It is
+	// new records not sent (GET /volumes/to-send, UnsentVolumes). It is
 	// read with the page, and again after every answer to a send from it,
 	// together with the status counts of "In progress" (InProgress.reload),
 	// which the send changes. Nothing is polled. Of two reads of the list in
@@ -64,10 +72,10 @@
 	//
 	// The testing account (NEH-391) gets its own Overview: what the testing
 	// space is, how many projects and volumes it holds (GET /projects and GET
-	// /collections/count) and the way to Projects. None of the rest is
+	// /volumes/count) and the way to Projects. None of the rest is
 	// requested or shown for it.
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { onDestroy, onMount } from 'svelte';
 	import { authStore, type AuthUser } from '$lib/stores/auth';
@@ -75,11 +83,11 @@
 		camerasApi,
 		cameraKindApi,
 		projectsApi,
-		collectionsApi,
+		volumesApi,
 		recordsApi,
 		AuthError,
 		type CameraDevice,
-		type Collection,
+		type Volume,
 		type Project,
 		type RetakeSummary,
 		type VolumeToSend
@@ -94,6 +102,7 @@
 		unitState
 	} from '$lib/unit-mode';
 	import { m, locale } from '$lib/i18n';
+	import { cameraHoldText } from '$lib/quick-scan';
 	import { formatCount } from '$lib/format-count';
 	import { sidesFromDevices } from '$lib/camera-sides';
 	import {
@@ -113,10 +122,12 @@
 	import ActivityCalendar from './ActivityCalendar.svelte';
 	import StorageAlert from './StorageAlert.svelte';
 	import AdoptionNotice from '$lib/components/AdoptionNotice.svelte';
+	import AlignmentNotice from './AlignmentNotice.svelte';
 	import RetakeBand from './RetakeBand.svelte';
 	import UnsentVolumes from './UnsentVolumes.svelte';
 	import { newestRead } from '$lib/newest-read';
 	import AttentionNotice from './AttentionNotice.svelte';
+	import ExposureNotice from './ExposureNotice.svelte';
 
 	let currentUser = $state<AuthUser | null>(null);
 	let userRole = $state('');
@@ -144,16 +155,16 @@
 	// A figure: null while it loads, 'failed' when its read failed.
 	type Figure = number | null | 'failed';
 	let projectCount = $state<Figure>(null);
-	let collectionCount = $state<Figure>(null);
+	let volumeCount = $state<Figure>(null);
 	let recordCount = $state<Figure>(null);
 	let isLoadingStats = $state(true);
 
 	// Volumes and projects already loaded for the figures; `InProgress.svelte`
 	// builds its table and board from them (NEH-233).
-	let allCollections = $state<Collection[]>([]);
+	let allVolumes = $state<Volume[]>([]);
 	let allProjects = $state<Project[]>([]);
 
-	type CameraStatus = 'ok' | 'not-found' | 'unusable' | 'unknown';
+	type CameraStatus = 'ok' | 'not-found' | 'not-answering' | 'unusable' | 'unknown';
 	type CameraState = { status: CameraStatus; model: string | null; role: 'left' | 'right' | null };
 	type Sides = { left: CameraState; right: CameraState };
 	// The one refresh every camera statement on the page reads. `kind` is the
@@ -175,9 +186,16 @@
 		const sides = sidesFromDevices(devices);
 		const state = (side: 'left' | 'right', index: number): CameraState => {
 			const info = sides[side];
-			const unusable = devices.find((d) => d.index === index)?.error;
+			const listed = devices.find((d) => d.index === index);
 			return {
-				status: info.status === 'ok' && unusable ? 'unusable' : info.status,
+				status:
+					info.status !== 'ok'
+						? info.status
+						: listed?.not_answering === true
+							? 'not-answering'
+							: listed?.error
+								? 'unusable'
+								: 'ok',
 				model: info.model,
 				role: info.role ?? null
 			};
@@ -249,22 +267,8 @@
 		list: () => Promise<CameraDevice[]>,
 		keepOnFailure = false
 	) {
-		let devices: CameraDevice[] | null;
-		try {
-			devices = await list();
-		} catch (err) {
-			if (gen !== refreshGen) return;
-			if (keepOnFailure) {
-				// The view stays; an older refresh's kind answer, now dropped, is
-				// taken as failed.
-				if (!view.settled) view = { ...view, kind: null, settled: true };
-				throw err;
-			}
-			// A dead login is not a hardware failure; apiRequest redirects (NEH-64).
-			if (err instanceof AuthError && err.status === 401) return;
-			devices = null;
-		}
-		if (gen !== refreshGen) return;
+		const devices = await listDevices(gen, list, keepOnFailure);
+		if (devices === undefined || gen !== refreshGen) return;
 		const complete = devices !== null && isDeviceListComplete(devices, 'double');
 		if (!complete && attempt < DEVICE_RETRY_DELAYS_MS.length) {
 			view = { sides: NOT_KNOWN, kind: null, settled: false };
@@ -276,6 +280,30 @@
 		const kind = await readKind();
 		if (gen !== refreshGen) return;
 		view = { sides, kind, settled: true };
+	}
+
+	// The devices `list` gives, or null for a failed list that is not a dead
+	// session. Undefined when the refresh goes no further: an older refresh's
+	// failure, or a dead login, which is not a hardware failure (apiRequest
+	// redirects, NEH-64). With `keepOnFailure` the failure is thrown on and the
+	// view stays; an older refresh's kind answer, now dropped, is taken as
+	// failed.
+	async function listDevices(
+		gen: number,
+		list: () => Promise<CameraDevice[]>,
+		keepOnFailure: boolean
+	): Promise<CameraDevice[] | null | undefined> {
+		try {
+			return await list();
+		} catch (err) {
+			if (gen !== refreshGen) return undefined;
+			if (keepOnFailure) {
+				if (!view.settled) view = { ...view, kind: null, settled: true };
+				throw err;
+			}
+			if (err instanceof AuthError && err.status === 401) return undefined;
+			return null;
+		}
 	}
 
 	onDestroy(() => {
@@ -296,6 +324,17 @@
 	let missingSides = $derived(
 		(['left', 'right'] as const).filter((side) => cameras[side].status === 'not-found')
 	);
+	let notAnsweringSides = $derived(
+		(['left', 'right'] as const).filter((side) => cameras[side].status === 'not-answering')
+	);
+	// A camera named inside a sentence, as lv_camera_in_sentence names it:
+	// by the page its confirmed role gives it, or by its number.
+	function cameraInSentence(side: 'left' | 'right'): string {
+		const role = cameras[side].role;
+		return role
+			? $m.lv_camera_in_sentence({ role })
+			: $m.lv_camera_in_sentence({ number: side === 'left' ? 1 : 2 });
+	}
 	let unusableSides = $derived(
 		(['left', 'right'] as const).filter((side) => cameras[side].status === 'unusable')
 	);
@@ -309,7 +348,7 @@
 	);
 	// Which camera notice "Needs attention" holds, if any, once the refresh
 	// on screen has its kind answer.
-	let cameraNotice = $derived<'kind' | 'one' | 'none' | 'unusable' | null>(
+	let cameraNotice = $derived<'kind' | 'one' | 'none' | 'not-answering' | 'unusable' | null>(
 		!canSeeCameras || !view.settled
 			? null
 			: kind
@@ -318,9 +357,11 @@
 					? 'none'
 					: missingSides.length === 1
 						? 'one'
-						: unusableSides.length > 0
-							? 'unusable'
-							: null
+						: notAnsweringSides.length > 0
+							? 'not-answering'
+							: unusableSides.length > 0
+								? 'unusable'
+								: null
 	);
 
 	// Null until it arrives, and when it cannot be loaded: then no notice.
@@ -344,7 +385,7 @@
 	async function loadVolumesToSend(): Promise<boolean> {
 		const newest = toSendReads.ticket();
 		try {
-			const answer = await collectionsApi.toSend();
+			const answer = await volumesApi.toSend();
 			if (newest()) volumesToSend = answer;
 			return true;
 		} catch (err) {
@@ -383,9 +424,9 @@
 	// The testing space's own counts; nothing else is read for it.
 	async function loadTestingCounts() {
 		try {
-			const [projects, volumes] = await Promise.all([projectsApi.list(), collectionsApi.count()]);
+			const [projects, volumes] = await Promise.all([projectsApi.list(), volumesApi.count()]);
 			projectCount = projects.length;
-			collectionCount = volumes;
+			volumeCount = volumes;
 		} catch (err) {
 			console.error('[Dashboard] Testing counts error:', err);
 		} finally {
@@ -402,7 +443,7 @@
 		};
 		const [projects, volumes, records] = await Promise.all([
 			projectsApi.list().catch(failed('Projects')),
-			collectionsApi.count().catch(failed('Volume count')),
+			volumesApi.count().catch(failed('Volume count')),
 			recordsApi.count().catch(failed('Record count'))
 		]);
 		if (projects === 'failed') projectCount = 'failed';
@@ -410,10 +451,10 @@
 			projectCount = projects.length;
 			allProjects = projects;
 		}
-		collectionCount = volumes;
+		volumeCount = volumes;
 		recordCount = records;
 		try {
-			allCollections = await collectionsApi.listAll();
+			allVolumes = await volumesApi.listAll();
 		} catch (err) {
 			console.error('[Dashboard] Volumes error:', err);
 		} finally {
@@ -428,21 +469,28 @@
 	// true while a "reconnect cameras" request is in flight; it prevents two
 	// overlapping reconnects and disables both buttons meanwhile.
 	let rescanInFlight = $state(false);
-	// Error message of the last failed reconnect, or null if none is pending.
-	let rescanError = $state<string | null>(null);
+	// Whether the last reconnect failed, and, when another person's quick scan
+	// held the cameras, the message naming that person. The backend's own
+	// detail goes to the console, never on screen: it is not translated.
+	let rescanFailed = $state(false);
+	let rescanHeld = $state<string | null>(null);
 
 	async function rescanCameras() {
 		if (rescanInFlight) return;
 		rescanInFlight = true;
 		try {
 			await refreshCameras(() => camerasApi.rescan(), true);
-			rescanError = null;
+			rescanFailed = false;
+			rescanHeld = null;
 		} catch (err) {
 			// A 401 means a dead session, not a failed reconnect — `apiRequest`
 			// has already cleared the session and redirects to /login (as in
 			// `checkCamerasStatus`, NEH-64).
 			if (err instanceof AuthError && err.status === 401) return;
-			rescanError = err instanceof Error ? err.message : String(err);
+			console.error('[Overview] Could not reconnect the cameras:', err);
+			// Another person's quick scan holds the cameras (NEH-354): named.
+			rescanHeld = cameraHoldText(err, $m);
+			rescanFailed = true;
 		} finally {
 			rescanInFlight = false;
 		}
@@ -454,24 +502,27 @@
 </script>
 
 {#snippet figure(value: Figure, label: string, colour: string)}
-	<div class="kpi-card">
-		<div class="kpi-line" style="background: var({colour})"></div>
-		<div class="kpi-number">{isLoadingStats ? '—' : figureText(value)}</div>
-		<div class="kpi-label">{label}</div>
-		{#if value === 'failed'}<div class="kpi-failed">{$m.dash_kpi_failed}</div>{/if}
+	<div class="kpi-card s-routes-dashboard-page">
+		<div class="kpi-line s-routes-dashboard-page" style="background: var({colour})"></div>
+		<div class="kpi-number s-routes-dashboard-page">{isLoadingStats ? '—' : figureText(value)}</div>
+		<div class="kpi-label s-routes-dashboard-page">{label}</div>
+		{#if value === 'failed'}<div class="kpi-failed s-routes-dashboard-page">
+				{$m.dash_kpi_failed}
+			</div>{/if}
 	</div>
 {/snippet}
 
 <!-- One camera-kind notice of lib/camera-kind.ts's list, in "Needs attention". -->
 {#snippet kindAttention(notice: KindNotice, report: CameraKindReport)}
 	<AttentionNotice icon="camera-off">
-		<p class="notice-title plain" data-camera-kind-notice={notice.kind}>
+		<p class="notice-title plain s-routes-dashboard-page" data-camera-kind-notice={notice.kind}>
 			{noticeText(notice, report, $m)}
 		</p>
-		<p class="notice-body">
+		<p class="notice-body s-routes-dashboard-page">
 			{#if isAdmin}
-				<a class="alert-link on-own-line" href="/dashboard/config?section=cameras"
-					>{$m.camera_kind_notice_link}</a
+				<a
+					class="alert-link on-own-line s-routes-dashboard-page"
+					href="/dashboard/config?section=cameras">{$m.camera_kind_notice_link}</a
 				>
 			{:else}
 				{$m.camera_kind_notice_tell_admin}
@@ -483,77 +534,110 @@
 {#snippet reconnectButton(primary: boolean)}
 	<button
 		type="button"
-		class={primary ? 'btn btn-primary' : 'btn-quiet'}
+		class={[primary ? 'btn btn-primary' : 'btn-quiet', 's-routes-dashboard-page']}
 		disabled={rescanInFlight}
 		onclick={rescanCameras}>{$m.dash_camera_reconnect}</button
 	>
 {/snippet}
 
 {#if testing}
-	<div class="page">
-		<section class="testing-overview" aria-labelledby="testing-overview-title">
-			<h1 id="testing-overview-title" class="greeting">{$m.testing_overview_title}</h1>
-			<p class="subtitle">{$m.testing_overview_body}</p>
+	<div class="page s-routes-dashboard-page">
+		<section
+			class="testing-overview s-routes-dashboard-page"
+			aria-labelledby="testing-overview-title"
+		>
+			<h1 id="testing-overview-title" class="greeting s-routes-dashboard-page">
+				{$m.testing_overview_title}
+			</h1>
+			<p class="subtitle s-routes-dashboard-page">{$m.testing_overview_body}</p>
 			{#if !isLoadingStats}
-				<p class="testing-counts">
+				<p class="testing-counts s-routes-dashboard-page">
 					{$m.testing_counts(
 						typeof projectCount === 'number' ? projectCount : 0,
-						typeof collectionCount === 'number' ? collectionCount : 0
+						typeof volumeCount === 'number' ? volumeCount : 0
 					)}
 				</p>
 			{/if}
-			<a class="testing-go" href="/dashboard/projects">{$m.testing_overview_go}</a>
+			<a class="testing-go s-routes-dashboard-page" href="/dashboard/projects"
+				>{$m.testing_overview_go}</a
+			>
 		</section>
 	</div>
 {:else}
-	<div class="page overview">
-		<div class="page-header">
-			<h1 class="greeting">{$m.dash_greeting(userName)}</h1>
-			<p class="subtitle">
+	<div class="page overview s-routes-dashboard-page">
+		<div class="page-header s-routes-dashboard-page">
+			<h1 class="greeting s-routes-dashboard-page">{$m.dash_greeting(userName)}</h1>
+			<p class="subtitle s-routes-dashboard-page">
 				{canSeeCameras ? $m.dash_subtitle_cameras : $m.dash_subtitle_no_cameras}
 			</p>
 		</div>
 
-		<div class="cols">
-			<div class="col">
-				<section class="attention" aria-labelledby="attention-title" data-attention>
-					<h2 id="attention-title" class="section-title">{$m.dash_attention_title}</h2>
+		<div class="cols s-routes-dashboard-page">
+			<div class="col s-routes-dashboard-page">
+				<section
+					class="attention s-routes-dashboard-page"
+					aria-labelledby="attention-title"
+					data-attention
+				>
+					<h2 id="attention-title" class="section-title s-routes-dashboard-page">
+						{$m.dash_attention_title}
+					</h2>
 					<!-- The notices, in order. Another notice goes in this list in its
 					     place: the interrupted move of captures goes right above
 					     StorageAlert. -->
-					<div class="notices">
+					<div class="notices s-routes-dashboard-page">
 						{#if cameraNotice === 'one'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">{$m.dash_camera_missing_title}</p>
-								<p class="notice-body">
+								<p class="notice-title s-routes-dashboard-page">{$m.dash_camera_missing_title}</p>
+								<p class="notice-body s-routes-dashboard-page">
 									{$m.dash_camera_missing_hint(
 										missingSides.map((side) => cameraName(side)).join(' / ')
 									)}
 								</p>
-								<div class="notice-actions">{@render reconnectButton(true)}</div>
+								<div class="notice-actions s-routes-dashboard-page">
+									{@render reconnectButton(true)}
+								</div>
 							</AttentionNotice>
 						{:else if cameraNotice === 'none'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">{$m.dash_cameras_none_title}</p>
-								<p class="notice-body">{$m.dash_cameras_none_hint}</p>
-								<div class="notice-actions">{@render reconnectButton(true)}</div>
+								<p class="notice-title s-routes-dashboard-page">{$m.dash_cameras_none_title}</p>
+								<p class="notice-body s-routes-dashboard-page">{$m.dash_cameras_none_hint}</p>
+								<div class="notice-actions s-routes-dashboard-page">
+									{@render reconnectButton(true)}
+								</div>
 							</AttentionNotice>
 						{:else if cameraNotice === 'kind' && kind && kindReport}
 							{@render kindAttention(kind, kindReport)}
+						{:else if cameraNotice === 'not-answering'}
+							<!-- No action: the remedy is to switch the camera off and on, or restart the unit. -->
+							<AttentionNotice icon="camera-off">
+								<p class="notice-title s-routes-dashboard-page">
+									{notAnsweringSides.length === 2
+										? $m.dash_camera_not_answering_title_both
+										: $m.dash_camera_not_answering_title}
+								</p>
+								{#each notAnsweringSides as side (side)}
+									<p class="notice-body s-routes-dashboard-page">
+										{$m.lv_camera_not_answering(cameraInSentence(side))}
+									</p>
+								{/each}
+							</AttentionNotice>
 						{:else if cameraNotice === 'unusable'}
 							<AttentionNotice icon="camera-off">
-								<p class="notice-title">
+								<p class="notice-title s-routes-dashboard-page">
 									{unusableSides.length === 2
 										? $m.dash_camera_unusable_title_both
 										: $m.dash_camera_unusable_title}
 								</p>
-								<p class="notice-body">
+								<p class="notice-body s-routes-dashboard-page">
 									{unusableSides.length === 2
 										? $m.dash_camera_unusable_body_both
 										: $m.dash_camera_unusable_body}
 								</p>
-								<div class="notice-actions">
-									<a class="btn btn-primary" href="/live-preview?check=1">{$m.camcheck_open}</a>
+								<div class="notice-actions s-routes-dashboard-page">
+									<a class="btn btn-primary s-routes-dashboard-page" href="/live-preview?check=1"
+										>{$m.camcheck_open}</a
+									>
 								</div>
 							</AttentionNotice>
 						{/if}
@@ -567,6 +651,10 @@
 						<StorageAlert />
 						<RetakeBand summary={retakeSummary} canRetake={canSeeCameras} />
 						<UnsentVolumes volumes={volumesToSend} onChanged={reloadAfterSend} />
+						<!-- The unit's exposure (NEH-346): administrators only. -->
+						<ExposureNotice />
+						<!-- The cameras' alignment (NEH-462): administrators only. -->
+						<AlignmentNotice />
 					</div>
 				</section>
 
@@ -574,22 +662,29 @@
 				     given volume. `InProgress` draws nothing when no volume has records. -->
 				<InProgress
 					bind:this={inProgress}
-					collections={allCollections}
+					volumes={allVolumes}
 					projects={allProjects}
 					canCapture={canSeeCameras}
 				/>
 			</div>
 
-			<div class="col">
+			<div class="col s-routes-dashboard-page">
 				{#if canSeeCameras}
-					<section class="cameras" aria-labelledby="cameras-title" data-camera-block>
-						<h2 id="cameras-title" class="section-title">{$m.camcheck_details_title}</h2>
-						<div class="cam-card">
+					<section
+						class="cameras s-routes-dashboard-page"
+						aria-labelledby="cameras-title"
+						data-camera-block
+					>
+						<h2 id="cameras-title" class="section-title s-routes-dashboard-page">
+							{$m.camcheck_details_title}
+						</h2>
+						<div class="cam-card s-routes-dashboard-page">
 							{#each ['left', 'right'] as const as side (side)}
 								{@const status = cameras[side].status}
-								<div class="cam-row" data-camera-row>
-									<div class="cam-icon" aria-hidden="true">
+								<div class="cam-row s-routes-dashboard-page" data-camera-row>
+									<div class="cam-icon s-routes-dashboard-page" aria-hidden="true">
 										<svg
+											class="s-routes-dashboard-page"
 											width="15"
 											height="15"
 											viewBox="0 0 24 24"
@@ -598,33 +693,28 @@
 											stroke-width="2"
 										>
 											<path
+												class="s-routes-dashboard-page"
 												d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
 											/>
-											<circle cx="12" cy="13" r="4" />
+											<circle class="s-routes-dashboard-page" cx="12" cy="13" r="4" />
 										</svg>
 									</div>
-									<div class="cam-info">
-										<span class="cam-name">{cameraName(side)}</span>
-										<span class="cam-model">{cameras[side].model ?? '—'}</span>
+									<div class="cam-info s-routes-dashboard-page">
+										<span class="cam-name s-routes-dashboard-page">{cameraName(side)}</span>
+										<span class="cam-model s-routes-dashboard-page"
+											>{cameras[side].model ?? '—'}</span
+										>
 									</div>
 									<div
-										class="cam-badge"
+										class="cam-badge s-routes-dashboard-page"
 										class:ok={status === 'ok'}
-										class:notfound={status === 'not-found' || status === 'unusable'}
+										class:notfound={status === 'not-found' ||
+											status === 'not-answering' ||
+											status === 'unusable'}
 									>
 										{#if status === 'ok'}
 											<svg
-												width="9"
-												height="9"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="3"
-												aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg
-											>
-											OK
-										{:else if status === 'not-found'}
-											<svg
+												class="s-routes-dashboard-page"
 												width="9"
 												height="9"
 												viewBox="0 0 24 24"
@@ -632,7 +722,21 @@
 												stroke="currentColor"
 												stroke-width="3"
 												aria-hidden="true"
-												><line x1="18" y1="6" x2="6" y2="18" /><line
+												><polyline class="s-routes-dashboard-page" points="20 6 9 17 4 12" /></svg
+											>
+											OK
+										{:else if status === 'not-found'}
+											<svg
+												class="s-routes-dashboard-page"
+												width="9"
+												height="9"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="3"
+												aria-hidden="true"
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
 													x1="6"
 													y1="6"
 													x2="18"
@@ -640,8 +744,9 @@
 												/></svg
 											>
 											{$m.camera_not_detected}
-										{:else if status === 'unusable'}
+										{:else if status === 'not-answering'}
 											<svg
+												class="s-routes-dashboard-page"
 												width="9"
 												height="9"
 												viewBox="0 0 24 24"
@@ -649,7 +754,27 @@
 												stroke="currentColor"
 												stroke-width="3"
 												aria-hidden="true"
-												><line x1="18" y1="6" x2="6" y2="18" /><line
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
+													x1="6"
+													y1="6"
+													x2="18"
+													y2="18"
+												/></svg
+											>
+											{$m.dash_camera_not_answering_badge}
+										{:else if status === 'unusable'}
+											<svg
+												class="s-routes-dashboard-page"
+												width="9"
+												height="9"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="3"
+												aria-hidden="true"
+												><line class="s-routes-dashboard-page" x1="18" y1="6" x2="6" y2="18" /><line
+													class="s-routes-dashboard-page"
 													x1="6"
 													y1="6"
 													x2="18"
@@ -661,27 +786,29 @@
 									</div>
 								</div>
 							{/each}
-							<div class="cam-actions">
+							<div class="cam-actions s-routes-dashboard-page">
 								<!-- NEH-351: the capture screen with no volume, the camera check open. -->
-								<a class="btn-quiet" href="/live-preview?check=1">{$m.camcheck_open}</a>
+								<a class="btn-quiet s-routes-dashboard-page" href="/live-preview?check=1"
+									>{$m.camcheck_open}</a
+								>
 								{#if missingSides.length > 0 && !(view.settled && kind)}
 									{@render reconnectButton(false)}
 								{/if}
 							</div>
-							{#if rescanError}
-								<p class="cam-error" role="status">
-									{$m.dash_camera_reconnect_error}: {rescanError}
+							{#if rescanFailed}
+								<p class="cam-error s-routes-dashboard-page" role="status">
+									{$m.dash_camera_reconnect_error}{#if rescanHeld}: {rescanHeld}{/if}
 								</p>
 							{/if}
 						</div>
 					</section>
 				{/if}
 
-				<section class="kpi-grid" class:three={projectsShownIn($unitState)}>
+				<section class="kpi-grid s-routes-dashboard-page" class:three={projectsShownIn($unitState)}>
 					{#if projectsShownIn($unitState)}
 						{@render figure(projectCount, $m.dash_kpi_active_projects, '--color-primary')}
 					{/if}
-					{@render figure(collectionCount, $m.dash_kpi_collections, '--color-secondary')}
+					{@render figure(volumeCount, $m.dash_kpi_volumes, '--color-secondary')}
 					{@render figure(recordCount, $m.dash_kpi_total_records, '--color-warning')}
 				</section>
 
@@ -690,247 +817,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.page {
-		padding: 32px;
-	}
-	.page.overview {
-		container-type: inline-size;
-	}
-
-	.page-header {
-		margin-bottom: 28px;
-	}
-	.greeting {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		line-height: 1.2;
-		margin: 0 0 4px;
-	}
-	.subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	/* Compact: one column, the blocks in order. */
-	.cols,
-	.col {
-		display: flex;
-		flex-direction: column;
-		gap: 36px;
-		min-width: 0;
-	}
-	/* Wide: two columns, the right one as wide as the activity map's card. */
-	@container (min-width: 1542px) {
-		.cols {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) 646px;
-			gap: 32px;
-			align-items: start;
-		}
-	}
-
-	.section-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		line-height: 1.2;
-		margin: 0 0 16px;
-	}
-
-	/* "Needs attention" is drawn only while one of its notices is. */
-	.attention:not(:has(:global([data-attention-notice]))) {
-		display: none;
-	}
-	.notices {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	/* Cameras: one row per camera, then the buttons. */
-	.cam-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-	.cam-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 12px 16px;
-		min-height: 60px;
-	}
-	.cam-row + .cam-row {
-		border-top: 1px solid var(--border-color);
-	}
-	.cam-icon {
-		width: 30px;
-		height: 30px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-surface-alt-2);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--color-light-grey);
-		flex-shrink: 0;
-	}
-	.cam-info {
-		display: flex;
-		flex-direction: column;
-		flex: 1;
-		min-width: 0;
-		line-height: 1.35;
-	}
-	.cam-name {
-		font-size: 13px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.cam-model {
-		font-size: 11px;
-		color: var(--color-light-grey);
-	}
-	.cam-badge {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		padding: 3px 8px;
-		border-radius: var(--radius-full);
-		flex-shrink: 0;
-		background-color: rgba(171, 183, 183, 0.1);
-		color: var(--color-light-grey);
-		border: 1px solid var(--border-color);
-	}
-	.cam-badge.ok {
-		background-color: rgba(90, 140, 98, 0.15);
-		color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-	.cam-badge.notfound {
-		background-color: rgba(214, 103, 74, 0.12);
-		color: var(--color-error);
-		border-color: var(--color-error);
-	}
-	.cam-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding: 12px 16px 16px;
-		border-top: 1px solid var(--border-color);
-	}
-	.cam-error {
-		margin: 0;
-		padding: 0 16px 16px;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	/* The page's quiet secondary button, at the 44 px minimum. */
-	.btn-quiet {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 7px;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-semibold);
-		color: var(--color-light);
-		cursor: pointer;
-		white-space: nowrap;
-		text-decoration: none;
-		transition: border-color var(--transition-fast);
-	}
-	.btn-quiet:hover {
-		border-color: var(--color-primary);
-	}
-	.btn-quiet:disabled {
-		opacity: 0.5;
-		cursor: default;
-		pointer-events: none;
-	}
-
-	/* Figures */
-	.kpi-grid {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 16px;
-	}
-	.kpi-grid.three {
-		grid-template-columns: repeat(3, 1fr);
-	}
-	.kpi-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px 20px 18px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		min-width: 0;
-		transition: transform var(--transition-base);
-	}
-	.kpi-card:hover {
-		transform: translateY(-3px);
-	}
-	.kpi-line {
-		width: 32px;
-		height: 3px;
-		border-radius: var(--radius-full);
-		margin-bottom: 4px;
-	}
-	.kpi-number {
-		font-size: var(--text-h1);
-		font-weight: var(--fw-extrabold);
-		color: var(--color-light);
-		line-height: 1;
-		margin: 0;
-	}
-	.kpi-label {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-	.kpi-failed {
-		font-size: var(--text-sm);
-		color: var(--color-error);
-	}
-
-	.testing-overview {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 760px;
-	}
-	.testing-counts {
-		margin: 0;
-		font-size: var(--text-base);
-		color: var(--color-light);
-	}
-	.testing-go {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-weight: var(--fw-bold);
-		text-decoration: none;
-	}
-</style>

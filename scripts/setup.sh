@@ -16,7 +16,7 @@
 # Usage: sudo ./scripts/setup.sh
 #        sudo CAPTUA_HOSTNAME=captua-2 ./scripts/setup.sh   (a second unit at a site)
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 set -e
 
@@ -211,6 +211,16 @@ if sudo apt install -y gphoto2; then
     echo ""
 else
     echo "gPhoto2 package not available in apt package manager."
+    echo ""
+fi
+
+# v4l2-ctl, from v4l-utils: on Raspberry Pi OS Trixie the backend sets the
+# focus of a Pi camera's lens through it (backend/capture/rpicam_lens.py).
+if sudo apt install -y v4l-utils; then
+    echo "v4l-utils package installed"
+    echo ""
+else
+    echo "v4l-utils package not available in apt package manager."
     echo ""
 fi
 

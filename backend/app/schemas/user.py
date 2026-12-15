@@ -1,4 +1,4 @@
-# Version: 0.3.0
+# Version: 0.5.0
 
 from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -7,8 +7,11 @@ import re
 
 # Every role a user row may hold. `testing` is the unit's one testing account
 # (app.core.testing_space): it is never given or taken away through
-# UserCreate or UserRoleUpdate, which accept the other three only.
-VALID_ROLES = ("admin", "operator", "reviewer", "testing")
+# UserCreate or UserRoleUpdate, which accept the other four only.
+# `quick_scan` is a quick-scan-only account (NEH-354): it reaches the quick
+# scan routes and the few reads its screen needs (app.core.space_routes),
+# and Fisqua's operators list leaves it out.
+VALID_ROLES = ("admin", "operator", "reviewer", "testing", "quick_scan")
 
 # The rule every password a request sets is held to: POST /auth/register
 # (UserCreate), PUT /auth/users/{user_id}/password (PasswordSet) and the new
@@ -60,7 +63,7 @@ class UserCreate(BaseModel):
     # (NEH-162).
     email: Optional[str] = None
     password: str
-    role: Literal["admin", "operator", "reviewer"] = "reviewer"
+    role: Literal["admin", "operator", "reviewer", "quick_scan"] = "reviewer"
     # The unit's language, chosen at first run: applied, and taken as the
     # account's language, only when this registration creates the first
     # account; ignored otherwise.
@@ -108,6 +111,10 @@ class UserRead(BaseModel):
     created_at: Optional[datetime]
     # `es` or `en`; null until the user has chosen one.
     language: Optional[str] = None
+    # Read-only: the account's last successful sign-in; null if it has never signed in.
+    last_login_at: Optional[datetime] = None
+    # Whether the account may take quick-scan pictures (app.core.quick_scan).
+    quick_scan: bool = False
 
     class Config:
         from_attributes = True
@@ -121,7 +128,14 @@ class LanguageUpdate(BaseModel):
 
 
 class UserRoleUpdate(BaseModel):
-    role: Literal["admin", "operator", "reviewer"]
+    role: Literal["admin", "operator", "reviewer", "quick_scan"]
+
+
+class QuickScanUpdate(BaseModel):
+    """The body of PATCH /auth/users/{user_id}/quick-scan."""
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
 
 
 class PasswordReset(BaseModel):

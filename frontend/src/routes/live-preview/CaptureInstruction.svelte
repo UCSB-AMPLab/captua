@@ -14,7 +14,7 @@
 	// and the thumbnail strip on screen (--ci-expanded-max). Without an
 	// instruction, nothing is drawn.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { m } from '$lib/i18n';
 	import { actionLabel } from '$lib/queue-labels';
@@ -61,18 +61,21 @@
 
 {#if instruction}
 	<div
-		class="capture-instruction"
+		class="capture-instruction s-routes-live-preview-capture-instruction"
 		class:expanded
 		role="note"
 		aria-labelledby="capture-instruction-label"
 	>
-		<div class="ci-body">
-			<span id="capture-instruction-label" class="ci-label">{label}</span>
+		<div class="ci-body s-routes-live-preview-capture-instruction">
+			<span
+				id="capture-instruction-label"
+				class="ci-label s-routes-live-preview-capture-instruction">{label}</span
+			>
 			{#if instruction.notes}
 				<p
 					bind:this={notesEl}
 					id="capture-instruction-notes"
-					class="ci-notes"
+					class="ci-notes s-routes-live-preview-capture-instruction"
 					class:clamped={!expanded}
 				>
 					{instruction.notes}
@@ -82,7 +85,7 @@
 		{#if instruction.notes && (overflows || expanded)}
 			<button
 				type="button"
-				class="ci-toggle"
+				class="ci-toggle s-routes-live-preview-capture-instruction"
 				aria-expanded={expanded}
 				aria-controls="capture-instruction-notes"
 				onclick={() => (expanded = !expanded)}
@@ -92,84 +95,3 @@
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.capture-instruction {
-		flex-shrink: 0;
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-		max-height: 15vh;
-		overflow: hidden;
-		padding: 6px 16px;
-		box-sizing: border-box;
-		background-color: var(--color-surface);
-		border-bottom: 1px solid var(--border-color);
-		border-left: 4px solid var(--color-highlight);
-	}
-	/* Open, the band takes what the rest of the screen can spare: the full
-     height less the top bar (72px, TopBar.svelte), the thumbnail strip
-     (140px, .thumbnail-area in app.css) and a minimum preview of 150px,
-     which holds the capture button (60px, 24px off the viewport's bottom
-     edge, inside 16px of padding) with room above it. At 800x480 that is
-     118px; never less than the collapsed 15vh. */
-	.capture-instruction.expanded {
-		--ci-expanded-max: max(15vh, calc(100vh - 72px - 140px - 150px));
-		max-height: var(--ci-expanded-max);
-		overflow-y: auto;
-	}
-
-	.ci-body {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.ci-label {
-		font-size: var(--text-xs);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--color-highlight);
-	}
-
-	.ci-notes {
-		margin: 0;
-		font-size: var(--text-sm);
-		line-height: 1.35;
-		color: var(--color-light);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.ci-notes.clamped {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
-	}
-
-	.ci-toggle {
-		flex-shrink: 0;
-		align-self: center;
-		min-height: var(--touch-target-min);
-		padding: 0 14px;
-		border: 1px solid var(--color-highlight);
-		border-radius: var(--radius-md);
-		background: transparent;
-		color: var(--color-highlight);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.ci-toggle:hover,
-	.ci-toggle:focus-visible {
-		background-color: var(--color-highlight);
-		color: var(--color-bg);
-		outline: none;
-	}
-</style>

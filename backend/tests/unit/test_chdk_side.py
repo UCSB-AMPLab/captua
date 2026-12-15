@@ -87,7 +87,7 @@ def test_a_body_with_no_id_is_given_one(monkeypatch):
 
 @pytest.mark.unit
 def test_the_parity_the_other_body_already_shoots_is_refused(monkeypatch):
-    from capture.backends.chdk_backend import SideConflictError
+    from capture.backends.chdk_errors import SideConflictError
 
     even = Body(bus=1, address=4, serial="AAA111", card=EVEN_CARD)
     odd = Body(bus=1, address=7, serial="BBB222", card=ODD_CARD)

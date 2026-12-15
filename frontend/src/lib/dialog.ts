@@ -17,7 +17,7 @@
 // how many were opened over a given one, so that a screen's capture key acts
 // only while nothing covers it.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 
 import { writable, type Readable } from 'svelte/store';
 
@@ -104,12 +104,33 @@ export function toBody(node: HTMLElement) {
 	};
 }
 
-// Keeps the keyboard in a modal dialog, the way HandoverControls does by
-// hand: on mount the focus moves to the first enabled control (or to the
-// node, which needs tabindex="-1"); Tab and Shift+Tab wrap inside it; on
-// destroy the focus goes back to whatever had it before, if that is still
-// on the page and enabled. Apply it to the dialog card. aria-modal tells
+// Keeps the keyboard in a modal dialog, the way HandoverControls does with
+// keepTabInButtons. Apply it to the card of every modal dialog. aria-modal tells
 // assistive technology the rest is inert, but does not stop Tab leaving.
+//
+// On mount the focus moves into the dialog (NEH-433): to the enabled control
+// marked `autofocus` or `data-autofocus` (a form's first field, say, rather
+// than the Close button in its header), or else to the first enabled control,
+// or else to the node, which then needs tabindex="-1". Svelte applies
+// `autofocus` alone only when nothing else has the focus, so a dialog cannot
+// rely on it. Tab and Shift+Tab wrap inside the dialog.
+//
+// On destroy the focus goes back to the opener, the control that had it
+// when the dialog opened, with one rule for an opener that cannot take it:
+// - the opener takes it at once when it is on the page and enabled;
+// - otherwise the choice waits until the update that closed the dialog has
+//   been applied (an opener disabled while its dialog was open may be enabled
+//   again by it), and is made only while nothing else has the focus: the
+//   opener if it can take the focus now, or else the control the dialog
+//   names with `returnTo`, under the same conditions; with neither, the focus
+//   stays where it is.
+// `returnTo` is for a dialog whose opener disables itself before the dialog
+// opens (the browser then moves the focus to the page body, so no opener is
+// known) or is removed (a menu item, once the menu has closed).
+// A dialog closed while one opened after it is still open moves no focus:
+// the dialog on top keeps it. A dialog opened from inside it, whose opener
+// goes with it, takes over its opener, and so does one opened after it while
+// nothing had the focus (its control removed by the same update).
 // With one dialog open over another (the camera check's details, viewer and
 // Refocus dialog, NEH-339), only the most recently opened one handles Tab,
 // as `dismissible` does with Escape; the one underneath takes it back once
@@ -132,14 +153,139 @@ export function alwaysReachable(): HTMLElement[] {
 const FOCUSABLE =
 	'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
+export interface TrapOptions {
+	/**
+	 * The control that takes the focus back on close when the opener cannot
+	 * (disabled, removed, or not known because it lost the focus before the
+	 * dialog opened). Read when the dialog closes.
+	 */
+	returnTo?: () => HTMLElement | null | undefined;
+}
+
 const traps: HTMLElement[] = [];
 const trapOrder = new Map<HTMLElement, number>();
+// The opener of each open trap, which a trap closed under it can change.
+const openers = new Map<HTMLElement, HTMLElement | null>();
 
-export function trapFocus(node: HTMLElement) {
+const AUTOFOCUS = '[autofocus], [data-autofocus]';
+
+// Whether a control can take the focus back.
+function canTakeFocus(el: HTMLElement | null | undefined): el is HTMLElement {
+	return !!el && el !== document.body && el.isConnected && !(el as HTMLButtonElement).disabled;
+}
+
+/**
+ * Where Tab or Shift+Tab goes in a trap with no control of its own: Tab
+ * through the controls always reachable outside it (`extra`), first to
+ * last, then to the dialog itself; Shift+Tab through them last to first,
+ * then to the dialog.
+ */
+function tabWithoutControls(
+	node: HTMLElement,
+	extra: HTMLElement[],
+	active: Element | null,
+	shift: boolean
+) {
+	const at = extra.indexOf(active as HTMLElement);
+	if (shift) return (at === -1 ? extra[extra.length - 1] : extra[at - 1]) ?? node;
+	return (at === -1 ? extra[0] : extra[at + 1]) ?? node;
+}
+
+/**
+ * Where Tab or Shift+Tab goes from a control always reachable outside the
+ * trap: to the next or previous one, and past the last or first to the
+ * dialog's first or last control.
+ */
+function tabFromExtra(
+	extra: HTMLElement[],
+	at: number,
+	list: HTMLElement[],
+	shift: boolean
+): HTMLElement {
+	if (shift) return at > 0 ? extra[at - 1] : list[list.length - 1];
+	return at < extra.length - 1 ? extra[at + 1] : list[0];
+}
+
+/**
+ * Where Tab or Shift+Tab moves the focus in the top trap `node`, whose Tab
+ * stops are `list`, with `extra` the controls always reachable outside it;
+ * null leaves the key to the browser. From a control outside: the next or
+ * previous one, or the dialog's first or last control. Past the dialog's
+ * last control (or its first, or the dialog itself, with Shift): the first
+ * (last) control outside, or, with none, the dialog's first (last) control.
+ * A focus elsewhere on the page goes to the dialog's first (last) control.
+ */
+function tabTarget(
+	node: HTMLElement,
+	list: HTMLElement[],
+	extra: HTMLElement[],
+	active: Element | null,
+	shift: boolean
+): HTMLElement | null {
+	if (list.length === 0) return tabWithoutControls(node, extra, active, shift);
+	const first = list[0];
+	const last = list[list.length - 1];
+	const at = extra.indexOf(active as HTMLElement);
+	if (at !== -1) return tabFromExtra(extra, at, list, shift);
+	const outside = !node.contains(active);
+	if (shift)
+		return pastEdge(active === first || active === node, outside, extra[extra.length - 1], last);
+	return pastEdge(active === last, outside, extra[0], first);
+}
+
+/**
+ * Where a Tab at the dialog's edge (`atEdge`) or from outside it goes: from
+ * the edge, to the control outside next in that direction (`extraStop`) when
+ * there is one, otherwise round to the dialog's control at the other end
+ * (`own`); from outside, to `own`. Null inside the dialog, away from its
+ * edge.
+ */
+function pastEdge(
+	atEdge: boolean,
+	outside: boolean,
+	extraStop: HTMLElement | undefined,
+	own: HTMLElement
+): HTMLElement | null {
+	if (!atEdge && !outside) return null;
+	return extraStop && !outside ? extraStop : own;
+}
+
+/**
+ * Tab and Shift+Tab in a dialog that keeps the keyboard with a keydown
+ * handler of its own on the window instead of `trapFocus`, and whose Tab
+ * stops are its enabled buttons (HandoverControls, VolumeOffsiteActions).
+ * The caller calls it only while its dialog is open; the focus moves as in
+ * `trapFocus`, with the controls always reachable outside the card in the
+ * Tab order. Keys other than Tab, and a Tab the browser can take, are left
+ * alone.
+ */
+export function keepTabInButtons(event: KeyboardEvent, card: HTMLElement) {
+	if (event.key !== 'Tab') return;
+	const buttons = [...card.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+	const extra = alwaysReachable().filter((el) => !card.contains(el));
+	const target = tabTarget(card, buttons, extra, document.activeElement, event.shiftKey);
+	if (target === null) return;
+	event.preventDefault();
+	target.focus();
+}
+
+// A dialog opened from inside the closing `node`, or opened after it (its
+// place in the order is `order`) while nothing had the focus, takes over
+// its opener.
+function handOverOpener(node: HTMLElement, opener: HTMLElement | null, order: number) {
+	for (const [other, from] of openers) {
+		const after = (trapOrder.get(other) ?? 0) > order;
+		if (from ? node.contains(from) : after) openers.set(other, opener);
+	}
+}
+
+export function trapFocus(node: HTMLElement, initial: TrapOptions = {}) {
+	let options = initial;
 	traps.push(node);
 	trapOrder.set(node, ++opened);
 	publish();
-	const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+	const active = document.activeElement;
+	openers.set(node, active instanceof HTMLElement && active !== document.body ? active : null);
 	// The Tab stops: of a radio group, only the checked radio (or the first
 	// when none is), as the browser does.
 	const items = () =>
@@ -154,49 +300,52 @@ export function trapFocus(node: HTMLElement) {
 			return checked ? el === checked : el === group[0];
 		});
 
-	(items()[0] ?? node).focus();
+	const start = [...node.querySelectorAll<HTMLElement>(AUTOFOCUS)].find(
+		(el) => !(el as HTMLButtonElement).disabled
+	);
+	(start ?? items()[0] ?? node).focus();
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key !== 'Tab' || traps[traps.length - 1] !== node) return;
-		const list = items();
-		const active = document.activeElement;
 		const extra = alwaysReachable().filter((el) => !node.contains(el));
-		if (list.length === 0) {
-			event.preventDefault();
-			const at = extra.indexOf(active as HTMLElement);
-			const next = at === -1 ? extra[0] : extra[at + 1];
-			(next ?? node).focus();
-			return;
-		}
-		const first = list[0];
-		const last = list[list.length - 1];
-		const at = extra.indexOf(active as HTMLElement);
-		if (at !== -1) {
-			event.preventDefault();
-			if (event.shiftKey) (at > 0 ? extra[at - 1] : last).focus();
-			else (at < extra.length - 1 ? extra[at + 1] : first).focus();
-			return;
-		}
-		const outside = !node.contains(active);
-		if (event.shiftKey && (active === first || active === node || outside)) {
-			event.preventDefault();
-			(extra.length > 0 && !outside ? extra[extra.length - 1] : last).focus();
-		} else if (!event.shiftKey && (active === last || outside)) {
-			event.preventDefault();
-			(extra.length > 0 && !outside ? extra[0] : first).focus();
-		}
+		const target = tabTarget(node, items(), extra, document.activeElement, event.shiftKey);
+		if (target === null) return;
+		event.preventDefault();
+		target.focus();
 	}
 	// On the window, so that a focus that has escaped is brought back too.
 	window.addEventListener('keydown', onKeydown, true);
 
 	return {
+		update(next: TrapOptions = {}) {
+			options = next;
+		},
 		destroy() {
 			window.removeEventListener('keydown', onKeydown, true);
+			const opener = openers.get(node) ?? null;
+			const order = trapOrder.get(node) ?? 0;
 			const i = traps.lastIndexOf(node);
+			const onTop = i === traps.length - 1;
 			if (i !== -1) traps.splice(i, 1);
-			if (!traps.includes(node)) trapOrder.delete(node);
+			if (!traps.includes(node)) {
+				trapOrder.delete(node);
+				openers.delete(node);
+			}
 			publish();
-			if (returnTo?.isConnected && !(returnTo as HTMLButtonElement).disabled) returnTo.focus();
+			handOverOpener(node, opener, order);
+			if (!onTop) return;
+			if (canTakeFocus(opener)) {
+				opener.focus();
+				return;
+			}
+			const returnTo = options.returnTo;
+			// After the update that closed the dialog, and its follow-ups.
+			setTimeout(() => {
+				const now = document.activeElement;
+				if (now && now !== document.body && now.isConnected) return;
+				const target = canTakeFocus(opener) ? opener : returnTo?.();
+				if (canTakeFocus(target)) target.focus();
+			}, 0);
 		}
 	};
 }

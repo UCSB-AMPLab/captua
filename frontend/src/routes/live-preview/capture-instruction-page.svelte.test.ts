@@ -17,7 +17,7 @@ import { page as browserPage } from 'vitest/browser';
 
 // The address the page reads; a test may add a recordId.
 const current = vi.hoisted(() => ({ url: '' }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -36,7 +36,7 @@ import { locale } from '$lib/i18n';
 import '../../app.css';
 import LivePreview from './+page.svelte';
 
-function item(position: number, collectionId: number, over: Partial<QueueItem> = {}): QueueItem {
+function item(position: number, volumeId: number, over: Partial<QueueItem> = {}): QueueItem {
 	return {
 		position,
 		sequence: position,
@@ -45,7 +45,7 @@ function item(position: number, collectionId: number, over: Partial<QueueItem> =
 		title: `Tomo ${position}`,
 		notes: null,
 		action: null,
-		collectionId,
+		volumeId,
 		projectId: 2,
 		status: null,
 		doneMark: null,
@@ -78,7 +78,7 @@ const rejectedRecord = {
 	title: '2026-10-20T09:15:00',
 	status: 'rejected',
 	capture_mode: 'single',
-	collection_id: 9,
+	volume_id: 9,
 	images: []
 };
 
@@ -91,7 +91,7 @@ function serve(attributes: string | null, lists: QueueList[] | null | 'pending')
 			if (lists === 'pending') return new Promise<Response>(() => {});
 			return lists ? json(lists) : json({ detail: 'boom' }, 500);
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',

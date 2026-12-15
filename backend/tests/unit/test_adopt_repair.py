@@ -3,7 +3,7 @@
 GET /system/adoption (app.core.adopt_repair.report) says whether an
 adoption's journal is in the data directory, which volumes it names, why
 recovery stopped, and which files are at neither their old nor their new
-path. POST /system/adoption/repair (app.core.adopt_repair.repair) fetches
+path. POST /system/adoption/repair (app.core.adopt_refetch.repair) fetches
 each such file from the bucket through the read remote, verifies its
 digests, places it where the records decide, and runs the startup recovery.
 
@@ -275,8 +275,8 @@ def test_a_volume_shows_whether_a_journal_names_it_and_when_its_captures_were_ad
     src, tgt, _, _ = _blocked(db_session, root, kill, committed=True)
     _as("operator")
 
-    one = client.get(f"/collections/{src.id}").json()
-    listed = {c["id"]: c for c in client.get("/collections/").json()}
+    one = client.get(f"/volumes/{src.id}").json()
+    listed = {c["id"]: c for c in client.get("/volumes/").json()}
 
     assert one["adoption_unfinished"] is True and one["captures_adopted_at"] == NOW.replace(tzinfo=None).isoformat()
     assert listed[tgt.id]["adoption_unfinished"] is True and listed[tgt.id]["captures_adopted_at"] is None
@@ -343,7 +343,7 @@ def test_a_master_lost_after_the_commit_is_fetched_to_its_new_path_and_the_adopt
     assert lost.new_path.is_file() and not lost.old_path.exists()
     assert _inventory(root) == inventory
     db_session.expire_all()
-    assert {rec.collection_id for rec in db_session.query(Record).all()} == {tgt.id}
+    assert {rec.volume_id for rec in db_session.query(Record).all()} == {tgt.id}
     assert not _journal().exists() and _no_part_files(root)
 
 
@@ -478,27 +478,27 @@ def test_without_a_read_remote_the_repair_is_refused(client, db_session, overrid
 
 @pytest.mark.unit
 def test_two_repairs_at_once_one_acts(db_session, override_projects_root, read_remote, kill):
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_refetch, offsite_restore
     from app.core.adopt_repair import RepairRefused
     from app.core.db import SessionLocal
 
     root = override_projects_root
     _, _, plan, lost = _blocked(db_session, root, kill, bucket=read_remote)
     paused, go = threading.Event(), threading.Event()
-    real = offsite_free._copy_result
+    real = offsite_restore._copy_result
 
     def copy(key, dest):
         paused.set()
         go.wait(30)
         return real(key, dest)
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     outcome = {}
 
     def first():
         session = SessionLocal()
         try:
-            outcome["first"] = adopt_repair.repair(session, actor="admin")
+            outcome["first"] = adopt_refetch.repair(session, actor="admin")
         except BaseException as exc:  # noqa: BLE001 - reported to the test
             outcome["first"] = exc
         finally:
@@ -511,7 +511,7 @@ def test_two_repairs_at_once_one_acts(db_session, override_projects_root, read_r
         second = SessionLocal()
         try:
             with pytest.raises(RepairRefused) as refused:
-                adopt_repair.repair(second, actor="admin")
+                adopt_refetch.repair(second, actor="admin")
         finally:
             second.close()
     finally:
@@ -682,7 +682,7 @@ def test_a_thumbnail_is_not_made_from_a_master_whose_bytes_are_not_its_own(
 @pytest.mark.unit
 def test_a_repair_killed_after_one_placement_leaves_only_placed_files_and_the_next_start_clears_its_staging(
         db_session, override_projects_root, read_remote, kill):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch
     from app.core.adopt_repair import staging_dir
     from app.core.db import SessionLocal
     from tests.unit.test_adopt_captures_plan import _plan
@@ -699,7 +699,7 @@ def test_a_repair_killed_after_one_placement_leaves_only_placed_files_and_the_ne
     second.new_path.unlink()
     assert _recover()["outcome"] == "unfinished"
     before = _volume_files(root)
-    real = adopt_repair._place
+    real = adopt_refetch._place
     placed = []
 
     def place(staged, dest):
@@ -708,11 +708,11 @@ def test_a_repair_killed_after_one_placement_leaves_only_placed_files_and_the_ne
         real(staged, dest)
         placed.append(dest)
 
-    kill.setattr(adopt_repair, "_place", place)
+    kill.setattr(adopt_refetch, "_place", place)
     session = SessionLocal()
     try:
         with pytest.raises(Killed):
-            adopt_repair.repair(session, actor="admin")
+            adopt_refetch.repair(session, actor="admin")
     finally:
         session.close()
     kill.undo()
@@ -726,7 +726,7 @@ def test_a_repair_killed_after_one_placement_leaves_only_placed_files_and_the_ne
     assert not staging_dir().exists()
     session = SessionLocal()
     try:
-        assert adopt_repair.repair(session, actor="admin")["result"] == "reverted"
+        assert adopt_refetch.repair(session, actor="admin")["result"] == "reverted"
     finally:
         session.close()
     db_session.expire_all()
@@ -855,7 +855,7 @@ def test_the_storage_is_not_switched_while_an_adoption_recovery_or_repair_runs(c
 @pytest.mark.unit
 def test_a_repair_whose_storage_setting_changes_midway_cleans_the_directory_it_used(
         db_session, override_projects_root, read_remote, kill, tmp_path):
-    from app.core import adopt_repair, offsite_free, storage_override
+    from app.core import adopt_refetch, storage_override, offsite_restore
     from app.core.adopt_repair import RepairRefused
     from app.core.db import SessionLocal
     from app.core.paths import ADOPTION_REPAIR_STAGING_DIR
@@ -868,18 +868,18 @@ def test_a_repair_whose_storage_setting_changes_midway_cleans_the_directory_it_u
     read_remote.put(key, b"bytes that are not the master's")
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / ADOPTION_REPAIR_STAGING_DIR).mkdir(parents=True)
-    real = offsite_free._copy_result
+    real = offsite_restore._copy_result
 
     def copy(k, dest):
         result = real(k, dest)
         kill.setattr(storage_override, "get_storage_override_or_fallback", lambda: (str(elsewhere), False))
         return result
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     session = SessionLocal()
     try:
         with pytest.raises(RepairRefused) as refused:
-            adopt_repair.repair(session, actor="admin")
+            adopt_refetch.repair(session, actor="admin")
     finally:
         session.close()
     kill.undo()
@@ -950,15 +950,15 @@ def _rewrite_journal(**fields):
 @pytest.mark.unit
 def test_no_drive_is_unmounted_while_an_adoption_runs_whichever_drive(client, db_session, override_projects_root,
                                                                      tmp_path, monkeypatch):
-    from app.api import system
+    from app.api import system_storage
     from app.core import adopt_journal
 
     mounts = tmp_path / "mounts"
     drive = mounts / "sdb1"
     drive.mkdir(parents=True)
-    monkeypatch.setattr(system, "_MOUNT_BASE", mounts)
+    monkeypatch.setattr(system_storage, "_MOUNT_BASE", mounts)
     ran = []
-    monkeypatch.setattr(system.subprocess, "run", lambda argv, **kw: ran.append(argv))
+    monkeypatch.setattr(system_storage.subprocess, "run", lambda argv, **kw: ran.append(argv))
     _as("admin")
     assert adopt_journal.ADOPTION_LOCK.acquire(timeout=5)
     try:
@@ -1084,8 +1084,8 @@ def test_the_volume_list_and_detail_answer_whatever_ids_the_journal_holds(client
     _journal().write_text(json.dumps(data))
     _as("operator")
 
-    listed = client.get("/collections/")
-    one = client.get(f"/collections/{src.id}")
+    listed = client.get("/volumes/")
+    one = client.get(f"/volumes/{src.id}")
 
     assert listed.status_code == 200, listed.text
     assert not any(c["adoption_unfinished"] for c in listed.json())
@@ -1100,7 +1100,7 @@ def test_the_volume_list_and_detail_answer_whatever_ids_the_journal_holds(client
 @pytest.mark.parametrize("what", ["empty_directory", "full_directory", "file"])
 def test_whatever_is_at_the_staging_name_is_cleared_and_the_repair_goes_on(db_session, override_projects_root,
                                                                          read_remote, kill, what):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch
     from app.core.paths import ADOPTION_REPAIR_STAGING_DIR
 
     root = override_projects_root
@@ -1113,7 +1113,7 @@ def test_whatever_is_at_the_staging_name_is_cleared_and_the_repair_goes_on(db_se
         if what == "full_directory":
             (name / "sub" / "left.part").write_bytes(b"partial")
 
-    assert adopt_repair.repair(db_session, actor="admin")["result"] == "reverted"
+    assert adopt_refetch.repair(db_session, actor="admin")["result"] == "reverted"
     assert not os.path.lexists(name)
 
 
@@ -1148,7 +1148,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
                                                                                 read_remote, kill, call, nth):
     """The cleanup after a refused fetch removes the two staged copies (two unlinks) and then the directory (one
     rmdir); a kill at each of those calls leaves a state the next repair clears."""
-    from app.core import adopt_repair, offsite_free
+    from app.core import adopt_refetch, offsite_restore
     from app.core.db import SessionLocal
     from app.core.paths import ADOPTION_REPAIR_STAGING_DIR
 
@@ -1164,7 +1164,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
     for r in lost:
         r.new_path.unlink()
     assert _recover()["outcome"] == "unfinished"
-    real_copy = offsite_free._copy_result
+    real_copy = offsite_restore._copy_result
     copies = []
 
     def copy(key, dest):
@@ -1190,13 +1190,13 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
             return real[name](path, *a, **kw)
         return remove
 
-    kill.setattr(offsite_free, "_copy_result", copy)
+    kill.setattr(offsite_restore, "_copy_result", copy)
     kill.setattr(os, "unlink", removal("unlink"))
     kill.setattr(os, "rmdir", removal("rmdir"))
     session = SessionLocal()
     try:
         with pytest.raises(Killed):
-            adopt_repair.repair(session, actor="admin")
+            adopt_refetch.repair(session, actor="admin")
     finally:
         session.close()
     kill.undo()
@@ -1205,7 +1205,7 @@ def test_a_kill_at_any_point_of_a_cleanup_leaves_a_state_the_next_repair_clears(
     assert len(copies) == 3 and os.path.lexists(staging)
     session = SessionLocal()
     try:
-        assert adopt_repair.repair(session, actor="admin")["result"] == "reverted"
+        assert adopt_refetch.repair(session, actor="admin")["result"] == "reverted"
     finally:
         session.close()
     assert not os.path.lexists(staging)
@@ -1272,7 +1272,7 @@ PRECHECK_CODES = ["repair_running", "adoption_running", "journal_unreadable", "s
 def test_the_report_and_the_repair_give_the_same_answer_for_every_refusal(db_session, override_projects_root,
                                                                           tenant, kill, remote, monkeypatch,
                                                                           tmp_path, code):
-    from app.core import adopt_repair, config
+    from app.core import adopt_refetch, adopt_repair, config
     from app.core.adopt_repair import RepairRefused
 
     if code != "no_read_remote":
@@ -1280,7 +1280,7 @@ def test_the_report_and_the_repair_give_the_same_answer_for_every_refusal(db_ses
     with _refusal_state(code, db_session, override_projects_root, kill, remote, monkeypatch, tmp_path):
         body = adopt_repair.report(db_session)["unfinished"]
         with pytest.raises(RepairRefused) as refused:
-            adopt_repair.repair(db_session, actor="admin")
+            adopt_refetch.repair(db_session, actor="admin")
 
     assert body["repair_available"] is False and body["repair_refusal"] == code, body
     assert refused.value.extra.get("reason") == code, refused.value.as_detail()
@@ -1290,14 +1290,14 @@ def test_the_report_and_the_repair_give_the_same_answer_for_every_refusal(db_ses
 def test_with_the_override_naming_an_unplugged_drive_no_repair_is_offered(db_session, override_projects_root,
                                                                          tenant, kill, read_remote, monkeypatch,
                                                                          tmp_path):
-    from app.core import adopt_repair
+    from app.core import adopt_refetch, adopt_repair
     from app.core.adopt_repair import RepairRefused
 
     with _refusal_state("storage_unusable", db_session, override_projects_root, kill, read_remote, monkeypatch,
                         tmp_path):
         body = adopt_repair.report(db_session)["unfinished"]
         with pytest.raises(RepairRefused) as refused:
-            adopt_repair.repair(db_session, actor="admin")
+            adopt_refetch.repair(db_session, actor="admin")
 
     assert body["repair_available"] is False
     assert (refused.value.code, refused.value.extra.get("reason")) == ("repair_not_possible", "storage_unusable")

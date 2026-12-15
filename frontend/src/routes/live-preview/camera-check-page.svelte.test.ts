@@ -108,7 +108,7 @@ function serve(dslr: boolean, captureGate?: Promise<void>) {
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.includes('/cameras/test-capture/')) return new Promise<Response>(() => {});
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -160,7 +160,7 @@ beforeEach(() => {
 	localStorage.clear();
 	clearChord();
 	locale.set('en');
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	authStore.setSession(
 		{ id: USER, username: 'operator', email: null, role: 'operator', is_active: true },
 		{ signIn: true }

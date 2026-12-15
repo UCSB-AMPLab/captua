@@ -15,7 +15,7 @@
 // single-session kiosk and the language is set at the start of each render.
 // A concurrent multi-user deployment would need Svelte context instead.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { derived, writable } from 'svelte/store';
 import { browser } from '$app/environment';
@@ -63,7 +63,7 @@ export const m = derived(locale, (l) => catalogs[l]);
 /**
  * Translated label for a role: `{$roleLabel(member.role)}`.
  *
- * The backend sends the enum in English (admin/operator/reviewer/testing, with a
+ * The backend sends the enum in English (admin/operator/reviewer/testing/quick_scan, with a
  * CHECK constraint in the database), and it must not be shown raw (NEH-183).
  * The mapping lives here rather than in each page so that copies cannot fall
  * out of sync when a role or a key changes.
@@ -78,7 +78,8 @@ export const roleLabel = derived(m, ($m) => (role: string | null | undefined): s
 		admin: $m.role_admin,
 		operator: $m.role_operator,
 		reviewer: $m.role_reviewer,
-		testing: $m.role_testing
+		testing: $m.role_testing,
+		quick_scan: $m.role_quick_scan
 	};
 	return labels[role] ?? role;
 });

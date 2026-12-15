@@ -6,7 +6,7 @@ POST /records/bulk-status.
 Five transitions are in the table: promotion (captured -> in_review),
 approval, the two undo resets, and prepare-for-retake (rejected -> captured).
 Rejection has its own endpoint (see test_record_reject_endpoint.py), taking a
-handover back is per collection (see test_collection_handover.py), and
+handover back is per volume (see test_volume_handover.py), and
 leaving `captured` also has to satisfy the replacement-image invariant (see
 test_promotion_invariant.py).
 
@@ -134,7 +134,7 @@ def test_rejected_to_captured_forbidden_for_reviewer(client, db_session):
 
 @pytest.mark.unit
 def test_in_review_to_captured_is_not_in_the_table(client, db_session):
-    """Taking a handover back is per collection, never per record (NEH-260).
+    """Taking a handover back is per volume, never per record (NEH-260).
 
     The value validates — `captured` is a real status — so the refusal
     has to come from the transition table rather than from the schema.

@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 const current = vi.hoisted(() => ({ url: '' }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -48,7 +48,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: [];
 };
 
@@ -59,7 +59,7 @@ function rec(id: number, sequence: number, status: string): Rec {
 		status,
 		sequence,
 		capture_mode: 'single',
-		collection_id: 9,
+		volume_id: 9,
 		images: []
 	};
 }
@@ -72,7 +72,7 @@ function summary(state: 'free' | 'recaptures' | 'new'): RetakeSummary {
 				? []
 				: [
 						{
-							collectionId: 30,
+							volumeId: 30,
 							projectId: 2,
 							name: 'Tomo 030',
 							filenameStem: 'co-30',
@@ -83,7 +83,7 @@ function summary(state: 'free' | 'recaptures' | 'new'): RetakeSummary {
 							pendingRecordIds: [300, 301, 302]
 						},
 						{
-							collectionId: 31,
+							volumeId: 31,
 							projectId: 2,
 							name: 'Tomo 002',
 							filenameStem: 'co-31',
@@ -94,20 +94,20 @@ function summary(state: 'free' | 'recaptures' | 'new'): RetakeSummary {
 							pendingRecordIds: [310, 311]
 						}
 					],
-		turn: { state, unlockedBy: state === 'new' ? { collectionId: 77, name: 'Tomo 077' } : null }
+		turn: { state, unlockedBy: state === 'new' ? { volumeId: 77, name: 'Tomo 077' } : null }
 	};
 }
 
-function queueItem(position: number, collectionId: number): QueueItem {
+function queueItem(position: number, volumeId: number): QueueItem {
 	return {
 		position,
 		sequence: position,
-		referenceCode: `co-${collectionId}`,
-		filenameStem: `co-${collectionId}`,
-		title: `Tomo ${collectionId}`,
+		referenceCode: `co-${volumeId}`,
+		filenameStem: `co-${volumeId}`,
+		title: `Tomo ${volumeId}`,
 		notes: null,
 		action: null,
-		collectionId,
+		volumeId,
 		projectId: 2,
 		status: null,
 		doneMark: null
@@ -154,7 +154,7 @@ function serve() {
 				.map((r) => r.id);
 			if (pendingIds.length === 0) return json(next);
 			const volume9 = {
-				collectionId: 9,
+				volumeId: 9,
 				projectId: 2,
 				name: 'Tomo 6',
 				filenameStem: 'co-ahr-6',
@@ -188,7 +188,7 @@ function serve() {
 				}
 			]);
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -279,7 +279,7 @@ describe('capture screen: an empty volume in the retake turn', () => {
 			.toBeVisible();
 		await expect
 			.element(block.getByRole('link', { name: 'Recapturar Tomo 002' }))
-			.toHaveAttribute('href', '/live-preview?projectId=2&collectionId=31&recordId=310');
+			.toHaveAttribute('href', '/live-preview?projectId=2&volumeId=31&recordId=310');
 		await expect
 			.element(block.getByRole('link', { name: 'Volver a la cola' }))
 			.toHaveAttribute('href', '/dashboard/queue');
@@ -435,7 +435,7 @@ describe('capture screen: the guided retake', () => {
 			.toHaveAttribute('href', '/dashboard/queue');
 		await expect
 			.element(end.getByRole('link', { name: 'Recapturar otro volumen' }))
-			.toHaveAttribute('href', '/live-preview?projectId=2&collectionId=30&recordId=300');
+			.toHaveAttribute('href', '/live-preview?projectId=2&volumeId=30&recordId=300');
 	});
 
 	it('skips one of three, retakes the other two, reopens the skipped one, and ends only after it', async () => {

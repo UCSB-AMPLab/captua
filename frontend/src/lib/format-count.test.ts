@@ -34,10 +34,10 @@ describe('older count messages', () => {
 			'1786 imágenes capturadas el 3 de octubre'
 		);
 		expect(en.dash_cal_day_captures(1786, 'October 3')).toBe('1,786 images captured on October 3');
-		expect(es.col_takeback_confirm_kept(1786, 12345)).toContain(
+		expect(es.vol_takeback_confirm_kept(1786, 12345)).toContain(
 			'Los 1786 registros aprobados y los 12.345 rechazados'
 		);
-		expect(en.col_handover_sent(1786)).toContain('1,786');
+		expect(en.vol_handover_sent(1786)).toContain('1,786');
 		expect(es.pd_err_move_under_review(12345)).toContain('Hay 12.345 registros');
 	});
 });

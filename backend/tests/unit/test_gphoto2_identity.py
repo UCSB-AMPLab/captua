@@ -31,6 +31,7 @@ import types
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_formats, gphoto2_init, gphoto2_ports, gphoto2_ptp_session
 
 
 MODEL = "Canon EOS Rebel T7"
@@ -337,9 +338,9 @@ def _backend_with(monkeypatch, results):
     bodies = _Bodies(SERIAL_BY_PORT)
     fake_gp = _make_fake_gp(claims, detector, bodies)
     session_cls = _make_session_cls(fake_gp, bodies)
-    monkeypatch.setattr(gb, "gp", fake_gp)
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "_PTPSession", session_cls)
+    monkeypatch.setattr(gphoto2_init, "gp", fake_gp)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session, "_PTPSession", session_cls)
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-identity"))
     return backend, claims, detector, bodies, session_cls
 
@@ -456,7 +457,7 @@ def test_a_body_that_contradicts_its_pin_is_refused(monkeypatch):
 
     assert backend._get_port_map() == {0: (MODEL, PORT_A)}
 
-    with pytest.raises(gb.CameraIdentityError) as excinfo:
+    with pytest.raises(gphoto2_ports.CameraIdentityError) as excinfo:
         backend._get_or_open_session(0)
 
     message = str(excinfo.value)
@@ -1148,7 +1149,7 @@ def test_a_session_still_being_opened_holds_its_port(monkeypatch):
     # The body it opened belongs to index 0 by the time it comes back, so the
     # open is refused on identity - and that path has to give the claim back,
     # or the open at index 0 below could never happen.
-    assert isinstance(errors.get("open"), gb.CameraIdentityError), errors
+    assert isinstance(errors.get("open"), gphoto2_ports.CameraIdentityError), errors
     assert "pinned to index 0" in str(errors["open"])
     assert 2 not in backend._sessions
 
@@ -1312,7 +1313,7 @@ def test_two_saves_leave_the_newest_pins_on_disk(monkeypatch, bindings_dir):
 
     entered = threading.Event()
     release = threading.Event()
-    real_atomic_write = gb.atomic_write
+    real_atomic_write = gphoto2_formats.atomic_write
     paused = {"done": False}
 
     def pausing_atomic_write(path, write_fn):
@@ -1323,7 +1324,7 @@ def test_two_saves_leave_the_newest_pins_on_disk(monkeypatch, bindings_dir):
                 raise AssertionError("the first save was never released")
         return real_atomic_write(path, write_fn)
 
-    monkeypatch.setattr(gb, "atomic_write", pausing_atomic_write)
+    monkeypatch.setattr(gphoto2_formats, "atomic_write", pausing_atomic_write)
 
     errors = {}
 

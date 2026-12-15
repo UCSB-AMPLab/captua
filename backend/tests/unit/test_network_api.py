@@ -6,7 +6,7 @@ thread body runs synchronously in the request.
 
     python -m pytest tests/unit/test_network_api.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
@@ -148,7 +148,7 @@ def test_unauthenticated_is_401(api, method, path, body):
 
 @pytest.mark.unit
 def test_status_and_scan_bodies(api, nm):
-    nm.on("nmcli -t -f GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
+    nm.on("nmcli -t -f GENERAL.HWADDR,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.DNS device show eth0", stdout="")
     status = _as(api, "reviewer").get("/network/status").json()
     assert set(status) == {"hostname", "wifiDevice", "permissions", "interfaces", "problems"}
     assert status["permissions"] == {"scan": True, "control": True, "modify": True}
@@ -438,7 +438,7 @@ def cookie_admin(api, db_session):
 
 @pytest.mark.unit
 def test_cookie_join_without_csrf_header_is_refused(cookie_admin, nm):
-    from app.api.auth import CSRF_HEADER
+    from app.api.auth_request import CSRF_HEADER
     _join_nm(nm)
     resp = cookie_admin.post("/network/wifi/join", json={"ssid": "Library Guest", "security": "open"})
     assert resp.status_code == 403 and CSRF_HEADER in resp.json()["detail"]
@@ -450,7 +450,7 @@ def test_cookie_join_without_csrf_header_is_refused(cookie_admin, nm):
 
 @pytest.mark.unit
 def test_cookie_forget_without_csrf_header_is_refused(cookie_admin, nm):
-    from app.api.auth import CSRF_HEADER
+    from app.api.auth_request import CSRF_HEADER
     nm.on("nmcli connection delete uuid", rc=0)
     resp = cookie_admin.delete(f"/network/wifi/saved/{EDUROAM_UUID}")
     assert resp.status_code == 403 and CSRF_HEADER in resp.json()["detail"]

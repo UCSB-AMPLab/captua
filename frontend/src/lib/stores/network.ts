@@ -18,7 +18,7 @@
 // aborted and counts as failed, so one request that never returns cannot
 // hold up the reads after it.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { writable } from 'svelte/store';
 import { networkApi, type NetworkInterface, type NetworkStatus } from '$lib/api';
@@ -63,23 +63,36 @@ function isStrings(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every((v) => typeof v === 'string');
 }
 
+const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const stringsOrEmpty = (value: unknown): string[] => (isStrings(value) ? value : []);
+
+// Whether the fields that make an interface are there: a device name, a
+// type the screens know, and a state.
+function isInterface(i: Record<string, unknown>): boolean {
+	if (typeof i.device !== 'string' || (i.type !== 'ethernet' && i.type !== 'wifi')) return false;
+	return typeof i.state === 'string';
+}
+
 function readInterface(data: unknown): NetworkInterface | null {
 	if (typeof data !== 'object' || data === null) return null;
 	const i = data as Record<string, unknown>;
-	if (typeof i.device !== 'string' || (i.type !== 'ethernet' && i.type !== 'wifi')) return null;
-	if (typeof i.state !== 'string') return null;
+	if (!isInterface(i)) return null;
 	return {
-		device: i.device,
-		type: i.type,
+		device: i.device as string,
+		type: i.type as NetworkInterface['type'],
 		state: i.state as NetworkInterface['state'],
-		connection: typeof i.connection === 'string' ? i.connection : null,
-		mac: typeof i.mac === 'string' ? i.mac : null,
-		ipv4: isStrings(i.ipv4) ? i.ipv4 : [],
-		ipv6: isStrings(i.ipv6) ? i.ipv6 : [],
-		gateway: typeof i.gateway === 'string' ? i.gateway : null,
-		dns: isStrings(i.dns) ? i.dns : [],
-		ssid: typeof i.ssid === 'string' ? i.ssid : null,
-		signal: typeof i.signal === 'number' ? i.signal : null
+		connection: stringOrNull(i.connection),
+		mac: stringOrNull(i.mac),
+		ipv4: stringsOrEmpty(i.ipv4),
+		ipv6: stringsOrEmpty(i.ipv6),
+		gateway: stringOrNull(i.gateway),
+		dns: stringsOrEmpty(i.dns),
+		ssid: stringOrNull(i.ssid),
+		signal: typeof i.signal === 'number' ? i.signal : null,
+		// Left out when the backend is older than the field.
+		...(typeof i.connectionUuid === 'string' || i.connectionUuid === null
+			? { connectionUuid: i.connectionUuid }
+			: {})
 	};
 }
 

@@ -9,9 +9,9 @@ the project on the card while the operator believes it is on the drive.
 
 `writable_projects_dir()` is the check for writers that build a path into the
 tree; they all do it through `capture.project_manager._projects_root()`:
-captures, project initialisation, relocations (collection rename or re-parent,
-move-records, move-collections), project rename, and the path computation of
-collection and project deletes. Writers that work beside an existing file use
+captures, project initialisation, relocations (volume rename or re-parent,
+move-records, move-volumes), project rename, and the path computation of
+volume and project deletes. Writers that work beside an existing file use
 `refuse_writes_under_unusable_root()`: thumbnail regeneration.
 Both raise `StorageUnavailableError`, which the app answers with 503. A
 renumber writes no file, so it is not refused.
@@ -133,7 +133,7 @@ def test_path_helpers_refuse_and_create_nothing(pm, override, tmp_path):
     override(tmp_path / "mounts" / "usb" / "dtk-projects")
     for call in (lambda: pm.image_output_dir("P", "C"),
                  lambda: pm.project_capture_root("P"),
-                 lambda: pm.collection_capture_root("P", "C")):
+                 lambda: pm.volume_capture_root("P", "C")):
         with pytest.raises(StorageUnavailableError):
             call()
     assert not (tmp_path / "mounts").exists()
@@ -147,7 +147,7 @@ def test_capture_refuses_before_writing(pm, override, tmp_path, mock_camera_conf
     monkeypatch.setattr(service, "get_backend", lambda: called.append(1))
     override(tmp_path / "mounts" / "usb" / "dtk-projects")
     with pytest.raises(StorageUnavailableError):
-        service.capture_image("P", mock_camera_config, check_camera=False, collection_name="C")
+        service.capture_image("P", mock_camera_config, check_camera=False, volume_name="C")
     assert called == []
     assert not (tmp_path / "mounts").exists()
 
@@ -221,20 +221,20 @@ def _admin_client(client):
 
 
 @pytest.mark.unit
-def test_collection_rename_answers_503_and_creates_nothing(client, db_session, pm, override, tmp_path):
-    from app.models.collection import Collection
+def test_volume_rename_answers_503_and_creates_nothing(client, db_session, pm, override, tmp_path):
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
 
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="C", project_id=proj.id)
+    col = Volume(name="C", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
     upload = tmp_path / "upload.jpg"
     upload.write_bytes(b"x")
-    rec = Record(title="r", collection_id=col.id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=col.id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="upload.jpg", file_path=str(upload),
@@ -242,13 +242,13 @@ def test_collection_rename_answers_503_and_creates_nothing(client, db_session, p
     db_session.commit()
 
     override(tmp_path / "mounts" / "usb" / "dtk-projects")
-    resp = _admin_client(client).patch(f"/collections/{col.id}", json={"name": "D"})
+    resp = _admin_client(client).patch(f"/volumes/{col.id}", json={"name": "D"})
     assert resp.status_code == 503, resp.text
     assert "not available" in resp.json()["detail"]
     assert upload.exists()
     assert not (tmp_path / "mounts").exists()
     db_session.expire_all()
-    assert db_session.get(Collection, col.id).name == "C"
+    assert db_session.get(Volume, col.id).name == "C"
 
 
 @pytest.mark.unit
@@ -298,18 +298,18 @@ def card_root(override, on_the_card, tmp_path):
 
 
 def _record_under(db_session, root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record, RecordImage
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    c = Collection(name="C", project_id=p.id)
+    c = Volume(name="C", project_id=p.id)
     db_session.add(c)
     db_session.commit()
     f = root / "p" / "c" / "images" / "main" / "a.jpg"
     _jpeg(f)
-    r = Record(title="r", collection_id=c.id, status="captured", capture_mode="single")
+    r = Record(title="r", volume_id=c.id, status="captured", capture_mode="single")
     db_session.add(r)
     db_session.commit()
     img = RecordImage(record_id=r.id, filename=f.name, file_path=str(f),
@@ -347,7 +347,7 @@ def test_thumbnail_of_a_file_outside_the_override_root_is_still_generated(
 def test_renumber_under_a_refused_root_goes_ahead_and_writes_nothing_there(client, db_session, pm, card_root):
     c, img = _record_under(db_session, card_root)
     before = _entries(card_root)
-    resp = _admin_client(client).post(f"/collections/{c.id}/images/renumber")
+    resp = _admin_client(client).post(f"/volumes/{c.id}/images/renumber")
     assert resp.status_code == 200, resp.text
     assert _entries(card_root) == before
 

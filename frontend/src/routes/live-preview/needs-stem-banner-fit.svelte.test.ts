@@ -8,7 +8,7 @@ import { render } from 'vitest-browser-svelte';
 import { page as browserPage } from 'vitest/browser';
 
 const current = vi.hoisted(() => ({ url: '', stem: null as string | null }));
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -41,7 +41,7 @@ function serve() {
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 		const path = new URL(String(input), 'http://localhost').pathname;
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 6',

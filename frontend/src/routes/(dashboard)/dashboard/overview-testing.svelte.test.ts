@@ -33,8 +33,8 @@ function serve() {
 			{ id: 1, name: 'A', created_at: '2026-11-01T00:00:00' },
 			{ id: 2, name: 'B', created_at: '2026-11-01T00:00:00' }
 		],
-		'GET /collections/count': { count: 3 },
-		'GET /collections/': [],
+		'GET /volumes/count': { count: 3 },
+		'GET /volumes/': [],
 		'GET /records/count': { count: 5 },
 		'GET /cameras/devices': []
 	} as never);

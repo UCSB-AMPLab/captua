@@ -137,7 +137,7 @@ for (const [w, h] of [
 				setup: s,
 				cancellable,
 				projectName: 'Rionegro',
-				collectionName: 'Tomo 6',
+				volumeName: 'Tomo 6',
 				rotateDeg: { 0: 90, 1: 270 },
 				onSaved: vi.fn(),
 				onCancel: vi.fn(),

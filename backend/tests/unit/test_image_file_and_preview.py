@@ -3,7 +3,7 @@
 A RAW capture lands on the card as the master (`IMG_0001.CR2`) and a JPEG
 sidecar the RAW backend writes beside it (`IMG_0001_preview.jpg`). A file
 endpoint that swaps the sidecar in for a RAW master while still naming the
-download after the master makes the download button and the collection ZIP
+download after the master makes the download button and the volume ZIP
 hand out a JPEG called `IMG_0001.CR2`, and with no sidecar it sends RAW bytes
 to an `<img>` tag.
 
@@ -39,10 +39,10 @@ def _user(username, role):
 
 def _client_as(client, username, role):
     from app.main import app
-    import app.api.records as records
+    import app.api.records_access as records_access
 
     user = _user(username, role)
-    for dep in (records.allow_contributor, records.allow_read_only):
+    for dep in (records_access.allow_contributor, records_access.allow_read_only):
         app.dependency_overrides[dep] = lambda u=user: u
     return client
 
@@ -283,7 +283,7 @@ def test_thumbnail_regeneration_reads_the_raw_sidecar(client, db_session, captur
     The master holds bytes Pillow cannot open, so a 200 here also shows the
     master was not the source.
     """
-    import app.api.records as records
+    import app.api.records_media as records_media
 
     master = capture_dir / "IMG_0008.CR2"
     master.write_bytes(RAW_BYTES)
@@ -292,13 +292,13 @@ def test_thumbnail_regeneration_reads_the_raw_sidecar(client, db_session, captur
     img = _image(db_session, master, thumb=None)
 
     sources = []
-    real = records.generate_thumbnail
+    real = records_media.generate_thumbnail
 
     def spy(source_path, dest_dir, *a, **kw):
         sources.append(source_path)
         return real(source_path, dest_dir, *a, **kw)
 
-    monkeypatch.setattr(records, "generate_thumbnail", spy)
+    monkeypatch.setattr(records_media, "generate_thumbnail", spy)
 
     resp = _client_as(client, "rev", "reviewer").get(f"/records/images/{img.id}/thumbnail")
 
@@ -311,7 +311,7 @@ def test_thumbnail_regeneration_reads_the_raw_sidecar(client, db_session, captur
 
 @pytest.mark.unit
 def test_thumbnail_regeneration_reads_a_jpeg_master_directly(client, db_session, capture_dir, monkeypatch):
-    import app.api.records as records
+    import app.api.records_media as records_media
 
     master = capture_dir / "IMG_0009.jpg"
     master.write_bytes(_real_jpeg_bytes())
@@ -320,13 +320,13 @@ def test_thumbnail_regeneration_reads_a_jpeg_master_directly(client, db_session,
     img = _image(db_session, master, thumb=None)
 
     sources = []
-    real = records.generate_thumbnail
+    real = records_media.generate_thumbnail
 
     def spy(source_path, dest_dir, *a, **kw):
         sources.append(source_path)
         return real(source_path, dest_dir, *a, **kw)
 
-    monkeypatch.setattr(records, "generate_thumbnail", spy)
+    monkeypatch.setattr(records_media, "generate_thumbnail", spy)
 
     resp = _client_as(client, "rev", "reviewer").get(f"/records/images/{img.id}/thumbnail")
 

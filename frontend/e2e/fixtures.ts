@@ -11,12 +11,18 @@
 // The browser's own requests are left as they are; no failure in them has
 // been traced to this.
 //
-// Version: 0.3.0
+// It also sends the interface's version, as the app does: the backend
+// refuses a write from a client that names no version or another one.
+//
+// Version: 0.5.0
 import { test as base } from '@playwright/test';
+import { INTERFACE_VERSION, INTERFACE_VERSION_HEADER } from '../src/lib/interface-version';
 
 export const test = base.extend({
 	request: async ({ playwright }, use) => {
-		const ctx = await playwright.request.newContext({ extraHTTPHeaders: { Connection: 'close' } });
+		const ctx = await playwright.request.newContext({
+			extraHTTPHeaders: { Connection: 'close', [INTERFACE_VERSION_HEADER]: INTERFACE_VERSION }
+		});
 		await use(ctx);
 		await ctx.dispose();
 	}

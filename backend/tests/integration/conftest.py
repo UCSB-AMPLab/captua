@@ -39,9 +39,9 @@ def authed_client(client, db_session):
 @pytest.fixture
 def capture_volume(db_session, test_project):
     """The volume these captures go into: every capture needs one, with a stem."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    volume = Collection(name="Capture volume", project_id=test_project.id,
+    volume = Volume(name="Capture volume", project_id=test_project.id,
                         filename_stem="co-test-capture")
     db_session.add(volume)
     db_session.commit()

@@ -82,8 +82,8 @@ def before_apply(payload: dict, session) -> Optional[str]:
 def _schedulers() -> list:
     """The three schedulers, in the order app.main stops them."""
     from app.core.catalogue_backup import catalogue_backup_scheduler
-    from app.core.fisqua_outbox import fisqua_status_scheduler
-    from app.core.image_upload import image_upload_scheduler
+    from app.core.fisqua_outbox_status import fisqua_status_scheduler
+    from app.core.image_upload_schedule import image_upload_scheduler
 
     return [fisqua_status_scheduler, image_upload_scheduler, catalogue_backup_scheduler]
 
@@ -187,7 +187,7 @@ def apply_link(payload: dict, session) -> str:
     """
     from app.core import fisqua_pairing_apply, fisqua_pairing_policy, unit_activity
 
-    # From the collection on, no offsite job starts (lifted only when nothing is written).
+    # From the volume on, no offsite job starts (lifted only when nothing is written).
     unit_activity.block_offsite_jobs()
     schedulers = _schedulers()
     stopped: list = []

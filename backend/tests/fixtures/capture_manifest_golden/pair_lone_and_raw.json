@@ -1,0 +1,198 @@
+{
+ "contract": "fisqua-captua-exchange",
+ "version": "1.12",
+ "kind": "capture-manifest",
+ "id": "11111111-2222-4333-8444-555555555555",
+ "generatedAt": "2026-12-01T12:30:45Z",
+ "generatedBy": {
+  "system": "captua",
+  "instance": "captua-test",
+  "systemVersion": "0.0.0-golden"
+ },
+ "inReplyTo": null,
+ "project": {
+  "captuaProjectId": 1,
+  "name": "Fondo Concejo"
+ },
+ "transfer": {
+  "channel": "upload",
+  "root": "captua-test/"
+ },
+ "volumes": [
+  {
+   "externalId": "xx-test-001",
+   "captuaCollectionId": 1,
+   "stem": "xx-test-001",
+   "title": "Tomo 55",
+   "records": [
+    {
+     "captuaRecordId": 1,
+     "sequence": 1,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000001",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c0.jpg",
+       "sha256": "6d00d3a6d6369eb207e28e1be37a24655e55ef2a5f1df23acdf05419afe14089"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000001",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c1.jpg",
+       "sha256": "d43aef1c85e0a11b17bc93c4e507939844dc57cf48495ada7c6ebf8a84165997"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 2,
+     "sequence": 2,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000002",
+       "pairId": "xx-test-001-img_0002",
+       "filename": "xx-test-001-img_0002_c0.jpg",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0002_c0.jpg",
+       "sha256": "7da20c8df60972b832bff383871d74dad1b0f6d80520c9925266e3f6ed3616eb"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 3,
+     "sequence": 3,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000003",
+       "pairId": "xx-test-001-img_0003",
+       "filename": "xx-test-001-img_0003_c0.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0003_c0.jpg",
+       "sha256": "20de0e00c58a003b248b1b33798d03fadadab8ba8aa08895a7fb58c43b815257"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 4,
+     "sequence": 4,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000004",
+       "pairId": "xx-test-001-img_0004",
+       "filename": "xx-test-001-img_0004_c0.cr2",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0004_c0.cr2",
+       "sha256": "af6db7f986e0f8b500efab9bcb1c6b4129b0fb33d30808f22a33dd9c0bd017b4",
+       "previewObjectKey": "xx-test-001/previews/xx-test-001-img_0004_c0_preview.jpg",
+       "previewSha256": "ec9dd0ab5b2b910cf49e95ddfc2a231f4b62b2f73b9df48f103bb58e1843886d"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 5,
+     "sequence": 5,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000005",
+       "pairId": "xx-test-001-img_0005",
+       "filename": "xx-test-001-img_0005_c1.nef",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0005_c1.nef",
+       "sha256": "7f9ca3cf929d0edb815d6c5b5c19202681003cccb403ebf62a8701593007a01b",
+       "previewObjectKey": "xx-test-001/previews/xx-test-001-img_0005_c1_preview.jpg",
+       "previewSha256": "06248957b18aaabe68ac15468894b8bf9873428b64f3a7ba44fb7786940cfabb"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000005",
+       "pairId": "xx-test-001-img_0005",
+       "filename": "xx-test-001-img_0005_c0.nef",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0005_c0.nef",
+       "sha256": "951da3ef08d83c6c52b3224ba23bef4054bf591f3c73c054c7be58d89e70216b",
+       "previewObjectKey": "xx-test-001/previews/xx-test-001-img_0005_c0_preview.jpg",
+       "previewSha256": "c82e683f690f3536290193850eb6ae335da82303e76b2f351be2d5a4d8e52a19"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 6,
+     "sequence": 6,
+     "status": "rejected",
+     "rejectionNote": "too dark",
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000006",
+       "pairId": "xx-test-001-img_0006",
+       "filename": "xx-test-001-img_0006_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0006_c0.jpg",
+       "sha256": "6614312c0ef202e6b1650a6cafb0f24674ae67d4fd8abc409452b9e0169d49d9"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000006",
+       "pairId": "xx-test-001-img_0006",
+       "filename": "xx-test-001-img_0006_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0006_c1.jpg",
+       "sha256": "1b849803cc0f80259eeb4c02b7f379e9751722e618b52251e2f50fb4c8992d11"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 7,
+     "sequence": 7,
+     "status": "rejected",
+     "rejectionNote": "blur",
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000007",
+       "pairId": "xx-test-001-img_0007",
+       "filename": "xx-test-001-img_0007_c0.jpg",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0007_c0.jpg",
+       "sha256": "9912649038607dd2d134d92b8aa6c0a775d3ba6b867d3e6537bce8a77eb76181"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 8,
+     "sequence": 8,
+     "status": "in_review",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000008",
+       "pairId": "xx-test-001-img_0008",
+       "filename": "xx-test-001-img_0008_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0008_c0.jpg",
+       "sha256": "f4b0d3e8cf8bb353f60b84a5eb5805382fbeabcd7f5fb480562884bde500aadc"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000008",
+       "pairId": "xx-test-001-img_0008",
+       "filename": "xx-test-001-img_0008_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0008_c1.jpg",
+       "sha256": "1baa5e77494538737dcde3254c160d1a6a964ff8db5bb6bfce7c00fa3b9f9e52"
+      }
+     ]
+    }
+   ],
+   "calibrationStatus": "skipped"
+  }
+ ]
+}

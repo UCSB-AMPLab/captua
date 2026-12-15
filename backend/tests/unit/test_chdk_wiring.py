@@ -18,6 +18,7 @@ Version: 0.1.0-beta
 import pytest
 
 import capture.backends.chdk_backend as chdk_backend
+from capture.backends import chdk_wire
 import capture.service as capture_service
 from capture.camera_registry import CameraRegistry
 
@@ -75,8 +76,8 @@ def test_the_setting_selects_the_chdk_backend(monkeypatch):
     # anywhere else would be patching a different object than the one the
     # selector reads.
     monkeypatch.setattr(capture_service.settings, "CAMERA_BACKEND", "chdk")
-    monkeypatch.setattr(chdk_backend, "pychdk", make_pychdk(Body()))
-    monkeypatch.setattr(chdk_backend, "_PYCHDK_AVAILABLE", True)
+    monkeypatch.setattr(chdk_wire, "pychdk", make_pychdk(Body()))
+    monkeypatch.setattr(chdk_wire, "_PYCHDK_AVAILABLE", True)
 
     backend = capture_service.get_camera_backend()
 

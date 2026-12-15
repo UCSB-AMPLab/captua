@@ -4,7 +4,7 @@
 // <img>/ResizeObserver/flexbox pipeline, driven by real (canvas-drawn) PNG
 // frames fetched through the component's own polling code path.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from '@vitest/browser/context';
@@ -20,7 +20,14 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import '../../app.css';
 
 import LiveViewport from './LiveViewport.svelte';
-import { ApiError, camerasApi, type CameraDevice, type CaptureResponse } from '$lib/api';
+import {
+	ApiError,
+	camerasApi,
+	quickScanApi,
+	type CameraDevice,
+	type CaptureResponse
+} from '$lib/api';
+import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import { es } from '$lib/i18n/es';
@@ -38,12 +45,9 @@ afterEach(() => {
 function baseProps(overrides: Record<string, unknown> = {}) {
 	return {
 		cameraMode: 'single' as const,
-		shutterSpeed: '1/125s',
-		iso: '100',
-		aperture: '5.6',
 		projectId: 1,
 		projectName: 'Test project',
-		collectionId: 1,
+		volumeId: 1,
 		onCaptureDone: vi.fn(),
 		devices: [],
 		rotateDeg: { 0: 0, 1: 0 },
@@ -601,7 +605,7 @@ describe('LiveViewport — a volume without a stem', () => {
 	});
 
 	it('on the 404 for an unknown volume, shows the catalogue error, not the backend text', async () => {
-		const backend = 'Collection 7 not found';
+		const backend = 'Volume 7 not found';
 		vi.spyOn(camerasApi, 'capture').mockRejectedValue(new ApiError(backend, undefined, 404));
 		stubPreviewFetch({});
 		const screen = renderViewport(baseProps({}));
@@ -913,7 +917,7 @@ describe('LiveViewport — a 409 whose stem re-read outlives the volume', () => 
 			window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
 			await expect.poll(() => onStemRefused.mock.calls.length).toBe(1);
 			expect(captureGate.isBusy()).toBe(true);
-			if (how === 'another volume') await screen.rerender({ collectionId: 2 });
+			if (how === 'another volume') await screen.rerender({ volumeId: 2 });
 			else screen.unmount();
 			answerStem(false);
 			// The gate is released after the capture's last write.
@@ -922,4 +926,94 @@ describe('LiveViewport — a 409 whose stem re-read outlives the volume', () => 
 			expect(get(cameraStatus).errorMessage).toBeNull();
 		});
 	}
+});
+
+// NEH-433: the grid settings take the keyboard focus when they open from the
+// keyboard and give it back to their button on close.
+describe('LiveViewport — grid settings and the keyboard focus (NEH-433)', () => {
+	beforeEach(() => {
+		locale.set('en');
+		resetUnit();
+	});
+	afterEach(() => {
+		resetUnit();
+	});
+
+	for (const close of ['{Escape}', 'close']) {
+		it(`opens with the focus on the Grid switch and gives it back to the button (${close})`, async () => {
+			stubPreviewFetch({});
+			renderViewport(baseProps());
+			const open = page.getByRole('button', { name: en.lv_grid_settings });
+			await expect.element(open).toBeVisible();
+			(open.element() as HTMLElement).focus();
+			await userEvent.keyboard('{Enter}');
+			const dialog = page.getByRole('dialog', { name: en.lv_grid_modal_title });
+			await expect.element(dialog.getByRole('button', { name: en.lv_grid })).toHaveFocus();
+			if (close === 'close') {
+				(dialog.getByRole('button', { name: en.common_close }).element() as HTMLElement).focus();
+				await userEvent.keyboard('{Enter}');
+			} else await userEvent.keyboard(close);
+			await expect.element(dialog).not.toBeInTheDocument();
+			await expect.element(open).toHaveFocus();
+		});
+	}
+});
+
+describe("LiveViewport — another person's quick scan holds the cameras (NEH-354)", () => {
+	beforeEach(() => {
+		locale.set('en');
+		cameraStatus.reportSuccess();
+		authStore.setSession({
+			id: 1,
+			username: 'jefa',
+			email: null,
+			role: 'admin',
+			is_active: true
+		} as never);
+	});
+
+	afterEach(() => {
+		clearChord();
+		cameraStatus.reportSuccess();
+		authStore.clearSession();
+	});
+
+	it('names the holder; a failed release says so and keeps the button, a release clears the banner', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(camerasApi, 'capture').mockRejectedValue(
+			new ApiError(
+				'English',
+				{
+					code: 'quick_scan_holds_cameras',
+					message: 'English',
+					username: 'vera',
+					until: '2026-12-05T10:10:00+00:00'
+				},
+				409
+			)
+		);
+		const release = vi
+			.spyOn(quickScanApi, 'releaseHold')
+			.mockRejectedValueOnce(new ApiError('down', undefined, 503))
+			.mockResolvedValueOnce({ released: ['vera'] });
+		stubPreviewFetch({});
+		const screen = renderViewport(baseProps());
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+		window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+		const banner = () => screen.container.querySelector('.capture-error-banner');
+		await expect.poll(() => banner()?.textContent ?? '').toContain(en.qs_err_holds_cameras('vera'));
+
+		const button = () =>
+			[...screen.container.querySelectorAll('button')].find(
+				(b) => b.textContent?.trim() === en.qs_release_cameras
+			);
+		button()!.click();
+		await expect.poll(() => banner()?.textContent ?? '').toContain(en.qs_release_failed);
+		expect(button()).toBeTruthy();
+
+		button()!.click();
+		await expect.poll(() => banner()).toBeNull();
+		expect(release).toHaveBeenCalledTimes(2);
+	});
 });

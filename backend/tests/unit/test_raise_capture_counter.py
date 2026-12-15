@@ -9,7 +9,7 @@ value changes nothing, and n stays within MAX_CAPTURE_NUMBER.
 
     python -m pytest tests/unit/test_raise_capture_counter.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -22,22 +22,22 @@ STEM = "co-test-raise"
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 6", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 6", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _counter(db_session, volume):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db_session.expire_all()
-    return db_session.get(Collection, volume.id).capture_counter
+    return db_session.get(Volume, volume.id).capture_counter
 
 
 def _set_counter(db_session, volume, n):
     from sqlalchemy import text
-    db_session.execute(text("UPDATE collections SET capture_counter = :n WHERE id = :i"),
+    db_session.execute(text("UPDATE volumes SET capture_counter = :n WHERE id = :i"),
                        {"n": n, "i": volume.id})
     db_session.commit()
 
@@ -51,7 +51,7 @@ def _raise(db_session, stem=STEM, n=10, apply=False):
 def test_a_dry_run_reports_and_writes_nothing(db_session, volume):
     _set_counter(db_session, volume, 3)
     report = _raise(db_session, n=120)
-    assert report == {"stem": STEM, "collection_id": volume.id, "counter_before": 3,
+    assert report == {"stem": STEM, "volume_id": volume.id, "counter_before": 3,
                       "counter_after": 120, "raised": True, "applied": False}
     assert _counter(db_session, volume) == 3
 
@@ -132,7 +132,7 @@ def test_the_next_capture_number_follows_the_raised_counter(db_session, volume):
 def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_session, volume, monkeypatch):
     """The suite runs on SQLite, which emits no FOR UPDATE, so the lock is shown by its call.
 
-    A capture takes the same row through locked_volume_query (app/api/cameras.py)
+    A capture takes the same row through locked_volume_query (app/api/cameras_capture_checks.py)
     before take_filename_index raises the counter, so on Postgres the raise and
     a capture into the volume wait on each other and neither reads a counter
     the other is about to change. The raise locks no record, so it cannot take
@@ -143,9 +143,9 @@ def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_sess
 
     calls = []
 
-    def spy(db, collection_id):
-        calls.append(collection_id)
-        return locked_volume_query(db, collection_id)
+    def spy(db, volume_id):
+        calls.append(volume_id)
+        return locked_volume_query(db, volume_id)
 
     monkeypatch.setattr(cc, "locked_volume_query", spy)
     _raise(db_session, n=120, apply=True)
@@ -155,10 +155,10 @@ def test_the_raise_takes_the_volume_row_lock_before_it_reads_the_counter(db_sess
 @pytest.mark.unit
 def test_the_capture_path_locks_the_same_row_through_the_same_query():
     import inspect
-    import app.api.cameras as cameras
+    import app.api.cameras_capture_checks as cameras_capture_checks
     import app.core.capture_counter as cc
 
-    assert "locked_volume_query" in inspect.getsource(cameras)
+    assert "locked_volume_query" in inspect.getsource(cameras_capture_checks)
     assert "locked_volume_query(" in inspect.getsource(cc.raise_capture_counter)
     assert "Record" not in inspect.getsource(cc.raise_capture_counter), "the raise locks no record"
 

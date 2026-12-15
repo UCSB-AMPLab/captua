@@ -35,15 +35,15 @@ describe("the testing messages are the testing account's only", () => {
 		expect(volumeSaveErrorText(notFound(), en, 'testing')).toBe(en.testing_err_not_found);
 		expect(volumeSaveErrorText(codes(), en, 'testing')).toBe(en.testing_err_volume_codes);
 		for (const role of ['admin', 'operator', undefined]) {
-			expect(volumeSaveErrorText(notFound(), en, role)).toBe(en.pd_err_create_collection);
-			expect(volumeSaveErrorText(codes(), en, role)).toBe(en.pd_err_create_collection);
+			expect(volumeSaveErrorText(notFound(), en, role)).toBe(en.pd_err_create_volume);
+			expect(volumeSaveErrorText(codes(), en, role)).toBe(en.pd_err_create_volume);
 		}
 	});
 
 	it('volume delete', () => {
 		expect(volumeDeleteErrorText(notFound(), en, 'testing')).toBe(en.testing_err_not_found);
 		for (const role of ['admin', 'operator', undefined])
-			expect(volumeDeleteErrorText(notFound(), en, role)).toBe(en.pd_err_delete_collection);
+			expect(volumeDeleteErrorText(notFound(), en, role)).toBe(en.pd_err_delete_volume);
 	});
 
 	it('capture', () => {

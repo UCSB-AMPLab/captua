@@ -18,7 +18,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.collection import Collection
+from app.models.volume import Volume
 
 
 STEM_REQUIRED_DETAIL = "This volume has no file name stem. Give it one before capturing into it."
@@ -27,28 +27,28 @@ RETAKE_VOLUME_DETAIL = "A retake must go into the record's own volume."
 RETAKE_STATUS_DETAIL = "Only a captured or rejected record can be retaken."
 
 
-def locked_volume_query(db: Session, collection_id: int):
+def locked_volume_query(db: Session, volume_id: int):
     """The volume row under SELECT ... FOR UPDATE (no lock clause on SQLite).
 
     The stem check reads the row this way so that the lock is held until the
     capture's transaction ends. A PATCH clearing or setting the stem takes the
-    same row the same way (app/api/collections.py), so it cannot land between
+    same row the same way (app/api/volumes.py), so it cannot land between
     the check and the commit. A capture holds the lock through the shot.
 
     A path that also locks a record locks the record first and then this
     row; the opposite order deadlocks against one that keeps to it.
     """
-    return db.query(Collection).filter(Collection.id == collection_id).with_for_update()
+    return db.query(Volume).filter(Volume.id == volume_id).with_for_update()
 
 
-def volume_lacks_stem(db: Session, collection_id: Optional[int]) -> bool:
-    """True when collection_id names an existing volume whose filename_stem is NULL.
+def volume_lacks_stem(db: Session, volume_id: Optional[int]) -> bool:
+    """True when volume_id names an existing volume whose filename_stem is NULL.
 
     Locks the volume row (locked_volume_query) for the rest of the
     transaction. False for None and for an id that matches no volume: the
     caller's own lookup answers a missing volume with its 404.
     """
-    if collection_id is None:
+    if volume_id is None:
         return False
-    volume = locked_volume_query(db, collection_id).first()
+    volume = locked_volume_query(db, volume_id).first()
     return volume is not None and volume.filename_stem is None

@@ -5,7 +5,7 @@ only when DATABASE_HOST is set, in a schema created and dropped by the test.
 
     python -m pytest tests/unit/test_fisqua_outbox_migration.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import importlib.util
@@ -127,12 +127,13 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
     """The ORM tables and the migrated ones agree on columns, constraints, indexes and keys."""
     from app.core.db import Base
     import app.models.fisqua  # noqa: F401
+    from tests.unit.test_volumes_rename_migration import through_the_rename
 
     a = sa.create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
     b = sa.create_engine(f"sqlite:///{tmp_path / 'mig.db'}")
     try:
         md = sa.MetaData()
-        sa.Table("collections", md, sa.Column("id", sa.Integer, primary_key=True))
+        sa.Table("volumes", md, sa.Column("id", sa.Integer, primary_key=True))
         md.create_all(a)
         for name in ("fisqua_outbox", "fisqua_status"):
             Base.metadata.tables[name].to_metadata(md).create(a)
@@ -144,6 +145,8 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
         def shape(engine, table):
             insp = sa.inspect(engine)
             created = STATUS_COLUMNS if table == "fisqua_status" else OUTBOX_COLUMNS
+            if engine is a:
+                created = through_the_rename(created)
             return (
                 sorted((c["name"], str(c["type"]), c["nullable"]) for c in insp.get_columns(table)
                        if c["name"] in created),
@@ -155,7 +158,8 @@ def test_the_model_matches_the_migration(backend_root, tmp_path):
                 insp.get_pk_constraint(table)["constrained_columns"],
             )
         for name in ("fisqua_outbox", "fisqua_status"):
-            assert shape(a, name) == shape(b, name), name
+            # The model has the names revision 600735f4205d gives.
+            assert shape(a, name) == through_the_rename(shape(b, name)), name
     finally:
         a.dispose()
         b.dispose()

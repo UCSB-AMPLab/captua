@@ -33,7 +33,7 @@ def test_single_capture_recapture_returns_rejected_to_captured(authed_client, db
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "medium",
             "include_resolution_in_filename": False
@@ -51,7 +51,7 @@ def test_single_capture_recapture_returns_rejected_to_captured(authed_client, db
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "medium",
             "include_resolution_in_filename": False,
@@ -79,7 +79,7 @@ def test_dual_capture_recapture_supersedes_both_sides(authed_client, db_session,
         "/cameras/capture/dual",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "resolution": "medium",
             "include_resolution_in_filename": False,
             "stagger_ms": 20
@@ -100,7 +100,7 @@ def test_dual_capture_recapture_supersedes_both_sides(authed_client, db_session,
         "/cameras/capture/dual",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "resolution": "medium",
             "include_resolution_in_filename": False,
             "stagger_ms": 20,
@@ -127,7 +127,7 @@ def test_single_capture_recapture_rejects_mode_mismatch(authed_client, db_sessio
     """A dual-mode record can't be recaptured through the single-camera endpoint."""
     project_name = test_project.name
 
-    rec = Record(title="dual doc", status="rejected", capture_mode="dual", collection_id=capture_volume.id)
+    rec = Record(title="dual doc", status="rejected", capture_mode="dual", volume_id=capture_volume.id)
     db_session.add(rec)
     db_session.commit()
 
@@ -135,7 +135,7 @@ def test_single_capture_recapture_rejects_mode_mismatch(authed_client, db_sessio
         "/cameras/capture",
         json={
             "project_name": project_name,
-            "collection_id": capture_volume.id,
+            "volume_id": capture_volume.id,
             "camera_index": 0,
             "resolution": "medium",
             "record_id": rec.id,

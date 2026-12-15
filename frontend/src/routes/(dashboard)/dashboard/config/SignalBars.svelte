@@ -4,7 +4,7 @@
 	// `label` the bars are an image with that name; without one they are
 	// decoration and hidden from assistive technology.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 	import { signalBars } from './network-text';
 
 	let { signal, label = null }: { signal: number | null; label?: string | null } = $props();
@@ -14,7 +14,7 @@
 </script>
 
 <svg
-	class="sig"
+	class="sig s-routes-dashboard-config-signal-bars"
 	width="22"
 	height="20"
 	viewBox="0 0 22 20"
@@ -31,16 +31,7 @@
 			{height}
 			rx="1"
 			fill="currentColor"
-			class={i < filled ? 'on' : 'off'}
+			class={[i < filled ? 'on' : 'off', 's-routes-dashboard-config-signal-bars']}
 		/>
 	{/each}
 </svg>
-
-<style>
-	.sig {
-		flex-shrink: 0;
-	}
-	.off {
-		opacity: 0.22;
-	}
-</style>

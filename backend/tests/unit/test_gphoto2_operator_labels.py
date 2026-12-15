@@ -5,6 +5,7 @@ import threading
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports, gphoto2_ptp_session, gphoto2_sessions
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import MODEL, PORT, _file_path, _config, GP_EVENT_FILE_ADDED
 
@@ -23,7 +24,7 @@ def test_l1_first_open_messages_name_the_requested_index(monkeypatch, tmp_path, 
     with caplog.at_level(logging.WARNING, logger=gb.__name__):
         try:
             if failure == "pause":
-                gb._init_backoff[PORT] = (None, gb._monotonic() + 20, "[-10] transport")
+                gphoto2_init._init_backoff[PORT] = (None, gphoto2_init._monotonic() + 20, "[-10] transport")
                 with pytest.raises(RuntimeError) as caught:
                     backend.capture_preview(0)
             elif failure == "claim":
@@ -34,18 +35,18 @@ def test_l1_first_open_messages_name_the_requested_index(monkeypatch, tmp_path, 
             elif failure == "move":
                 with pytest.raises(RuntimeError) as caught:
                     backend._open_claimed(0, MODEL, PORT, False, lambda port:
-                        (_ for _ in ()).throw(gb._PortMoved("usb:001,009", port)))
+                        (_ for _ in ()).throw(gphoto2_init._PortMoved("usb:001,009", port)))
             elif failure == "identity":
                 backend._pins[0] = "expected"
-                with pytest.raises(gb.CameraIdentityError) as caught:
+                with pytest.raises(gphoto2_ports.CameraIdentityError) as caught:
                     backend._get_or_open_session(0)
             elif failure == "reconnect":
-                monkeypatch.setattr(gb, "range", lambda *args: [], raising=False)
+                monkeypatch.setattr(gphoto2_sessions, "range", lambda *args: [], raising=False)
                 with pytest.raises(RuntimeError) as caught:
                     backend._open_claimed(0, MODEL, PORT, True, lambda port: None)
             else:
                 if failure == "drain_cap":
-                    monkeypatch.setattr(gb, "_OPEN_DRAIN_EVENTS", 0)
+                    monkeypatch.setattr(gphoto2_ptp_session, "_OPEN_DRAIN_EVENTS", 0)
                 elif failure == "drain_read":
                     monkeypatch.setattr(gp.Camera, "wait_for_event", lambda *a:
                         (_ for _ in ()).throw(gp.GPhoto2Error("[-7] read")))
@@ -75,8 +76,8 @@ def test_l2_timeout_names_only_a_pinned_identified_holder(rig, monkeypatch, pinn
         backend._pins[7] = "A"
     backend._serial_by_port[OTHER] = "B"
     backend._pins[0] = "B"
-    backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
-    backend._roles_by_port[OTHER] = (gb._hardware_id(MODEL, "B"), "right")
+    backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[OTHER] = (gphoto2_ports._hardware_id(MODEL, "B"), "right")
     entered, release = threading.Event(), threading.Event()
     errors = []
 
@@ -95,7 +96,7 @@ def test_l2_timeout_names_only_a_pinned_identified_holder(rig, monkeypatch, pinn
             backend._release_port(7, PORT)
 
     rig.init_hook = native
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
     worker = threading.Thread(target=opener, daemon=True)
     worker.start()
     try:
@@ -116,7 +117,7 @@ def test_l2_timeout_names_only_a_pinned_identified_holder(rig, monkeypatch, pinn
 def test_l1_waiter_after_restart_keeps_its_request_index(rig, monkeypatch):
     backend = gb.GPhoto2Backend(logging.getLogger("test"))
     backend._port_map = {0: (MODEL, PORT), 7: (MODEL, OTHER)}
-    monkeypatch.setattr(gb._INIT_LOCK, "acquire_for_port", lambda *a: (False, ("the other camera", OTHER)))
+    monkeypatch.setattr(gphoto2_init._INIT_LOCK, "acquire_for_port", lambda *a: (False, ("the other camera", OTHER)))
     with pytest.raises(RuntimeError) as caught:
         backend._brief_camera(0, MODEL, PORT)
     assert str(caught.value).startswith("Camera 0 is waiting for the other camera"), str(caught.value)
@@ -127,7 +128,7 @@ def test_l3_startup_file_journal_matches_the_refusal_label(monkeypatch, caplog):
     backend, _, _, _ = _session(monkeypatch, before=[(GP_EVENT_FILE_ADDED, path, 0)])
     with caplog.at_level(logging.WARNING, logger=gb.__name__):
         session = backend._get_or_open_session(0)
-        with pytest.raises(gb.CaptureAttributionError):
+        with pytest.raises(gphoto2_init.CaptureAttributionError):
             session._capture_file(path)
     lines = [r.getMessage() for r in caplog.records if r.name == gb.__name__ and "startup file=" in r.getMessage()]
     assert len(lines) == 2
@@ -140,11 +141,11 @@ def test_l2_new_address_does_not_inherit_the_old_holder_identity(rig):
     backend._port_map = {0: (MODEL, PORT)}
     backend._pins[0] = "A"
     backend._serial_by_port[PORT] = "A"
-    backend._roles_by_port[PORT] = (gb._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[PORT] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     moved = "usb:001,009"
     assert backend._open_labels(0, moved, PORT)[moved] == "Camera 0 (left)"
     assert backend._open_labels(0, moved, PORT, True)[moved] == "the other camera"
     backend._port_map = {0: (MODEL, moved)}
     backend._serial_by_port[moved] = "A"
-    backend._roles_by_port[moved] = (gb._hardware_id(MODEL, "A"), "left")
+    backend._roles_by_port[moved] = (gphoto2_ports._hardware_id(MODEL, "A"), "left")
     assert backend._open_labels(0, moved, PORT, True)[moved] == "Camera 0 (left)"

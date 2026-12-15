@@ -23,7 +23,7 @@ export interface VolumeTopbarSlot {
 	 * image screens need: whether this unit can restore freed files (NEH-380).
 	 * Null until read; `restorable` unset from an older backend.
 	 */
-	offsite?: { collectionId: number; restorable: boolean | undefined } | null;
+	offsite?: { volumeId: number; restorable: boolean | undefined } | null;
 }
 
 export function setVolumeTopbar(slot: VolumeTopbarSlot): void {

@@ -3,7 +3,7 @@
 // volume the queue offers first, the folios of the next guided retake, and
 // which record the guided retake opens next.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import type { QueueItem, RetakeSummary, StatusCounts } from './api';
 import {
@@ -34,11 +34,7 @@ function counts(c: Partial<StatusCounts> = {}): StatusCounts {
 	return { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 }
 
-function item(
-	position: number,
-	collectionId: number | null,
-	projectId: number | null = 1
-): QueueItem {
+function item(position: number, volumeId: number | null, projectId: number | null = 1): QueueItem {
 	return {
 		position,
 		sequence: position,
@@ -47,7 +43,7 @@ function item(
 		title: `Tomo ${position}`,
 		notes: null,
 		action: null,
-		collectionId,
+		volumeId,
 		projectId,
 		status: counts(),
 		doneMark: null
@@ -58,7 +54,7 @@ const summary: RetakeSummary = {
 	pendingRecords: 33,
 	volumes: [
 		{
-			collectionId: 92,
+			volumeId: 92,
 			projectId: 24,
 			name: 'Tomo 066',
 			filenameStem: 'co-ahr-not-t066',
@@ -69,7 +65,7 @@ const summary: RetakeSummary = {
 			pendingRecordIds: Array.from({ length: 31 }, (_, i) => 20946 + i)
 		},
 		{
-			collectionId: 3,
+			volumeId: 3,
 			projectId: 24,
 			name: 'Tomo 003',
 			filenameStem: 'co-ahr-not-t003',
@@ -143,12 +139,12 @@ describe('the 409 refusals', () => {
 describe('preferredRetakeVolume', () => {
 	it('takes the first item of the list whose volume has retakes', () => {
 		const items = [item(1, 50), item(2, 3), item(3, 92)];
-		expect(preferredRetakeVolume(summary, items)?.collectionId).toBe(3);
+		expect(preferredRetakeVolume(summary, items)?.volumeId).toBe(3);
 	});
 
 	it('falls back to the volume with most pending when no item has one', () => {
-		expect(preferredRetakeVolume(summary, [item(1, 50)])?.collectionId).toBe(92);
-		expect(preferredRetakeVolume(summary, [])?.collectionId).toBe(92);
+		expect(preferredRetakeVolume(summary, [item(1, 50)])?.volumeId).toBe(92);
+		expect(preferredRetakeVolume(summary, [])?.volumeId).toBe(92);
 	});
 
 	it('gives null without volumes', () => {
@@ -259,5 +255,43 @@ describe('records that miss a side (0.3.2)', () => {
 		const order = guideOrder([11, 12, 13], 12);
 		const pending = new Set([11, 12, 13]);
 		expect(guideNextId(order, (id) => pending.has(id), 12)).toBe(13);
+	});
+});
+
+describe('readRetakeSummary, each field of a volume', () => {
+	const volume = summary.volumes[1];
+
+	it('refuses a volume whose fields are missing or of another type', () => {
+		const fields = [
+			'volumeId',
+			'projectId',
+			'name',
+			'pending',
+			'total',
+			'firstPendingRecordId',
+			'pendingRecordIds'
+		] as const;
+		for (const field of fields) {
+			const wrong = field === 'name' ? 3 : 'x';
+			expect(
+				readRetakeSummary({ ...summary, volumes: [{ ...volume, [field]: wrong }] })
+			).toBeNull();
+			const without: Record<string, unknown> = { ...volume };
+			delete without[field];
+			expect(readRetakeSummary({ ...summary, volumes: [without] })).toBeNull();
+		}
+		expect(readRetakeSummary({ ...summary, volumes: [null] })).toBeNull();
+		expect(readRetakeSummary({ ...summary, volumes: ['x'] })).toBeNull();
+	});
+
+	it('refuses missing side ids that are not a list, and keeps an empty list', () => {
+		expect(
+			readRetakeSummary({ ...summary, volumes: [{ ...volume, missingSideRecordIds: 12 }] })
+		).toBeNull();
+		expect(
+			readRetakeSummary({ ...summary, volumes: [{ ...volume, missingSideRecordIds: null }] })
+		).toBeNull();
+		const empty = { ...summary, volumes: [{ ...volume, missingSideRecordIds: [] }] };
+		expect(readRetakeSummary(empty)).toEqual(empty);
 	});
 });

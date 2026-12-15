@@ -31,6 +31,7 @@ import pytest
 from PIL import Image
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_ptp_session
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
 from capture.camera import CameraConfig
@@ -76,7 +77,7 @@ def backend(rig, registry, system_log, monkeypatch):  # noqa: F811
         outpath.write_bytes(_jpeg_bytes())
         return 0.0, outpath
 
-    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", stub_capture)
     backend = gb.GPhoto2Backend(logging.getLogger(LOGGER))
     backend._registry_factory = lambda: CameraRegistry(registry_path=registry.registry_path)
     backend._system_log = lambda **row: system_log.append(row)
@@ -91,9 +92,9 @@ def _save(registry, hardware_id, degrees, index):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name="V404", project_id=test_project.id, filename_stem=STEM)
+    v = Volume(name="V404", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
@@ -101,7 +102,7 @@ def volume(db_session, test_project):
 
 @pytest.fixture
 def api(client, monkeypatch, backend):
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     from app.api.auth import get_current_user
     from app.main import app
     from app.models.user import User
@@ -193,7 +194,7 @@ def test_a_body_replaced_before_the_lock_gives_the_image_its_own_rotation(
     _resolve_then(monkeypatch, {0: 270}, lambda: _replace_a_by_c(rig, backend))
 
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 90
@@ -213,7 +214,7 @@ def test_a_body_left_in_place_keeps_its_saved_rotation(
     _resolve_then(monkeypatch, {0: 270})
 
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 270
@@ -234,7 +235,7 @@ def test_a_rotation_the_request_names_is_applied_whatever_body_takes_the_picture
 
     out = _post(api, "/cameras/capture",
                 {"project_name": test_project.name, "camera_index": 0,
-                 "collection_id": volume.id, "rotate_deg": 180})
+                 "volume_id": volume.id, "rotate_deg": 180})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 180
@@ -251,7 +252,7 @@ def test_a_body_whose_identity_cannot_be_read_takes_the_default_not_the_resolved
     _resolve_then(monkeypatch, {0: 270})
 
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 90
@@ -269,7 +270,7 @@ def test_a_serial_less_body_with_a_positional_entry_keeps_its_rotation(
     _resolve_then(monkeypatch, {0: 0})
 
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 270
@@ -290,7 +291,7 @@ def test_the_entry_of_a_body_no_longer_there_is_not_applied(
     _resolve_then(monkeypatch, {0: 270})
 
     out = _post(api, "/cameras/capture",
-                {"project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+                {"project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     [img] = _images(db_session, out["record_id"])
     assert img.rotate_deg == 90
@@ -313,7 +314,7 @@ def test_a_dual_capture_with_one_body_replaced_gives_each_image_its_bodys_rotati
     _resolve_then(monkeypatch, {0: 270, 1: 180}, lambda: _replace_a_by_c(rig, backend))
 
     out = _post(api, "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
 
     images = _by_camera(_images(db_session, out["record_id"]))
     assert images["c0"].rotate_deg == 90, "C took camera 0's picture"
@@ -344,7 +345,7 @@ def test_a_dual_capture_of_an_identified_and_an_unidentified_body_gives_each_its
     _resolve_then(monkeypatch, {0: 0, 1: 0})
 
     out = _post(api, "/cameras/capture/dual",
-                {"project_name": test_project.name, "collection_id": volume.id})
+                {"project_name": test_project.name, "volume_id": volume.id})
 
     want = {f"c{identified_at}": 270, f"c{unidentified_at}": 180}
     images = _by_camera(_images(db_session, out["record_id"]))
@@ -432,7 +433,7 @@ def test_a_rotation_that_cannot_be_read_fails_the_capture_through_the_route(
     monkeypatch.setattr(project_manager_module, "body_rotation", unreadable)
 
     resp = api.post("/cameras/capture", json={
-        "project_name": test_project.name, "camera_index": 0, "collection_id": volume.id})
+        "project_name": test_project.name, "camera_index": 0, "volume_id": volume.id})
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["success"] is False

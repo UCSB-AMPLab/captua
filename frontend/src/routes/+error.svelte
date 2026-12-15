@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { page } from '$app/stores';
 	import { m } from '$lib/i18n';
@@ -8,17 +8,17 @@
 	let open = $state(false);
 </script>
 
-<div class="crash">
-	<span class="material-symbols-outlined crash-icon">error</span>
-	<h1 class="crash-title">{$m.bug_crash_title}</h1>
-	<p class="crash-status">
+<div class="crash s-routes-error">
+	<span class="material-symbols-outlined crash-icon s-routes-error">error</span>
+	<h1 class="crash-title s-routes-error">{$m.bug_crash_title}</h1>
+	<p class="crash-status s-routes-error">
 		{$page.status}{$page.error?.message ? ` — ${$page.error.message}` : ''}
 	</p>
-	<p class="crash-desc">{$m.bug_crash_desc}</p>
-	<div class="crash-actions">
-		<a class="btn-secondary" href="/dashboard">{$m.nav_overview}</a>
-		<button class="btn-primary" onclick={() => (open = true)}>
-			<span class="material-symbols-outlined icon-sm">bug_report</span>
+	<p class="crash-desc s-routes-error">{$m.bug_crash_desc}</p>
+	<div class="crash-actions s-routes-error">
+		<a class="btn-secondary s-routes-error" href="/dashboard">{$m.nav_overview}</a>
+		<button class="btn-primary s-routes-error" onclick={() => (open = true)}>
+			<span class="material-symbols-outlined icon-sm s-routes-error">bug_report</span>
 			{$m.bug_report_this}
 		</button>
 	</div>
@@ -27,42 +27,3 @@
 {#if open}
 	<BugReportPanel onClose={() => (open = false)} />
 {/if}
-
-<style>
-	.crash {
-		min-height: 100vh;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 12px;
-		padding: 24px;
-		text-align: center;
-		background: var(--color-bg);
-		color: var(--color-light);
-	}
-	.crash-icon {
-		font-size: 48px;
-		color: var(--color-error);
-	}
-	.crash-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-bold);
-		margin: 0;
-	}
-	.crash-status {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-	.crash-desc {
-		font-size: var(--text-base);
-		color: var(--color-light-grey);
-		margin: 0 0 8px;
-		max-width: 420px;
-	}
-	.crash-actions {
-		display: flex;
-		gap: 12px;
-	}
-</style>

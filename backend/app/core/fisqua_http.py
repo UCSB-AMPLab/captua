@@ -35,7 +35,7 @@ so it never stops the unit's handovers, status or decisions. The rest are
 errors, retried.
 
 Answers to GET of a reference code's description (contract 1.8, the
-admin's check in fisqua mode, app.core.unit_mode.check_reference_code):
+admin's check in fisqua mode, app.core.fisqua_lookup.check_reference_code):
 2xx with an object `description`; 404 with rule unknown-reference-code
 `unknown_code`; a bare 404, or one with another rule, or a 405
 `unsupported` (a Fisqua without 1.8); 401, 403 and any 3xx the same
@@ -43,7 +43,7 @@ configuration errors as above; the rest, 429 included, errors. The code is
 one path segment, encoded as encodeURIComponent encodes it.
 
 Answers to GET of the description search (contract 1.10, the new-volume
-form's search, app.core.unit_mode.search_descriptions): 2xx with an object
+form's search, app.core.fisqua_lookup.search_descriptions): 2xx with an object
 `search`; 400 with rule query-too-short `query_too_short`; a 404 or 405
 `unsupported` (a Fisqua without 1.10); 401, 403 and any 3xx the same
 configuration errors as above; the rest, 429 and any other 400 included,
@@ -359,7 +359,7 @@ class HttpFisquaTransport:
       to fisqua, the down-switch PUT, and the resend of the stored mode
       after a change that did not commit. An admin's reference code lookup
       and the description search do not bypass it
-      (unit_mode.get_lookup_transport).
+      (fisqua_lookup.get_lookup_transport).
 
     The call sites' own mode checks stop a run early; this is the guarantee.
     A mode that cannot be read counts as not `fisqua`.

@@ -7,7 +7,7 @@
 // underscores. An entry from today shows its time; an older one its date as
 // well, since the list can span days.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { describeLogEntry, formatLogTime, SYSTEM_LOG_LIMIT } from './system-log';
 import { formatApiDate } from './format-date';
@@ -19,7 +19,10 @@ const ACTIONS = [
 	'camera_kind_changed',
 	'camera_kind_cleared',
 	'capture_counter_raised',
+	'capture_exposure_not_set_back',
+	'capture_exposure_set_back',
 	'capture_format_mismatch',
+	'capture_format_restore_failed',
 	'capture_manifest_exported',
 	'catalogue_backup_failed',
 	'catalogue_backup_verified',
@@ -59,6 +62,7 @@ const ACTIONS = [
 	'new_volume_started',
 	'offsite_settings_refused',
 	'offsite_settings_saved',
+	'pages_exchanged',
 	'power_poweroff',
 	'power_reboot',
 	'preview_digests_backfilled',
@@ -196,6 +200,76 @@ describe('System activity', () => {
 		expect(text).toMatch(/^Captua /);
 	});
 
+	it('says why Captua did not remove a quick scan, in both languages (NEH-354)', () => {
+		const refused = entry('quick_scan_remove_refused', { actor: null, subject: 'ana' });
+		expect(describeLogEntry(refused, en).text).toBe(
+			"Captua did not remove ana's quick scan pictures: the folder where they should be is not the one Captua expects to find."
+		);
+		expect(describeLogEntry(refused, es).text).toBe(
+			'Captua no borró las fotos de la captura rápida de ana: la carpeta donde deberían estar no es la que Captua espera encontrar.'
+		);
+	});
+
+	// Guards the rename of collection to volume: units hold rows with these
+	// seven actions, stored under the old name, and the screen words them by
+	// the catalogue keys log_event_<action>, which keep the old name too.
+	it('words the seven volume actions stored under the old name collection, in both languages', () => {
+		const stored = [
+			'collection_created',
+			'collection_promoted',
+			'collection_renamed',
+			'collection_taken_back',
+			'collection_deleted',
+			'collection_moved',
+			'collections_moved'
+		];
+		expect(stored.filter((action) => !ACTIONS.includes(action))).toEqual([]);
+		for (const msgs of [en, es]) {
+			const keys = Object.keys(msgs);
+			expect(stored.filter((action) => !keys.includes(`log_event_${action}`))).toEqual([]);
+			for (const action of stored) {
+				const { text } = describeLogEntry(entry(action, { subject: 'Tomo 7' }), msgs);
+				expect(text).toContain('Tomo 7');
+				expect(text).not.toContain(action.replace(/_/g, ' '));
+			}
+		}
+		expect(describeLogEntry(entry('collection_created', { subject: 'Tomo 7' }), en).text).toBe(
+			'jefa created the volume Tomo 7.'
+		);
+		expect(describeLogEntry(entry('collection_created', { subject: 'Tomo 7' }), es).text).toBe(
+			'jefa creó el volumen Tomo 7.'
+		);
+	});
+
+	it('names the camera of a capture event as the interface does, counted from one (NEH-479)', () => {
+		for (const action of [
+			'capture_format_mismatch',
+			'capture_format_restore_failed',
+			'capture_exposure_set_back',
+			'capture_exposure_not_set_back'
+		]) {
+			for (const msgs of [en, es]) {
+				const line = describeLogEntry(entry(action, { actor: null, subject: 'camera 0' }), msgs);
+				const wording = (msgs as unknown as Record<string, (a: string, s: string) => string>)[
+					`log_event_${action}`
+				];
+				expect(line.text).toBe(
+					wording(msgs.log_actor_system, msgs.lv_camera_in_sentence({ number: 1 }))
+				);
+			}
+		}
+		expect(
+			describeLogEntry(entry('capture_format_mismatch', { subject: 'camera 1' }), es).text
+		).toContain('(la cámara 2)');
+	});
+
+	it('keeps a capture event subject it cannot read as it is', () => {
+		const odd = entry('capture_format_mismatch', { subject: 'body x' });
+		expect(describeLogEntry(odd, en).text).toBe(
+			en.log_event_capture_format_mismatch('jefa', 'body x')
+		);
+	});
+
 	it('keeps the detail of an event whose wording does not hold it', () => {
 		const tz = entry('unit_timezone_changed', { detail: 'UTC -> America/Bogota' });
 		expect(describeLogEntry(tz, en)).toEqual({
@@ -237,5 +311,45 @@ describe('the time of an entry', () => {
 	it('reads a naive API datetime as UTC', () => {
 		const utc = '2026-12-01T09:05:07';
 		expect(formatLogTime(utc, 'en', now)).toBe(formatApiDate(`${utc}Z`, 'en', TIME));
+	});
+});
+
+describe('describeLogEntry, each path', () => {
+	it('keeps the detail of a role change it cannot read, and the role name it does not know', () => {
+		const unread = entry('user_role_changed', { subject: 'ana', detail: 'operator' });
+		expect(describeLogEntry(unread, en)).toEqual({
+			text: en.log_event_user_role_changed('jefa', 'ana'),
+			detail: 'operator'
+		});
+		expect(
+			describeLogEntry(entry('user_role_changed', { subject: 'ana', detail: null }), en)
+		).toEqual({ text: en.log_event_user_role_changed('jefa', 'ana'), detail: null });
+		expect(
+			describeLogEntry(entry('user_role_changed', { subject: 'ana', detail: 'boss -> admin' }), en)
+		).toEqual({
+			text: en.log_event_user_role_changed('jefa', 'ana', 'boss', en.role_admin),
+			detail: null
+		});
+	});
+
+	it('words a refused sign-in with another detail as any refused sign-in, with its detail', () => {
+		expect(
+			describeLogEntry(entry('login_failed', { actor: 'ines', detail: 'bad_password' }), en)
+		).toEqual({ text: en.log_event_login_failed('ines'), detail: 'bad_password' });
+		expect(describeLogEntry(entry('login_failed', { actor: 'ines', detail: '' }), en)).toEqual({
+			text: en.log_event_login_failed('ines'),
+			detail: null
+		});
+	});
+
+	it('words an action with a plain sentence, and an unknown action without a subject by its name', () => {
+		expect(describeLogEntry(entry('offsite_settings_refused'), en)).toEqual({
+			text: en.log_event_offsite_settings_refused,
+			detail: null
+		});
+		expect(describeLogEntry(entry('something_new', { subject: null }), en)).toEqual({
+			text: 'something new',
+			detail: null
+		});
 	});
 });

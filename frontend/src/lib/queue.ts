@@ -25,7 +25,7 @@
 // recapture's retakes are named as Por recapturar names a record.
 // ============================================================================
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type {
 	ImportReject,
@@ -100,7 +100,7 @@ export interface CaptureInstruction {
 /**
  * The instruction for a volume from the stored lists: the item of the
  * newest list (the first in GET /imports/digitisation-lists) whose volume is
- * `collectionId`, leaving out withdrawn and hidden items. Null when that item has neither notes nor an action,
+ * `volumeId`, leaving out withdrawn and hidden items. Null when that item has neither notes nor an action,
  * and when every item that names the volume is withdrawn or hidden: the
  * backend keeps a withdrawn volume's Fisqua notes in its custom_attributes,
  * which must not be read for the band then. Undefined only when no list has
@@ -109,13 +109,13 @@ export interface CaptureInstruction {
  */
 export function instructionForVolume(
 	lists: QueueList[],
-	collectionId: number
+	volumeId: number
 ): CaptureInstruction | null | undefined {
 	let suppressed = false;
 	for (const list of lists) {
 		// A withdrawn item, or one whose volume a withdrawn entry hid, gives
 		// no instruction (contract 1.7): the next list that names the volume does.
-		const named = list.items.filter((i) => i.collectionId === collectionId);
+		const named = list.items.filter((i) => i.volumeId === volumeId);
 		const item = named.find(isItemShown);
 		if (!item) {
 			if (named.length > 0) suppressed = true;
@@ -128,14 +128,8 @@ export function instructionForVolume(
 	return suppressed ? null : undefined;
 }
 
-/**
- * The list item's notes and action, which the import keeps in the volume's
- * `custom_attributes` (JSON text) under `fisqua`. Null when there are no
- * notes, or the attributes cannot be read.
- */
-export function captureInstruction(
-	customAttributes: string | null | undefined
-): CaptureInstruction | null {
+/** The `fisqua` object of the custom attributes, or null when there is none or the text cannot be read. */
+function fisquaAttributes(customAttributes: string | null | undefined): object | null {
 	if (!customAttributes) return null;
 	let parsed: unknown;
 	try {
@@ -145,23 +139,35 @@ export function captureInstruction(
 	}
 	if (!parsed || typeof parsed !== 'object') return null;
 	const fisqua = (parsed as { fisqua?: unknown }).fisqua;
-	if (!fisqua || typeof fisqua !== 'object') return null;
+	return fisqua && typeof fisqua === 'object' ? fisqua : null;
+}
+
+/**
+ * The list item's notes and action, which the import keeps in the volume's
+ * `custom_attributes` (JSON text) under `fisqua`. Null when there are no
+ * notes, or the attributes cannot be read.
+ */
+export function captureInstruction(
+	customAttributes: string | null | undefined
+): CaptureInstruction | null {
+	const fisqua = fisquaAttributes(customAttributes);
+	if (!fisqua) return null;
 	const { notes, action } = fisqua as { notes?: unknown; action?: unknown };
 	if (typeof notes !== 'string' || !notes.trim()) return null;
 	return { notes, action: typeof action === 'string' && action ? action : null };
 }
 
 /** The capture screen for a volume. */
-export function captureUrl(projectId: number, collectionId: number): string {
-	return `/live-preview?projectId=${projectId}&collectionId=${collectionId}`;
+export function captureUrl(projectId: number, volumeId: number): string {
+	return `/live-preview?projectId=${projectId}&volumeId=${volumeId}`;
 }
 
 /**
  * The capture screen opened on one record's retake, the address the volume
  * view's retake buttons go to (NEH-209).
  */
-export function retakeUrl(projectId: number, collectionId: number, recordId: number): string {
-	return `${captureUrl(projectId, collectionId)}&recordId=${recordId}`;
+export function retakeUrl(projectId: number, volumeId: number, recordId: number): string {
+	return `${captureUrl(projectId, volumeId)}&recordId=${recordId}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,14 +272,14 @@ const SECTION_ORDER: QueueSectionKey[] = ['progress', 'rework', 'new'];
 // The section the item's work belongs to, done or not. Section 2 holds the
 // retakes before the rescans.
 function workOf(item: QueueItem, retakeVolumes?: ReadonlySet<number>): QueueSectionKey {
-	if (item.collectionId != null && retakeVolumes?.has(item.collectionId)) return 'rework';
+	if (item.volumeId != null && retakeVolumes?.has(item.volumeId)) return 'rework';
 	if (hasCapturedRecord(item)) return 'progress';
 	if (item.action === 'full-rescan') return 'rework';
 	return 'new';
 }
 
 function hasRetakes(item: QueueItem, retakeVolumes?: ReadonlySet<number>): boolean {
-	return item.collectionId != null && retakeVolumes?.has(item.collectionId) === true;
+	return item.volumeId != null && retakeVolumes?.has(item.volumeId) === true;
 }
 
 /**
@@ -337,7 +343,7 @@ export function nextItemPosition(
 	items: QueueItem[],
 	retakeVolumes?: ReadonlySet<number>
 ): number | null {
-	const capturable = (i: QueueItem) => i.collectionId != null && i.projectId != null;
+	const capturable = (i: QueueItem) => i.volumeId != null && i.projectId != null;
 	for (const section of queueSections(items, retakeVolumes).sections) {
 		const next = section.items.find(capturable);
 		if (next) return next.position;

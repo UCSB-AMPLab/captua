@@ -3,15 +3,22 @@ Abstract base class for camera backends.
 
 Defines the interface that all camera backend implementations must follow.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import contextvars
 from contextlib import contextmanager
 
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Tuple, Union
 from pathlib import Path
+
+
+# What every backend's capture_image returns: (path, metadata). The path is
+# the master's, as a string, or a (JPEG, raw) pair of strings for a
+# multi-format capture (picamera2 with a raw buffer); the metadata is the
+# backend's capture metadata, or None for a backend that reports none.
+CaptureResult = Tuple[Union[str, Tuple[str, str]], Optional[dict]]
 
 
 _PREVIEW_REQUEST = contextvars.ContextVar("camera_preview_request", default=False)
@@ -121,7 +128,7 @@ class CameraBackend(ABC):
         output_path: Path,
         camera_config,
         capture_output: bool = False
-    ) -> str:
+    ) -> CaptureResult:
         """
         Capture a single image to the specified path.
         
@@ -131,7 +138,8 @@ class CameraBackend(ABC):
             capture_output (bool): Whether to capture stderr/stdout for debugging.
             
         Returns:
-            str: Path to the captured image file.
+            CaptureResult: (path, metadata), the metadata None when the
+            backend reports none.
             
         Raises:
             RuntimeError: If capture fails.
@@ -298,6 +306,15 @@ class CameraBackend(ABC):
             "image_formats": [],
         }
 
+    # The key of a camera's stored focus calibration (the registry's
+    # calibration "focus" record) whose value this backend's calibration
+    # writes and its captures apply: "lens_position", in dioptres
+    # (picamera2), or "focus_absolute", the lens control's raw value (the
+    # rpicam-still driver). A camera is calibrated for a backend only when
+    # its record holds that key, so a value stored in one unit is never
+    # read in the other.
+    focus_calibration_key = "lens_position"
+
     def lens_reads_af(self, camera_index: int) -> Optional[bool]:
         """Whether the lens of `camera_index` reads AF now, or None when the backend cannot tell.
 
@@ -311,7 +328,7 @@ class CameraBackend(ABC):
     # True for a backend that resolves a capture's stored format itself,
     # under its own camera lock, for the body its session holds (gphoto2).
     # The record capture routes then put no stored format into the
-    # capture's configuration (app.api.cameras._put_stored_image_format).
+    # capture's configuration (app.api.cameras_capture_records._put_stored_image_format).
     resolves_capture_format = False
 
     def capture_image_format(self, camera_index: int) -> Optional[str]:
@@ -321,5 +338,49 @@ class CameraBackend(ABC):
         that stores a format per body (CHDK, and the gphoto2 DSLR, which then
         sets it on the camera) returns the format stored for the body at the
         index.
+        """
+        return None
+
+    # The unit's exposure (capture.exposure). The defaults are those of a
+    # backend that sets none of it: the Pi cameras.
+
+    def exposure_keys(self) -> tuple:
+        """The settings of the unit's exposure Captua sets on this backend's cameras.
+
+        Empty, the default: every camera keeps its own settings.
+        """
+        return ()
+
+    def capture_exposure_keys(self) -> tuple:
+        """The settings of the unit's exposure a capture's configuration carries for this backend.
+
+        Only these go into a capture's CameraConfig, and so into its
+        camera_settings row and manifest record
+        (capture.project_manager.default_camera_config_from_registry). The
+        default is exposure_keys(): a backend carries what it sets on its
+        cameras. A backend that also takes a setting from each capture's
+        configuration names it here (CHDK: shutter speed).
+        """
+        return tuple(self.exposure_keys())
+
+    def held_exposure(self) -> dict:
+        """Each held camera's exposure, by index: {"read", "choices", "unconfirmed", "hardware_id"}.
+
+        Read from what the backend holds, without asking a camera. Empty,
+        the default, when the backend holds none.
+        """
+        return {}
+
+    def settle_unit_exposure(self) -> None:
+        """Set the unit's exposure on the cameras the backend holds open now.
+
+        Nothing, the default.
+        """
+        return None
+
+    def refresh_exposure_choices(self, wait: bool = False) -> None:
+        """Read again the choices each open camera offers, for held_exposure.
+
+        Opens no camera. Nothing, the default.
         """
         return None

@@ -52,19 +52,19 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string | null;
-	collection_id: number;
+	volume_id: number;
 	images: unknown[];
 	missing_side: null;
 };
 
-function rec(id: number, sequence: number, mode: string | null, collection = 9): Rec {
+function rec(id: number, sequence: number, mode: string | null, volume = 9): Rec {
 	return {
 		id,
 		title: `Rec ${id}`,
 		status: 'captured',
 		sequence,
 		capture_mode: mode,
-		collection_id: collection,
+		volume_id: volume,
 		images: [],
 		missing_side: null
 	};
@@ -85,7 +85,7 @@ function serve() {
 		if (path.endsWith('/records/to-retake/summary'))
 			return json({ pendingRecords: 0, volumes: [], turn: { state: 'free', unlockedBy: null } });
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
-		if (/\/collections\/\d+$/.test(path)) {
+		if (/\/volumes\/\d+$/.test(path)) {
 			const id = Number(path.split('/').pop());
 			return json({
 				id,
@@ -100,7 +100,7 @@ function serve() {
 		if (path.endsWith('/cameras/capabilities')) return json({});
 		if (path.endsWith('/records/')) {
 			served.recordReads++;
-			return json(served.byVolume[url.searchParams.get('collection_id') ?? ''] ?? []);
+			return json(served.byVolume[url.searchParams.get('volume_id') ?? ''] ?? []);
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
 			served.captures.push(path.endsWith('/dual') ? 'dual' : 'single');
@@ -120,7 +120,7 @@ function serve() {
 
 beforeEach(() => {
 	locale.set('en');
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	current.subs.clear();
 	served.byVolume = {};
 	served.appendMode = 'dual';
@@ -239,7 +239,7 @@ describe('capture mode from the volume (NEH-225)', () => {
 		await ready();
 		expect(await captureMode()).toBe('dual');
 		const reads = served.recordReads;
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await vi.waitFor(() => expect(served.recordReads).toBeGreaterThan(reads));
 		await ready();
 		expect(await captureMode()).toBe('single');
@@ -254,7 +254,7 @@ describe('capture mode from the volume (NEH-225)', () => {
 		await chooseMode(en.cam_mode_single);
 		expect(await captureMode()).toBe('single');
 		const reads = served.recordReads;
-		current.set('http://localhost/live-preview?projectId=2&collectionId=10');
+		current.set('http://localhost/live-preview?projectId=2&volumeId=10');
 		await vi.waitFor(() => expect(served.recordReads).toBeGreaterThan(reads));
 		await ready();
 		expect(await captureMode()).toBe('dual');

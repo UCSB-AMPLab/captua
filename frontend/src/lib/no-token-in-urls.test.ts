@@ -3,7 +3,7 @@
 // token key. The session is an httpOnly cookie; a token in a URL lands in
 // access logs, browser history and Referer headers.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 
 const sources = import.meta.glob('/src/**/*.{ts,svelte}', {
@@ -33,9 +33,12 @@ describe('session token stays out of URLs and localStorage', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it('api.ts never touches localStorage', () => {
-		const api = files.find(([p]) => p.endsWith('/src/lib/api.ts'))![1];
-		expect(api).not.toMatch(/localStorage/);
-		expect(api).not.toMatch(/Authorization/);
+	it('the API client (api.ts and src/lib/api/) never touches localStorage', () => {
+		const api = files.filter(([p]) => p.endsWith('/src/lib/api.ts') || p.includes('/src/lib/api/'));
+		expect(api.length).toBeGreaterThan(1);
+		for (const [, text] of api) {
+			expect(text).not.toMatch(/localStorage/);
+			expect(text).not.toMatch(/Authorization/);
+		}
 	});
 });

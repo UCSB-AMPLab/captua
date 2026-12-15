@@ -24,7 +24,7 @@
 	// new-password field. Escape and Cancel close it while no request runs; a
 	// tap on the backdrop does not, so a stray tap loses nothing.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { usersApi, ApiError, AuthError, type UserRead } from '$lib/api';
@@ -117,23 +117,30 @@
 	}
 </script>
 
-<div class="sp-backdrop" use:dismissible={{ onDismiss: cancel, escape: !sending, backdrop: false }}>
+<div
+	class="sp-backdrop s-routes-dashboard-users-set-password-dialog"
+	use:dismissible={{ onDismiss: cancel, escape: !sending, backdrop: false }}
+>
 	<div
-		class="sp-card dialog-fit"
+		class="sp-card dialog-fit s-routes-dashboard-users-set-password-dialog"
 		role="dialog"
 		aria-modal="true"
 		tabindex="-1"
 		use:trapFocus
 		aria-labelledby="sp-title"
 	>
-		<form class="sp-form" onsubmit={submit} novalidate>
-			<h2 class="sp-title" id="sp-title">{$m.users_password_title(user.username)}</h2>
+		<form class="sp-form s-routes-dashboard-users-set-password-dialog" onsubmit={submit} novalidate>
+			<h2 class="sp-title s-routes-dashboard-users-set-password-dialog" id="sp-title">
+				{$m.users_password_title(user.username)}
+			</h2>
 
-			<div class="sp-field">
-				<label class="sp-label" for="sp-username">{$m.users_field_username}</label>
+			<div class="sp-field s-routes-dashboard-users-set-password-dialog">
+				<label class="sp-label s-routes-dashboard-users-set-password-dialog" for="sp-username"
+					>{$m.users_field_username}</label
+				>
 				<input
 					id="sp-username"
-					class="sp-input"
+					class="sp-input s-routes-dashboard-users-set-password-dialog"
 					type="text"
 					autocomplete="username"
 					readonly
@@ -159,123 +166,29 @@
 				invalid={invalidField === 'repeat'}
 			/>
 
-			<p class="sp-note">{$m.users_password_signout_note}</p>
+			<p class="sp-note s-routes-dashboard-users-set-password-dialog">
+				{$m.users_password_signout_note}
+			</p>
 
 			{#if error}
-				<div class="sp-error" role="alert">{error}</div>
+				<div class="sp-error s-routes-dashboard-users-set-password-dialog" role="alert">
+					{error}
+				</div>
 			{/if}
 
-			<div class="sp-actions">
-				<button type="button" class="btn-ghost" onclick={cancel} disabled={sending}
-					>{$m.common_cancel}</button
+			<div class="sp-actions s-routes-dashboard-users-set-password-dialog">
+				<button
+					type="button"
+					class="btn-ghost s-routes-dashboard-users-set-password-dialog"
+					onclick={cancel}
+					disabled={sending}>{$m.common_cancel}</button
 				>
-				<button type="submit" class="sp-save" disabled={sending}
-					>{sending ? $m.common_saving : $m.common_save}</button
+				<button
+					type="submit"
+					class="sp-save s-routes-dashboard-users-set-password-dialog"
+					disabled={sending}>{sending ? $m.common_saving : $m.common_save}</button
 				>
 			</div>
 		</form>
 	</div>
 </div>
-
-<style>
-	.sp-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.65);
-		backdrop-filter: blur(4px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-		padding: 24px;
-	}
-	.sp-card {
-		background-color: var(--color-surface-alt);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 28px;
-		width: 100%;
-		max-width: 420px;
-		box-shadow: var(--shadow-lg);
-	}
-	.sp-form {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-	.sp-title {
-		font-size: var(--text-h3);
-		font-weight: var(--fw-bold);
-		color: var(--color-light);
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-	.sp-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.sp-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.sp-input {
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 9px 12px;
-		outline: none;
-		min-height: var(--touch-target-min);
-		width: 100%;
-	}
-	.sp-note {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-		line-height: 1.4;
-	}
-	.sp-error {
-		padding: 10px 14px;
-		background-color: rgba(214, 103, 74, 0.08);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.4;
-	}
-	.sp-actions {
-		display: flex;
-		gap: 12px;
-		padding-top: 4px;
-		border-top: 1px solid var(--border-color);
-	}
-	.sp-actions .btn-ghost {
-		flex: 1;
-	}
-	.sp-save {
-		flex: 1;
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		border: none;
-		border-radius: var(--radius-md);
-		padding: 9px 18px;
-		min-height: var(--touch-target-min);
-		cursor: pointer;
-	}
-	.sp-save:hover {
-		background-color: var(--color-primary-hover);
-	}
-	.sp-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

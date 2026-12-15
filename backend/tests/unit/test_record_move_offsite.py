@@ -2,9 +2,9 @@
 
 Its objects are keyed under the volume's stem in the bucket, and those keys
 never change, so a move would leave the volume's objects naming a record
-that is elsewhere. Every path that changes records.collection_id answers
+that is elsewhere. Every path that changes records.volume_id answers
 409: PATCH /records/{id} with another parent, POST
-/collections/{id}/move-records, and POST /projects/{id}/add_record/{rec},
+/volumes/{id}/move-records, and POST /projects/{id}/add_record/{rec},
 which takes a record out of its volume. A record with images stored
 offsite that is already outside every volume is let back only into the
 volume its keys are under, `<tenant>/<stem>/`.
@@ -27,7 +27,7 @@ def admin(client):
 
 
 def _setup(db, *, stored=True):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.offsite_object import OffsiteObject
     from app.models.project import Project
     from app.models.record import Record, RecordImage
@@ -35,12 +35,12 @@ def _setup(db, *, stored=True):
     p = Project(name="P")
     db.add(p)
     db.commit()
-    a = Collection(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
-    b = Collection(name="Tomo 2", project_id=p.id, filename_stem="xx-test-002")
+    a = Volume(name="Tomo 1", project_id=p.id, filename_stem="xx-test-001")
+    b = Volume(name="Tomo 2", project_id=p.id, filename_stem="xx-test-002")
     db.add_all([a, b])
     db.commit()
-    rec = Record(title="f1", collection_id=a.id, capture_mode="single")
-    other = Record(title="f2", collection_id=a.id, capture_mode="single")
+    rec = Record(title="f1", volume_id=a.id, capture_mode="single")
+    other = Record(title="f2", volume_id=a.id, capture_mode="single")
     db.add_all([rec, other])
     db.commit()
     img = RecordImage(record_id=rec.id, filename="f1.jpg", file_path="/nonexistent/f1.jpg", format="JPG")
@@ -56,11 +56,11 @@ def _setup(db, *, stored=True):
 @pytest.mark.unit
 def test_patch_refuses_to_move_a_record_stored_offsite(admin, db_session):
     a, b, rec, _ = _setup(db_session)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert response.status_code == 409, response.text
     assert "stored offsite under this volume" in response.json()["detail"]
     db_session.expire_all()
-    assert db_session.get(type(rec), rec.id).collection_id == a.id
+    assert db_session.get(type(rec), rec.id).volume_id == a.id
 
 
 @pytest.mark.unit
@@ -80,7 +80,7 @@ def test_patch_of_a_record_stored_offsite_may_still_change_its_description(admin
 @pytest.mark.unit
 def test_patch_moves_a_record_with_nothing_stored_offsite(admin, db_session):
     _, b, rec, _ = _setup(db_session, stored=False)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert response.status_code == 200, response.text
 
 
@@ -89,13 +89,13 @@ def test_move_records_refuses_a_volume_with_a_record_stored_offsite(admin, db_se
     from app.models.record import Record
 
     a, b, rec, other = _setup(db_session)
-    response = admin.post(f"/collections/{a.id}/move-records", params={"target_collection_id": b.id})
+    response = admin.post(f"/volumes/{a.id}/move-records", params={"target_volume_id": b.id})
     assert response.status_code == 409, response.text
     detail = response.json()["detail"]
     assert "stored offsite under this volume" in detail["message"]
     assert detail["blocking_record_ids"] == [rec.id]
     db_session.expire_all()
-    assert {r.collection_id for r in db_session.query(Record).all()} == {a.id}, "nothing moved"
+    assert {r.volume_id for r in db_session.query(Record).all()} == {a.id}, "nothing moved"
 
 
 @pytest.mark.unit
@@ -106,7 +106,7 @@ def test_add_record_refuses_to_take_a_record_stored_offsite_out_of_its_volume(ad
     assert "stored offsite under this volume" in response.json()["detail"]
     db_session.expire_all()
     moved = db_session.get(type(rec), rec.id)
-    assert (moved.project_id, moved.collection_id) == (None, a.id)
+    assert (moved.project_id, moved.volume_id) == (None, a.id)
 
 
 @pytest.mark.unit
@@ -118,7 +118,7 @@ def test_add_record_takes_a_record_with_nothing_stored_offsite_out_of_its_volume
 
 def _put_outside_every_volume(db, rec, project_id):
     """Put `rec` outside every volume while it keeps its offsite rows."""
-    rec.collection_id = None
+    rec.volume_id = None
     rec.project_id = project_id
     db.add(rec)
     db.commit()
@@ -137,7 +137,7 @@ def test_add_record_moves_a_record_stored_offsite_and_outside_every_volume_to_an
     assert response.status_code == 200, response.text
     db_session.expire_all()
     moved = db_session.get(type(rec), rec.id)
-    assert (moved.project_id, moved.collection_id) == (q.id, None)
+    assert (moved.project_id, moved.volume_id) == (q.id, None)
 
 
 @pytest.mark.unit
@@ -149,18 +149,18 @@ def test_add_record_reattaches_a_record_stored_offsite_removed_from_its_project(
     assert response.status_code == 200, response.text
     db_session.expire_all()
     back = db_session.get(type(rec), rec.id)
-    assert (back.project_id, back.collection_id) == (a.project_id, None)
+    assert (back.project_id, back.volume_id) == (a.project_id, None)
 
 
 @pytest.mark.unit
 def test_patch_refuses_to_put_a_record_stored_offsite_into_a_volume(admin, db_session, tenant):
     a, b, rec, _ = _setup(db_session)
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert response.status_code == 409, response.text
     assert "under the volume stem xx-test-001" in response.json()["detail"]
     db_session.expire_all()
-    assert db_session.get(type(rec), rec.id).collection_id is None
+    assert db_session.get(type(rec), rec.id).volume_id is None
 
 
 @pytest.fixture
@@ -175,11 +175,11 @@ def test_patch_puts_a_record_stored_offsite_back_into_the_volume_its_keys_are_un
     """Its keys name that volume's stem again, so nothing in the bucket is left naming a record elsewhere."""
     a, _, rec, _ = _setup(db_session)
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id})
     assert response.status_code == 200, response.text
     db_session.expire_all()
     back = db_session.get(type(rec), rec.id)
-    assert (back.project_id, back.collection_id) == (None, a.id)
+    assert (back.project_id, back.volume_id) == (None, a.id)
 
 
 @pytest.mark.unit
@@ -195,7 +195,7 @@ def test_the_way_back_is_refused_when_one_key_lies_under_another_volume(admin, d
                                  object_key="captua-test/xx-test-002/captures/f9.jpg", local_sha1="1" * 40))
     db_session.commit()
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id})
     assert response.status_code == 409, response.text
 
 
@@ -207,7 +207,7 @@ def test_the_way_back_is_refused_without_a_configured_tenant(admin, db_session, 
     monkeypatch.setattr(config.settings, "OFFSITE_TENANT", "")
     a, _, rec, _ = _setup(db_session)
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id})
     assert response.status_code == 409, response.text
     assert "once CAPTUA_OFFSITE_TENANT is set" in response.json()["detail"]
 
@@ -216,41 +216,41 @@ def test_the_way_back_is_refused_without_a_configured_tenant(admin, db_session, 
 def test_two_calls_cannot_carry_a_record_stored_offsite_into_another_volume(admin, db_session):
     a, b, rec, _ = _setup(db_session)
     assert admin.post(f"/projects/{a.project_id}/add_record/{rec.id}").status_code == 409
-    assert admin.patch(f"/records/{rec.id}", json={"collection_id": b.id}).status_code == 409
+    assert admin.patch(f"/records/{rec.id}", json={"volume_id": b.id}).status_code == 409
     db_session.expire_all()
-    assert db_session.get(type(rec), rec.id).collection_id == a.id
+    assert db_session.get(type(rec), rec.id).volume_id == a.id
 
 
 @pytest.mark.unit
 def test_patch_puts_a_record_with_nothing_stored_offsite_into_a_volume(admin, db_session):
     a, b, rec, _ = _setup(db_session, stored=False)
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert response.status_code == 200, response.text
 
 
 @pytest.mark.unit
 def test_the_way_back_is_refused_into_a_volume_whose_stem_is_a_prefix_of_the_keys_stem(admin, db_session, tenant):
     """Keys under `xx-test-001/` do not lie under `xx-test-00/`."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
     a, _, rec, _ = _setup(db_session)
-    short = Collection(name="Tomo 0", project_id=a.project_id, filename_stem="xx-test-00")
+    short = Volume(name="Tomo 0", project_id=a.project_id, filename_stem="xx-test-00")
     db_session.add(short)
     db_session.commit()
     _put_outside_every_volume(db_session, rec, a.project_id)
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": short.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": short.id})
     assert response.status_code == 409, response.text
     assert "xx-test-001" in response.json()["detail"]
 
 
 @pytest.mark.unit
 def test_a_stranded_record_refused_the_way_back_is_told_the_stem_its_keys_are_under(admin, db_session, tenant):
-    from app.core.image_upload import STORED_OFFSITE_MESSAGE
+    from app.core.image_upload_status import STORED_OFFSITE_MESSAGE
 
     a, b, rec, _ = _setup(db_session)
     _put_outside_every_volume(db_session, rec, a.project_id)
-    detail = admin.patch(f"/records/{rec.id}", json={"collection_id": b.id}).json()["detail"]
+    detail = admin.patch(f"/records/{rec.id}", json={"volume_id": b.id}).json()["detail"]
     assert detail != STORED_OFFSITE_MESSAGE
     assert "xx-test-001" in detail and "only into" in detail
 
@@ -268,16 +268,16 @@ def test_a_stranded_record_with_keys_under_two_stems_is_told_it_can_go_into_no_v
                                  object_key="captua-test/xx-test-002/captures/f9.jpg", local_sha1="1" * 40))
     db_session.commit()
     _put_outside_every_volume(db_session, rec, a.project_id)
-    detail = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id}).json()["detail"]
+    detail = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id}).json()["detail"]
     assert "xx-test-001" in detail and "xx-test-002" in detail and "no volume" in detail
 
 
 @pytest.mark.unit
 def test_a_record_leaving_its_volume_still_gets_the_original_message(admin, db_session):
-    from app.core.image_upload import STORED_OFFSITE_MESSAGE
+    from app.core.image_upload_status import STORED_OFFSITE_MESSAGE
 
     a, b, rec, _ = _setup(db_session)
-    assert admin.patch(f"/records/{rec.id}", json={"collection_id": b.id}).json()["detail"] == STORED_OFFSITE_MESSAGE
+    assert admin.patch(f"/records/{rec.id}", json={"volume_id": b.id}).json()["detail"] == STORED_OFFSITE_MESSAGE
     assert admin.post(f"/projects/{a.project_id}/add_record/{rec.id}").json()["detail"] == STORED_OFFSITE_MESSAGE
 
 
@@ -302,7 +302,7 @@ NO_VOLUME = "name no volume of this unit"
 @pytest.mark.unit
 def test_a_key_under_an_earlier_tenant_names_no_volume(admin, db_session, tenant):
     a, _, rec = _stranded_with_keys(db_session, "old-tenant/xx-test-001/captures/f1.jpg")
-    response = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    response = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id})
     assert response.status_code == 409, response.text
     detail = response.json()["detail"]
     assert NO_VOLUME in detail and "only into" not in detail
@@ -312,12 +312,12 @@ def test_a_key_under_an_earlier_tenant_names_no_volume(admin, db_session, tenant
 def test_a_key_outside_tenant_and_stem_alongside_good_ones_names_no_volume(admin, db_session, tenant):
     a, _, rec = _stranded_with_keys(db_session, "captua-test/xx-test-001/captures/f1.jpg",
                                     "adopted/xx-test-001/previews/f1_preview.jpg")
-    detail = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id}).json()["detail"]
+    detail = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id}).json()["detail"]
     assert NO_VOLUME in detail
 
 
 @pytest.mark.unit
 def test_a_key_with_no_stem_segment_names_no_volume_and_prints_no_empty_list(admin, db_session, tenant):
     a, _, rec = _stranded_with_keys(db_session, "captua-test/f1.jpg")
-    detail = admin.patch(f"/records/{rec.id}", json={"collection_id": a.id}).json()["detail"]
+    detail = admin.patch(f"/records/{rec.id}", json={"volume_id": a.id}).json()["detail"]
     assert NO_VOLUME in detail and "()" not in detail

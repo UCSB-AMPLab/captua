@@ -26,7 +26,9 @@ import logging
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import (
+    chdk_errors, chdk_focus, chdk_record_mode, chdk_wire,
+)
 import capture.service as capture_service
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
@@ -105,7 +107,7 @@ def _spy_timeouts(monkeypatch, backend):
     sent = {}
     real = backend._send_lua
 
-    def send(body, code, timeout=cb._LUA_TIMEOUT_S):
+    def send(body, code, timeout=chdk_wire._LUA_TIMEOUT_S):
         sent[code] = timeout
         return real(body, code, timeout)
 
@@ -125,12 +127,12 @@ def test_lock_focus_locks_reads_the_distance_and_stores_it(monkeypatch, tmp_path
     assert backend.lock_focus(0) == 1489
 
     assert body.lua_calls[-2:] == [LOCK, GET_FOCUS]
-    assert timeouts[LOCK] == cb._FOCUS_SCRIPT_TIMEOUT_S == 15.0
-    assert timeouts[GET_FOCUS] == cb._LUA_TIMEOUT_S
+    assert timeouts[LOCK] == chdk_focus._FOCUS_SCRIPT_TIMEOUT_S == 15.0
+    assert timeouts[GET_FOCUS] == chdk_wire._LUA_TIMEOUT_S
     # Sent by the backend itself, with NOKILL, so the strict fake saw them.
     sent = {s["script"]: s["flags"] for s in body.scripts}
-    assert sent[LOCK] == cb._SCRIPT_NOKILL
-    assert sent[GET_FOCUS] == cb._SCRIPT_NOKILL
+    assert sent[LOCK] == chdk_wire._SCRIPT_NOKILL
+    assert sent[GET_FOCUS] == chdk_wire._SCRIPT_NOKILL
     assert body.aflock is True
     held = backend._body_at(0)
     assert held.focus_locked is True
@@ -152,7 +154,7 @@ def test_the_lock_script_follows_record_mode_and_one_enter_alt(monkeypatch, tmp_
     backend.lock_focus(0)
 
     assert body.lua_calls.count("enter_alt()") == 1
-    assert body.lua_calls.index(LOCK) > body.lua_calls.index(cb._MODE_LUA)
+    assert body.lua_calls.index(LOCK) > body.lua_calls.index(chdk_record_mode._MODE_LUA)
     assert body.lua_calls.index(LOCK) > body.lua_calls.index(GET_ZOOM)
 
 
@@ -215,7 +217,7 @@ def test_a_script_that_never_ends_before_the_lock_sends_no_lock(
     sent_before = len(body.lua_calls)
     body._start_running("<stuck>", 10_000)
 
-    with pytest.raises(cb.FocusFailedError) as exc:
+    with pytest.raises(chdk_errors.FocusFailedError) as exc:
         backend.lock_focus(0)
 
     assert "usb:001,004" in str(exc.value)
@@ -233,7 +235,7 @@ def test_a_lock_with_no_positive_distance_fails_and_releases_the_lock(
     body = Body(serial="AAA111", card=EVEN_CARD, zoom_steps=64, focus_answer=answer)
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
 
-    with pytest.raises(cb.FocusFailedError) as exc:
+    with pytest.raises(chdk_errors.FocusFailedError) as exc:
         backend.lock_focus(0)
 
     assert "usb:001,004" in str(exc.value)
@@ -261,7 +263,7 @@ def test_a_lock_script_that_fails_sends_nothing_further_and_drops_the_body(
     body = Body(serial="AAA111", card=EVEN_CARD, zoom_steps=64, focus_error=error)
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls[-1] == LOCK, "something was sent after the lock script"
@@ -278,7 +280,7 @@ def test_a_failed_switch_before_the_lock_sends_no_lock(monkeypatch, tmp_path):
     )
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls == ["enter_alt()"]
@@ -344,7 +346,7 @@ def test_a_different_body_at_the_index_is_not_locked(monkeypatch, tmp_path):
     backend.list_devices()
     fake.bodies = [other]
 
-    with pytest.raises(cb.FocusFailedError) as exc:
+    with pytest.raises(chdk_errors.FocusFailedError) as exc:
         backend.lock_focus(0)
 
     assert "usb:001,016" in str(exc.value)
@@ -392,7 +394,7 @@ def test_a_release_before_the_lock_that_fails_sends_no_lock(monkeypatch, tmp_pat
     backend.lock_focus(0)
     body.aflock_error = TimeoutError("Script did not complete within 10.0s")
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls[-1] == UNLOCK, "something was sent after the timeout"
@@ -415,7 +417,7 @@ def test_a_failed_readback_after_a_lock_clears_the_confirmed_lock(
     backend.lock_focus(0)
     body.focus_answer = None
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls[-2:] == [GET_FOCUS, UNLOCK]
@@ -439,7 +441,7 @@ def test_a_release_after_a_failed_readback_that_fails_drops_the_body(
                 aflock_error_after=2)  # the release on opening, then before the lock
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls[-3:] == [LOCK, GET_FOCUS, UNLOCK]
@@ -493,7 +495,7 @@ def test_an_unlock_that_fails_drops_the_body_and_keeps_the_stored_distance(
     backend.lock_focus(0)
     body.aflock_error = TimeoutError("Script did not complete within 10.0s")
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.unlock_focus(0)
 
     assert body.lua_calls[-1] == UNLOCK
@@ -541,7 +543,7 @@ def test_an_unlock_on_an_opened_body_does_not_restore_the_stored_focus(
 
     after = _after(body, UNLOCK)
     assert RESTORE not in after
-    assert GET_ZOOM not in after and cb._MODE_LUA not in after, (
+    assert GET_ZOOM not in after and chdk_record_mode._MODE_LUA not in after, (
         "the opening steps ran again"
     )
     assert len(body.shots) == 1
@@ -682,7 +684,7 @@ def test_a_zoom_move_after_an_unconfirmed_lock_releases_and_clears(
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
     backend.lock_focus(0)
     body.focus_answer = None
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
     assert backend._body_at(0).focus_locked is False
 
@@ -728,7 +730,7 @@ def test_an_unlock_after_a_zoom_move_that_fails_fails_the_zoom(
     backend.lock_focus(0)
     body.aflock_error = RuntimeError("Script did not start: busy")
 
-    with pytest.raises(cb.ZoomFailedError):
+    with pytest.raises(chdk_errors.ZoomFailedError):
         backend.set_zoom_step(0, 30)
 
     assert body.lua_calls[-1] == UNLOCK
@@ -748,7 +750,7 @@ def test_a_lens_that_stops_at_another_step_still_releases_the_lock(
     backend.lock_focus(0)
     body.zoom_lands = 25
 
-    with pytest.raises(cb.ZoomFailedError):
+    with pytest.raises(chdk_errors.ZoomFailedError):
         backend.set_zoom_step(0, 30)
 
     assert _after(body, "set_zoom(30)") == [GET_ZOOM, UNLOCK]
@@ -771,7 +773,7 @@ def test_a_lens_that_does_not_move_leaves_the_lock_alone(monkeypatch, tmp_path):
     backend.lock_focus(0)
     body.zoom_follows = False
 
-    with pytest.raises(cb.ZoomFailedError):
+    with pytest.raises(chdk_errors.ZoomFailedError):
         backend.set_zoom_step(0, 30)
 
     assert _after(body, "set_zoom(30)") == [GET_ZOOM]
@@ -792,7 +794,7 @@ def test_an_unlock_that_fails_after_an_unconfirmed_zoom_drops_the_body(
     body.zoom_lands = 25
     body.aflock_error = TimeoutError("Script did not complete within 10.0s")
 
-    with pytest.raises(cb.ZoomFailedError):
+    with pytest.raises(chdk_errors.ZoomFailedError):
         backend.set_zoom_step(0, 30)
 
     assert body.lua_calls[-1] == UNLOCK
@@ -831,7 +833,7 @@ def test_a_stored_distance_is_restored_on_entering_record_mode(
     assert _after(body, GET_ZOOM)[:3] == [RESTORE, "set_focus(1500)", GET_FOCUS]
     assert timeouts[RESTORE] == 15.0
     assert timeouts["set_focus(1500)"] == 15.0
-    assert cb._FOCUS_RESTORE_PAUSE_S in fake.sleeps
+    assert chdk_focus._FOCUS_RESTORE_PAUSE_S in fake.sleeps
     held = backend._body_at(0)
     assert held.focus_locked is True
     assert held.focus_distance == 1500
@@ -857,7 +859,7 @@ def test_a_restore_within_the_tolerance_counts_as_locked(monkeypatch, tmp_path):
 
     backend.capture_image(tmp_path / "one.jpg", _config())
 
-    assert cb._FOCUS_RESTORE_TOLERANCE == 0.05
+    assert chdk_focus._FOCUS_RESTORE_TOLERANCE == 0.05
     held = backend._body_at(0)
     assert held.focus_locked is True
     assert held.focus_distance == 1450
@@ -1152,7 +1154,7 @@ def test_a_lock_after_an_unconfirmed_zoom_is_stored_at_the_reported_step(
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
     backend.set_zoom_step(0, 10)
     body.zoom_lands = 25
-    with pytest.raises(cb.ZoomFailedError):
+    with pytest.raises(chdk_errors.ZoomFailedError):
         backend.set_zoom_step(0, 30)
 
     backend.lock_focus(0)
@@ -1239,7 +1241,7 @@ def test_the_release_on_opening_comes_before_the_zoom_and_any_restore(
 
     backend.capture_image(tmp_path / "one.jpg", _config())
 
-    assert _after(body, cb._MODE_LUA)[:6] == [
+    assert _after(body, chdk_record_mode._MODE_LUA)[:6] == [
         UNLOCK, "return get_zoom_steps()", GET_ZOOM, "set_zoom(20)", GET_ZOOM,
         RESTORE,
     ]
@@ -1278,7 +1280,7 @@ def test_a_release_on_opening_that_fails_fails_a_lock_request(monkeypatch, tmp_p
                 aflock_error=TimeoutError("Script did not complete within 10.0s"))
     backend, _ = _backend(monkeypatch, body, _registry(tmp_path))
 
-    with pytest.raises(cb.FocusFailedError):
+    with pytest.raises(chdk_errors.FocusFailedError):
         backend.lock_focus(0)
 
     assert body.lua_calls[-1] == UNLOCK

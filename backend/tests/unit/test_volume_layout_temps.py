@@ -65,7 +65,7 @@ def test_a_writers_temp_file_is_listed_left_alone_and_the_volume_migrates(db_ses
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
     assert report["temp_files_left"] == [str(temp.resolve())]
     assert temp.read_bytes() == b"half a file"
@@ -89,7 +89,7 @@ def test_a_name_close_to_a_temp_name_is_still_foreign(db_session, legacy, rel):
 
     report = migrate_volume_layout(db_session)
 
-    assert not [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert not [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
     assert {tuple(s["foreign"]) for s in report["skipped"] if s["reason"] == "stem_dir_occupied"} == {(rel,)}
     assert report["temp_files_left"] == []
 
@@ -109,7 +109,7 @@ def test_an_unowned_thumbnail_named_as_the_generator_names_them_is_listed_and_th
 
     report = migrate_volume_layout(db_session)
 
-    assert [m for m in report["moved"] if m["collection_id"] == legacy["a2"].id]
+    assert [m for m in report["moved"] if m["volume_id"] == legacy["a2"].id]
     assert not [s for s in report["skipped"] if s["reason"] == "stem_dir_occupied"]
     assert report["orphan_thumbnails_left"] == [str(thumb.resolve())]
     assert thumb.read_bytes() == b"a thumbnail whose row was never committed"

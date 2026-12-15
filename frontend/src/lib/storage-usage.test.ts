@@ -1,4 +1,4 @@
-// Version: 0.3.0
+// Version: 0.5.0
 
 import { describe, expect, it } from 'vitest';
 import { reserveGB, storageSize, storageUsage, STORAGE_ALERT_THRESHOLD } from './storage-usage';
@@ -121,5 +121,18 @@ describe('storageSize', () => {
 		expect(storageSize(51, 'en')).toBe('54.8\u00a0GB');
 		expect(storageSize(51, 'es')).toBe('54,8\u00a0GB');
 		expect(storageSize(1000, 'en')).toBe('1.1\u00a0TB');
+	});
+});
+
+describe('storageUsage, each figure', () => {
+	it('is null for a total that is not finite, a used figure that is not a number, or a total below zero', () => {
+		expect(storageUsage({ ...info(10, 100), total_bytes: Infinity })).toBeNull();
+		expect(storageUsage({ ...info(10, 100), used_bytes: '1' as unknown as number })).toBeNull();
+		expect(storageUsage({ ...info(10, 100), total_bytes: -1 })).toBeNull();
+		expect(storageUsage({ ...info(10, 100), reserve_bytes: Infinity })).toMatchObject({
+			percent: 10,
+			reserveBytes: 0
+		});
+		expect(storageUsage(info(0, 100, { available: undefined }))).toMatchObject({ percent: 0 });
 	});
 });

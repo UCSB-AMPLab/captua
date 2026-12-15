@@ -1,0 +1,494 @@
+/* ============================================================================
+   Captua styles — quick-scan
+   The quick-scan screen and the Users switch (NEH-354).
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   QUICK SCAN (NEH-354): the /quick-scan screen and the Users switch
+   ============================================================================ */
+
+.users-qs-cell .toggle input:focus-visible + .toggle-slider {
+	outline: 2px solid var(--border-color-focus);
+	outline-offset: 2px;
+}
+
+.users-qs-cell .toggle input:disabled + .toggle-slider {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.users-qs-error {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	color: var(--color-error);
+	font-size: var(--text-sm);
+}
+
+.users-qs-cell {
+	vertical-align: middle;
+}
+
+/* The edit dialog's line when an operator becomes a quick-scan-only account (NEH-354). */
+.users-qs-fisqua-note {
+	margin: 12px 0 0;
+	color: var(--color-warning);
+	font-size: var(--text-sm);
+}
+
+.qs-screen {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 100vh;
+	box-sizing: border-box;
+	padding: 12px 16px;
+	background-color: var(--color-bg);
+	color: var(--color-light);
+}
+
+.qs-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.qs-title {
+	margin: 0;
+	font-size: var(--text-h4);
+	font-weight: var(--fw-bold);
+}
+
+.qs-summary {
+	margin: 0 0 0 auto;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+}
+
+/* A quick-scan-only account's language and account menu (NEH-354). */
+.qs-account {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.qs-languages {
+	display: flex;
+	gap: 4px;
+}
+
+.qs-language {
+	padding: 8px 12px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-md);
+	border: var(--border-width) solid var(--border-color);
+	background-color: transparent;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.qs-language:hover:not(:disabled) {
+	color: var(--color-light);
+}
+
+.qs-language.active {
+	border-color: var(--color-light);
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+
+.qs-language:disabled {
+	cursor: not-allowed;
+}
+
+.qs-panes {
+	display: flex;
+	gap: 8px;
+	min-height: 0;
+	flex: 1 1 auto;
+}
+
+.qs-pane {
+	position: relative;
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 160px;
+	margin: 0;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface);
+	overflow: hidden;
+}
+
+.qs-pane-frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.qs-pane-label {
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	padding: 2px 10px;
+	border-radius: var(--radius-full);
+	background-color: var(--color-surface-alt);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+}
+
+.qs-pane-refresh {
+	position: absolute;
+	bottom: 8px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.qs-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.qs-cameras {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.qs-camera-choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+}
+
+.qs-capture {
+	min-height: var(--touch-target-lg);
+	margin-left: auto;
+}
+
+.qs-message {
+	margin: 0;
+	padding: 8px 12px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	color: var(--color-error);
+}
+
+/* Retry under the message that the session could not be read (NEH-491). */
+.qs-retry {
+	align-self: flex-start;
+}
+
+.qs-notice {
+	margin: 0;
+	padding: 8px 12px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-success-bg);
+	color: var(--color-success);
+}
+
+/* The capture screen's error banner takes no clicks; its "Release the cameras" does (NEH-354). */
+.lv-release-cameras {
+	pointer-events: auto;
+	color: inherit;
+	border-color: currentColor;
+	padding: 2px 10px;
+	font-size: inherit;
+}
+
+.qs-empty {
+	margin: 0;
+	color: var(--color-light-grey);
+}
+
+.qs-strip {
+	display: flex;
+	gap: 8px;
+	margin: 0;
+	padding: 0 0 4px;
+	list-style: none;
+	overflow-x: auto;
+}
+
+.qs-thumb {
+	position: relative;
+	flex: 0 0 auto;
+}
+
+.qs-thumb-open {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 96px;
+	height: 72px;
+	padding: 0;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-sm);
+	background-color: var(--color-surface);
+	color: var(--color-light-grey);
+	font-size: var(--text-xs);
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.qs-thumb-open img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.qs-thumb-delete {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 0;
+	line-height: 1;
+}
+
+.qs-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.qs-collect {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.qs-collect-question {
+	margin: 0;
+	font-weight: var(--fw-semibold);
+}
+
+.qs-collect-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.qs-discard {
+	margin-left: auto;
+}
+
+.qs-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 400;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background-color: rgba(0, 0, 0, 0.65);
+}
+
+.qs-dialog {
+	width: 100%;
+	max-width: 480px;
+	box-sizing: border-box;
+	padding: 20px;
+	border-radius: var(--radius-lg);
+	background-color: var(--color-surface);
+	color: var(--color-light);
+	box-shadow: var(--shadow-lg);
+}
+
+.qs-dialog-picture {
+	max-width: min(96vw, 1200px);
+}
+
+.qs-picture {
+	display: block;
+	max-width: 100%;
+	max-height: 75vh;
+	margin: 0 auto 12px;
+	object-fit: contain;
+}
+
+.qs-dialog-text {
+	margin: 0 0 16px;
+}
+
+.qs-dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+/* Until when the pictures are kept, on the quick scan screen (QuickScanExpiry). */
+.qs-expiry {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.qs-expiry p {
+	margin: 0;
+}
+
+.qs-expiry-note {
+	font-size: var(--text-xs);
+}
+
+/* Settings > Storage: every person's uncollected quick-scan pictures (QuickScanSessionsCard). */
+.qs-admin {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 18px 20px;
+}
+
+.qs-admin-head {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.qs-admin-title {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+
+.qs-admin-desc,
+.qs-admin-status {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+
+.qs-admin-status-error {
+	color: var(--color-error);
+}
+
+.qs-admin-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.qs-admin-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 10px 0;
+	border-top: 1px solid var(--border-color);
+}
+
+.qs-admin-info {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.qs-admin-owner {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	overflow-wrap: anywhere;
+}
+
+.qs-admin-figures {
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}
+
+.qs-admin-strip {
+	flex-wrap: wrap;
+	max-height: 60vh;
+	margin-bottom: 12px;
+	overflow-y: auto;
+}
+
+/* Collecting on another device: the unit's addresses and the steps (CollectElsewhere). */
+.qs-elsewhere {
+	max-width: 36rem;
+}
+
+.qs-elsewhere-steps {
+	margin: 0 0 12px;
+	padding-left: 1.4em;
+}
+
+.qs-elsewhere-steps li + li {
+	margin-top: 6px;
+}
+
+.qs-elsewhere-addresses {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.qs-elsewhere-address {
+	font-size: var(--text-lead);
+	font-weight: var(--fw-semibold);
+	overflow-wrap: anywhere;
+}
+
+/* The copy to a USB drive, shared by testing volumes and quick scans
+   ($lib/components/UsbCopyDialog.svelte). */
+.usb-drives {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	margin: 6px 0 4px;
+}
+
+.usb-drive {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+	background: var(--color-surface);
+	color: var(--color-light);
+	cursor: pointer;
+	text-align: left;
+}
+
+.usb-bar {
+	width: 100%;
+	height: 10px;
+	margin: 8px 0 4px;
+}
+
+.usb-bytes,
+.usb-note {
+	margin: 4px 0 0;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}

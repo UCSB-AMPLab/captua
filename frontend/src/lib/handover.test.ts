@@ -10,7 +10,9 @@ import {
 } from './handover';
 
 type S = 'captured' | 'in_review' | 'rejected' | 'approved' | 'excluded';
-const recs = (...statuses: S[]) => statuses.map((status) => ({ status }));
+// A record as the API serves it, with its one current image.
+const shot = [{ is_current: true }];
+const recs = (...statuses: S[]) => statuses.map((status) => ({ status, images: shot }));
 
 describe('handoverCounts', () => {
 	it('counts each status', () => {
@@ -102,11 +104,19 @@ describe('excluded records (Fisqua contract 1.6)', () => {
 });
 
 describe('records that miss a side (0.3.2)', () => {
-	const missing = (side: 'left' | 'right') => ({ status: 'captured' as const, missing_side: side });
+	const missing = (side: 'left' | 'right') => ({
+		status: 'captured' as const,
+		missing_side: side,
+		images: shot
+	});
 
 	it('are not counted as captured: a send leaves them on the unit', () => {
 		expect(
-			handoverCounts([missing('left'), { status: 'captured' }, { status: 'approved' }])
+			handoverCounts([
+				missing('left'),
+				{ status: 'captured' as const, images: shot },
+				{ status: 'approved' as const, images: shot }
+			])
 		).toEqual({ captured: 1, inReview: 0, approved: 1, rejected: 0, excluded: 0 });
 	});
 
@@ -115,14 +125,22 @@ describe('records that miss a side (0.3.2)', () => {
 			send: null,
 			takeBack: false
 		});
-		expect(handoverOffer(handoverCounts([missing('left'), { status: 'in_review' }]))).toEqual({
+		expect(
+			handoverOffer(
+				handoverCounts([missing('left'), { status: 'in_review' as const, images: shot }])
+			)
+		).toEqual({
 			send: null,
 			takeBack: true
 		});
 	});
 
 	it('leave the send of the other captured records open', () => {
-		expect(handoverOffer(handoverCounts([missing('left'), { status: 'captured' }]))).toEqual({
+		expect(
+			handoverOffer(
+				handoverCounts([missing('left'), { status: 'captured' as const, images: shot }])
+			)
+		).toEqual({
 			send: 'volume',
 			takeBack: false
 		});
@@ -133,12 +151,14 @@ describe('missing records closed without capturing (NEH-317)', () => {
 	const closed = (side: 'left' | 'right' | 'both') => ({
 		status: 'captured' as const,
 		missing_side: side,
-		closed_reason: 'foliation_skip' as const
+		closed_reason: 'foliation_skip' as const,
+		images: []
 	});
 	const open = (side: 'left' | 'right' | 'both') => ({
 		status: 'captured' as const,
 		missing_side: side,
-		closed_reason: null
+		closed_reason: null,
+		images: []
 	});
 
 	it('are counted as captured: a send hands them over with the volume', () => {
@@ -157,6 +177,35 @@ describe('missing records closed without capturing (NEH-317)', () => {
 
 	it('are not counted as missing', () => {
 		expect(missingSideCount([closed('both'), closed('right'), open('left'), open('both')])).toBe(2);
+	});
+});
+
+describe('captured records with no image (NEH-463)', () => {
+	const empty = (images: { is_current: boolean }[] = []) => ({
+		status: 'captured' as const,
+		missing_side: null,
+		images
+	});
+
+	it('are not counted as captured: a send leaves them on the unit, as the backend does', () => {
+		expect(
+			handoverCounts([empty(), empty([{ is_current: false }]), ...recs('captured', 'approved')])
+		).toEqual({ captured: 1, inReview: 0, approved: 1, rejected: 0, excluded: 0 });
+	});
+
+	it('offer no send when they are the only captured records', () => {
+		expect(handoverOffer(handoverCounts([empty(), ...recs('in_review')]))).toEqual({
+			send: null,
+			takeBack: true
+		});
+	});
+
+	it('a missing record closed without an image is still sent', () => {
+		expect(
+			handoverCounts([
+				{ status: 'captured', missing_side: 'both', closed_reason: 'foliation_skip', images: [] }
+			]).captured
+		).toBe(1);
 	});
 });
 

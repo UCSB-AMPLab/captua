@@ -91,30 +91,30 @@ export function tourKeys(step: TourStep): { title: string; body: string; where: 
 
 const PROJECTS = /^\/dashboard\/projects\/?$/;
 const PROJECT = /^\/dashboard\/projects\/\d+\/?$/;
-const COLLECTION = /^\/dashboard\/projects\/\d+\/collections\/\d+/;
+const VOLUME = /^\/dashboard\/projects\/\d+\/volumes\/\d+/;
 const VOLUMES = /^\/dashboard\/volumes\/?$/;
 const QUEUE = /^\/dashboard\/queue\/?$/;
 // Every dashboard screen with the side menu. The volume screen and the
 // capture screen have their own layout, without it.
-const WITH_MENU = /^\/dashboard(?!\/projects\/\d+\/collections\/)(\/.*)?$/;
+const WITH_MENU = /^\/dashboard(?!\/projects\/\d+\/volumes\/)(\/.*)?$/;
 
 // Capture, send for review, approve and export: the same in every mode. The
 // volume page keeps its route under the project while projects are hidden.
 const VOLUME_STEPS: TourStep[] = [
 	// Below: the capture button sits in the top bar, so a box above it would
 	// be pressed against the edge or cover the bar itself.
-	{ lesson: 'capture', id: 'tour_s3', match: COLLECTION, target: 'capturar', side: 'bottom' },
+	{ lesson: 'capture', id: 'tour_s3', match: VOLUME, target: 'capturar', side: 'bottom' },
 	// Below, like capture: both sit in the top bar. The button exists only
 	// when there are captures not yet sent, so in an empty volume the step is
 	// explained without a highlight — the intended fallback.
-	{ lesson: 'send', id: 'tour_s4', match: COLLECTION, target: 'entregar', side: 'bottom' },
+	{ lesson: 'send', id: 'tour_s4', match: VOLUME, target: 'entregar', side: 'bottom' },
 	// The approve button sits in the annotations panel against the left edge,
 	// and the export button in the toolbar against the right edge: the box
 	// goes on the side with room. Approve exists only in book view with the
 	// annotations panel open, for reviewers and admins, so the step text says
 	// how to reach it.
-	{ lesson: 'approve', id: 'tour_s5', match: COLLECTION, target: 'aprobar', side: 'right' },
-	{ lesson: 'export', id: 'tour_s6', match: COLLECTION, target: 'exportar', side: 'left' }
+	{ lesson: 'approve', id: 'tour_s5', match: VOLUME, target: 'aprobar', side: 'right' },
+	{ lesson: 'export', id: 'tour_s6', match: VOLUME, target: 'exportar', side: 'left' }
 ];
 
 export const TOUR_STEPS: TourStep[] = [
@@ -155,7 +155,7 @@ const STEPS_FISQUA: TourStep[] = [
 	{
 		lesson: 'follow',
 		id: 'tour_s5_fisqua',
-		match: COLLECTION,
+		match: VOLUME,
 		target: 'fisqua-estado',
 		side: 'bottom',
 		where: 'tour_s5_where_vol'

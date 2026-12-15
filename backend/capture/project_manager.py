@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 
 from pathlib import Path
 import sys
@@ -86,12 +86,12 @@ def volume_root(stem: str, root: Optional[Path] = None) -> Path:
     `thumbnails/` and `metadata/` (the volume's own manifest.jsonl).
 
     Raises ValueError for a stem that is not a lowercase slug within the
-    model's length cap (app.models.collection), so a stored value can never
+    model's length cap (app.models.volume), so a stored value can never
     name a path outside the root.
     """
     import re
 
-    from app.models.collection import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
+    from app.models.volume import FILENAME_STEM_MAX_LENGTH, FILENAME_STEM_PATTERN
 
     if (not isinstance(stem, str) or len(stem) > FILENAME_STEM_MAX_LENGTH
             or not re.fullmatch(FILENAME_STEM_PATTERN, stem)):
@@ -109,31 +109,31 @@ def ensure_volume_dirs(stem: str, root: Optional[Path] = None) -> Path:
     return volume
 
 
-def collection_capture_root(project_name: str, collection_name: str, root: Optional[Path] = None) -> Path:
-    """On-disk root of a volume without a stem: `<project dir>/<secure collection name>`.
+def volume_capture_root(project_name: str, volume_name: str, root: Optional[Path] = None) -> Path:
+    """On-disk root of a volume without a stem: `<project dir>/<secure volume name>`.
 
     The name-based layout, for a volume without a stem. Two volumes of one
     name share the directory, and a nested volume's directory sits beside its
     parent's. A volume keeps it until it is given a stem and the startup
     migration (app.core.volume_layout) moves its files.
     """
-    return project_capture_root(project_name, root) / secure_project_filename(collection_name)
+    return project_capture_root(project_name, root) / secure_project_filename(volume_name)
 
 
-def image_output_dir(project_name: str, collection_name: Optional[str] = None,
+def image_output_dir(project_name: str, volume_name: Optional[str] = None,
                      stem: Optional[str] = None, root: Optional[Path] = None) -> Path:
     """Directory where captured images are written.
 
     `<projects root>/<stem>/captures` for a volume with a stem,
-    `<project dir>/<collection name>/images/main` for a volume without one,
+    `<project dir>/<volume name>/images/main` for a volume without one,
     and `<project dir>/images/main` for a project-level capture (neither).
     """
     from app.core.paths import CAPTURES_DIR
 
     if stem:
         return volume_root(stem, root) / CAPTURES_DIR
-    if collection_name:
-        base = collection_capture_root(project_name, collection_name, root)
+    if volume_name:
+        base = volume_capture_root(project_name, volume_name, root)
     else:
         base = project_capture_root(project_name, root)
     return base / "images" / "main"
@@ -176,6 +176,42 @@ def load_calibration_profile(camera_index: int, calibration_dir: Path = None) ->
     return {}
 
 
+def _backend_focus_key() -> Optional[str]:
+    """The stored focus key of the built backend when it can run focus calibration; None otherwise or before one is built.
+
+    Only such a backend has a calibration to suggest, so only it gets the
+    notice. Building a backend here would open cameras to write a log line.
+    The key is CameraBackend.focus_calibration_key, "lens_position" for a
+    backend that names none.
+    """
+    from .service import backend_if_built
+
+    backend = backend_if_built()
+    if backend is None:
+        return None
+    try:
+        if not backend.get_capabilities().get("autofocus_calibration", False):
+            return None
+    except Exception:
+        return None
+    return getattr(backend, "focus_calibration_key", "lens_position")
+
+
+def _backend_exposure_keys() -> Optional[tuple]:
+    """The settings of the unit's exposure the built backend's captures take (CameraBackend.capture_exposure_keys).
+
+    None before a backend is built, which only creating a project reaches
+    (every capture builds the backend first): its configurations then carry
+    every chosen setting. Building a backend here would open cameras.
+    """
+    from .service import backend_if_built
+
+    backend = backend_if_built()
+    if backend is None:
+        return None
+    return tuple(backend.capture_exposure_keys())
+
+
 def default_camera_config_from_registry(
     camera_index: int,
     resolution: str = "high",
@@ -214,20 +250,37 @@ def default_camera_config_from_registry(
         "raw": False
     }
     
-    if camera_data and camera_data.get("calibration", {}).get("focus", {}).get("success"):
-        lens_position = camera_data["calibration"]["focus"]["lens_position"]
+    # A stored focus is in dioptres (lens_position, picamera2) or the lens
+    # control's raw value (focus_absolute, the rpicam-still driver); each goes
+    # to its own field, and each backend applies only its own.
+    focus = ((camera_data or {}).get("calibration") or {}).get("focus") or {}
+    if focus.get("success") and focus.get("lens_position") is not None:
+        lens_position = focus["lens_position"]
         config["autofocus_on_capture"] = False
         config["lens_position"] = lens_position
-        
+
         subprocess_logger.info(
             f"Applied calibration for camera {camera_index} ({hw_id}): "
             f"lens_position={lens_position:.2f} dioptres"
         )
-    elif hw_id:
-        subprocess_logger.warning(
-            f"Camera {camera_index} ({hw_id}) has no calibration data. "
-            f"Using autofocus (slow). Run calibration for better performance."
+    if focus.get("success") and focus.get("focus_absolute") is not None:
+        config["focus_absolute"] = int(focus["focus_absolute"])
+        subprocess_logger.info(
+            f"Applied calibration for camera {camera_index} ({hw_id}): "
+            f"focus_absolute={config['focus_absolute']}"
         )
+    key = _backend_focus_key() if hw_id else None
+    if key is not None and not (focus.get("success") and focus.get(key) is not None):
+        if key == "focus_absolute":
+            subprocess_logger.warning(
+                f"Camera {camera_index} ({hw_id}) has no calibration data. "
+                f"Capturing at the position the lens holds. Run calibration to set it."
+            )
+        else:
+            subprocess_logger.warning(
+                f"Camera {camera_index} ({hw_id}) has no calibration data. "
+                f"Using autofocus (slow). Run calibration for better performance."
+            )
 
     # The body's effective orientation: the saved one, or, when none was ever
     # saved or the stored value is not one of the four supported angles, the
@@ -247,6 +300,24 @@ def default_camera_config_from_registry(
             f"rotate_deg={config['rotate_deg']} (default, role={role})"
         )
 
+    # The unit's exposure as chosen now (capture.exposure.config_fields),
+    # only the settings the built backend's captures take
+    # (_backend_exposure_keys): nothing when no administrator has chosen, so
+    # the camera keeps its own settings. A registry that cannot be read
+    # leaves them too.
+    try:
+        from .exposure import config_fields
+        fields = config_fields(registry.get_exposure())
+        keys = _backend_exposure_keys()
+        if keys is not None:
+            fields = {k: v for k, v in fields.items() if k in keys}
+        config.update(fields)
+    except Exception as exc:
+        subprocess_logger.warning(
+            f"Camera {camera_index}: the unit's exposure could not be read ({exc!r}); "
+            "the camera keeps its own settings"
+        )
+
     return config, hw_id
 
 
@@ -258,7 +329,7 @@ def default_camera_config_from_registry(
 # answers) uses the entry the registry keys by position, the model_idxN-style
 # id the device rows give such a body, for the position the capture actually
 # used, when such an entry exists: a positional id names a position, not a
-# body. Otherwise it takes 90. capture.service._capture_with_body_rotation
+# body. Otherwise it takes 90. capture.service_files._capture_with_body_rotation
 # calls this under the camera lock, with what the backend reports.
 def body_rotation(
     hardware_id: Optional[str],

@@ -1,0 +1,676 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-projects
+   Scoped component sections, the projects page and testing format choice.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/+page.svelte, scoped by .s-routes-dashboard-projects-page
+   ============================================================================ */
+.page.s-routes-dashboard-projects-page {
+	padding: 32px;
+	max-width: 1100px;
+}
+
+/* Header */
+.page-header.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	margin-bottom: 28px;
+}
+.page-title.s-routes-dashboard-projects-page {
+	font-size: var(--text-h2);
+	font-weight: var(--fw-black);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.page-subtitle.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+/* Toolbar */
+.toolbar.s-routes-dashboard-projects-page {
+	display: flex;
+	gap: 12px;
+	margin-bottom: 20px;
+}
+
+.search-wrapper.s-routes-dashboard-projects-page {
+	position: relative;
+	flex: 1;
+	max-width: 400px;
+}
+
+.search-icon.s-routes-dashboard-projects-page {
+	position: absolute;
+	left: 12px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: var(--color-light-grey);
+	pointer-events: none;
+}
+
+.search-input.s-routes-dashboard-projects-page {
+	width: 100%;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px 9px 36px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	outline: none;
+	transition: border-color var(--transition-base);
+	min-height: var(--touch-target-min);
+}
+
+.search-input.s-routes-dashboard-projects-page:focus {
+	border-color: var(--color-primary);
+}
+.search-input.s-routes-dashboard-projects-page::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.6;
+}
+
+/* Buttons */
+.btn-primary.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+	white-space: nowrap;
+}
+
+.btn-primary.s-routes-dashboard-projects-page:hover {
+	background-color: var(--color-primary-hover);
+}
+.btn-primary.s-routes-dashboard-projects-page:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.btn-ghost.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 14px;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	min-height: var(--touch-target-min);
+	white-space: nowrap;
+}
+
+.btn-ghost.s-routes-dashboard-projects-page:hover {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+
+.action-menu-wrap.s-routes-dashboard-projects-page {
+	position: relative;
+	display: inline-flex;
+	justify-content: flex-end;
+}
+
+.btn-menu.s-routes-dashboard-projects-page {
+	width: 32px;
+	height: 32px;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+
+.btn-menu.s-routes-dashboard-projects-page:hover {
+	background-color: var(--color-surface-alt);
+	border-color: var(--border-color);
+	color: var(--color-light);
+}
+
+.action-menu.s-routes-dashboard-projects-page {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	box-shadow: var(--shadow-lg);
+	min-width: 140px;
+	z-index: 50;
+	overflow: hidden;
+}
+
+.action-item.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 9px 14px;
+	background: none;
+	border: none;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	cursor: pointer;
+	text-align: left;
+	transition: background-color var(--transition-fast);
+}
+
+.action-item.s-routes-dashboard-projects-page:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+.action-item-danger.s-routes-dashboard-projects-page:hover {
+	color: var(--color-error);
+}
+
+.create-error.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	background-color: var(--color-error-bg);
+	border: 1px solid var(--color-error);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.4;
+}
+
+/* Loading / empty */
+.loading.s-routes-dashboard-projects-page,
+.empty-state.s-routes-dashboard-projects-page {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding: 60px 20px;
+	color: var(--color-light-grey);
+	font-size: var(--text-base);
+}
+
+.spinner.s-routes-dashboard-projects-page {
+	width: 32px;
+	height: 32px;
+	border: 3px solid var(--border-color);
+	border-top-color: var(--color-primary);
+	border-radius: 50%;
+	animation: s-routes-dashboard-projects-page-spin 0.8s linear infinite;
+}
+
+@keyframes s-routes-dashboard-projects-page-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Table */
+.table-wrapper.s-routes-dashboard-projects-page {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: visible;
+}
+
+/* Round table corners without overflow:hidden */
+.projects-table.s-routes-dashboard-projects-page
+	thead:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page):first-child
+	th:where(.s-routes-dashboard-projects-page):first-child {
+	border-top-left-radius: var(--radius-xl);
+}
+.projects-table.s-routes-dashboard-projects-page
+	thead:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page):first-child
+	th:where(.s-routes-dashboard-projects-page):last-child {
+	border-top-right-radius: var(--radius-xl);
+}
+.projects-table.s-routes-dashboard-projects-page
+	tbody:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page):last-child
+	td:where(.s-routes-dashboard-projects-page):first-child {
+	border-bottom-left-radius: var(--radius-xl);
+}
+.projects-table.s-routes-dashboard-projects-page
+	tbody:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page):last-child
+	td:where(.s-routes-dashboard-projects-page):last-child {
+	border-bottom-right-radius: var(--radius-xl);
+}
+
+.projects-table.s-routes-dashboard-projects-page {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+	font-size: var(--text-sm);
+}
+
+.projects-table.s-routes-dashboard-projects-page
+	thead:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page) {
+	background-color: var(--color-surface-alt);
+	border-bottom: 1px solid var(--border-color);
+}
+
+.projects-table.s-routes-dashboard-projects-page th:where(.s-routes-dashboard-projects-page) {
+	padding: 13px 20px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+}
+
+.projects-table.s-routes-dashboard-projects-page
+	th.text-right:where(.s-routes-dashboard-projects-page) {
+	text-align: right;
+}
+
+.projects-table.s-routes-dashboard-projects-page td:where(.s-routes-dashboard-projects-page) {
+	padding: 14px 20px;
+	border-bottom: 1px solid var(--border-color);
+	vertical-align: middle;
+}
+.projects-table.s-routes-dashboard-projects-page
+	tbody:where(.s-routes-dashboard-projects-page)
+	tr:where(.s-routes-dashboard-projects-page):last-child
+	td:where(.s-routes-dashboard-projects-page) {
+	border-bottom: none;
+}
+
+.table-row.s-routes-dashboard-projects-page {
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+
+.table-row.s-routes-dashboard-projects-page:hover {
+	background-color: rgba(255, 255, 255, 0.025);
+}
+
+.text-right.s-routes-dashboard-projects-page {
+	text-align: right;
+}
+
+.project-cell.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.project-icon.s-routes-dashboard-projects-page {
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-md);
+	background-color: rgba(188, 130, 60, 0.15);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.project-name.s-routes-dashboard-projects-page {
+	font-weight: var(--fw-semibold);
+	color: var(--color-light);
+	margin: 0 0 2px;
+}
+.project-code.s-routes-dashboard-projects-page {
+	font-size: 11px;
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+/* Archival reference column */
+.signatura-badge.s-routes-dashboard-projects-page {
+	font-family: var(--font-mono, monospace);
+	font-size: 12px;
+	color: var(--color-secondary);
+	background-color: rgba(150, 177, 240, 0.1);
+	border: 1px solid rgba(150, 177, 240, 0.25);
+	border-radius: var(--radius-sm);
+	padding: 2px 7px;
+	white-space: nowrap;
+}
+
+.breadcrumb-cell.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+	max-width: 240px;
+}
+.breadcrumb-part.s-routes-dashboard-projects-page {
+	font-size: 12px;
+	color: var(--color-light-grey);
+}
+.breadcrumb-sep.s-routes-dashboard-projects-page {
+	font-size: 12px;
+	color: var(--color-light-grey);
+	opacity: 0.4;
+}
+.text-muted.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	opacity: 0.4;
+}
+
+.date-cell.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+	white-space: nowrap;
+}
+
+/* ══ MODAL ══ */
+.modal-backdrop.s-routes-dashboard-projects-page {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+
+.modal-card.s-routes-dashboard-projects-page {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 440px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.modal-card.s-routes-dashboard-projects-page::-webkit-scrollbar {
+	width: 3px;
+}
+.modal-card.s-routes-dashboard-projects-page::-webkit-scrollbar-thumb {
+	background: var(--border-color);
+	border-radius: 999px;
+}
+
+.modal-header.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.modal-title.s-routes-dashboard-projects-page {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.modal-subtitle.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-page {
+	width: 30px;
+	height: 30px;
+	background: none;
+	border: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-light-grey);
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	transition: all var(--transition-fast);
+	flex-shrink: 0;
+}
+
+.modal-close.s-routes-dashboard-projects-page:hover {
+	background-color: var(--color-surface);
+	color: var(--color-light);
+}
+
+/* Form layout */
+.form-section.s-routes-dashboard-projects-page {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.form-row.s-routes-dashboard-projects-page {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 14px;
+}
+
+.form-field.s-routes-dashboard-projects-page {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-label.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.field-required.s-routes-dashboard-projects-page {
+	color: var(--color-error);
+}
+
+.field-input.s-routes-dashboard-projects-page {
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	padding: 9px 12px;
+	outline: none;
+	transition: border-color var(--transition-base);
+	min-height: var(--touch-target-min);
+	width: 100%;
+}
+
+.field-input.s-routes-dashboard-projects-page:focus {
+	border-color: var(--color-primary);
+}
+.field-input.s-routes-dashboard-projects-page::placeholder {
+	color: var(--color-light-grey);
+	opacity: 0.5;
+}
+
+/* Modal footer */
+.modal-footer.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-color);
+}
+
+/* Spinner for loading state */
+.spinner-sm.s-routes-dashboard-projects-page {
+	width: 14px;
+	height: 14px;
+	border: 2px solid rgba(255, 255, 255, 0.3);
+	border-top-color: white;
+	border-radius: 50%;
+	animation: s-routes-dashboard-projects-page-spin 0.7s linear infinite;
+	flex-shrink: 0;
+}
+
+@keyframes s-routes-dashboard-projects-page-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ── Delete modal ──────────────────────────────────────── */
+.delete-modal-card.s-routes-dashboard-projects-page {
+	max-width: 480px;
+}
+
+.delete-loading.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	color: var(--color-light-grey);
+	font-size: var(--text-sm);
+	padding: 8px 0;
+}
+
+.delete-warning.s-routes-dashboard-projects-page {
+	display: flex;
+	gap: 14px;
+	align-items: flex-start;
+	background-color: rgba(208, 100, 60, 0.1);
+	border: 1px solid rgba(208, 100, 60, 0.35);
+	border-radius: var(--radius-md);
+	padding: 14px 16px;
+}
+
+.delete-warning-icon.s-routes-dashboard-projects-page {
+	color: var(--color-error);
+	flex-shrink: 0;
+	margin-top: 1px;
+}
+
+.delete-warning-title.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	color: var(--color-error);
+	margin: 0 0 4px;
+}
+
+.delete-warning-body.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.delete-move-section.s-routes-dashboard-projects-page {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.delete-move-hint.s-routes-dashboard-projects-page {
+	font-size: 12px;
+	color: var(--color-primary);
+	margin: 0;
+	padding-left: 2px;
+}
+
+.delete-confirm-text.s-routes-dashboard-projects-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.btn-danger.s-routes-dashboard-projects-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background-color: var(--color-error);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	border: none;
+	border-radius: var(--radius-md);
+	padding: 9px 18px;
+	min-height: var(--touch-target-min);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+	white-space: nowrap;
+}
+
+.btn-danger.s-routes-dashboard-projects-page:hover {
+	filter: brightness(1.15);
+}
+.btn-danger.s-routes-dashboard-projects-page:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/TestingFormatChoice.svelte, scoped by .s-routes-dashboard-projects-testing-format-choice
+   ============================================================================ */
+.format-choice.s-routes-dashboard-projects-testing-format-choice {
+	border: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.field-label.s-routes-dashboard-projects-testing-format-choice {
+	font-size: 11px;
+	font-weight: var(--fw-semibold);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-light-grey);
+	margin-bottom: 4px;
+	padding: 0;
+}
+.format-option.s-routes-dashboard-projects-testing-format-choice {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: var(--touch-target-min);
+	font-size: var(--text-sm);
+	color: var(--color-light);
+}
+.format-option.s-routes-dashboard-projects-testing-format-choice
+	input:where(.s-routes-dashboard-projects-testing-format-choice) {
+	width: 20px;
+	height: 20px;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+.format-note.s-routes-dashboard-projects-testing-format-choice {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}

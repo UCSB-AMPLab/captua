@@ -33,7 +33,7 @@
 	// a linked unit outside Fisqua mode is pointed to the unit-mode section,
 	// whose switch does the rest.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -205,43 +205,61 @@
 	}
 </script>
 
-<p class="link-desc">{$m.fisqua_link_desc}</p>
+<p class="link-desc s-routes-dashboard-config-fisqua-link-card">{$m.fisqua_link_desc}</p>
 
-<div class="link-card">
+<div class="link-card s-routes-dashboard-config-fisqua-link-card">
 	{#if !status}
 		{#if readFailed}
-			<p class="link-error" role="alert">{$m.fisqua_link_err_read}</p>
+			<p class="link-error s-routes-dashboard-config-fisqua-link-card" role="alert">
+				{$m.fisqua_link_err_read}
+			</p>
 		{:else}
-			<p class="link-muted">{$m.common_loading_ellipsis}</p>
+			<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
+				{$m.common_loading_ellipsis}
+			</p>
 		{/if}
 	{:else}
 		{#if readFailed}
-			<p class="link-error">{$m.fisqua_link_err_read}</p>
+			<p class="link-error s-routes-dashboard-config-fisqua-link-card">{$m.fisqua_link_err_read}</p>
 		{/if}
 
 		{#if panel === 'requesting'}
-			<p class="link-line">{retryLine ?? $m.fisqua_link_requesting}</p>
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+				{retryLine ?? $m.fisqua_link_requesting}
+			</p>
 		{:else if panel === 'code'}
 			{#if status.code}
-				<div class="link-code-row">
-					<div class="link-fact">
-						<span class="link-label">{$m.fisqua_link_code_label}</span>
-						<span class="link-code" data-pairing-code>{groupCode(status.code)}</span>
+				<div class="link-code-row s-routes-dashboard-config-fisqua-link-card">
+					<div class="link-fact s-routes-dashboard-config-fisqua-link-card">
+						<span class="link-label s-routes-dashboard-config-fisqua-link-card"
+							>{$m.fisqua_link_code_label}</span
+						>
+						<span class="link-code s-routes-dashboard-config-fisqua-link-card" data-pairing-code
+							>{groupCode(status.code)}</span
+						>
 						{#if status.expiresInSeconds !== null}
-							<span class="link-muted">{$m.fisqua_link_expires(status.expiresInSeconds)}</span>
+							<span class="link-muted s-routes-dashboard-config-fisqua-link-card"
+								>{$m.fisqua_link_expires(status.expiresInSeconds)}</span
+							>
 						{/if}
 					</div>
 					{#if status.deviceId}
-						<div class="link-fact">
-							<span class="link-label">{$m.fisqua_link_device_label}</span>
-							<span class="link-device">{status.deviceId}</span>
+						<div class="link-fact s-routes-dashboard-config-fisqua-link-card">
+							<span class="link-label s-routes-dashboard-config-fisqua-link-card"
+								>{$m.fisqua_link_device_label}</span
+							>
+							<span class="link-device s-routes-dashboard-config-fisqua-link-card"
+								>{status.deviceId}</span
+							>
 						</div>
 					{/if}
 				</div>
 			{/if}
-			<p class="link-line">{retryLine ?? $m.fisqua_link_waiting}</p>
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+				{retryLine ?? $m.fisqua_link_waiting}
+			</p>
 		{:else if panel === 'applying'}
-			<p class="link-line">
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
 				{status.reason === 'finishing_uploads'
 					? $m.fisqua_link_finishing_uploads
 					: status.reason === 'finishing_offsite_jobs'
@@ -249,53 +267,72 @@
 						: $m.fisqua_link_applying}
 			</p>
 		{:else if panel === 'restarting'}
-			<p class="link-line">{$m.fisqua_link_restarting}</p>
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+				{$m.fisqua_link_restarting}
+			</p>
 		{:else if panel === 'restart_needed'}
-			<p class="link-line">{$m.fisqua_link_restart_manual}</p>
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+				{$m.fisqua_link_restart_manual}
+			</p>
 		{:else if panel === 'renew'}
-			<p class="link-line">{pairingFinalText(status, $m)}</p>
+			<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+				{pairingFinalText(status, $m)}
+			</p>
 		{:else if panel === 'linked'}
-			<p class="link-line link-ok">
+			<p class="link-line link-ok s-routes-dashboard-config-fisqua-link-card">
 				{$m.fisqua_link_linked(linkedTenant ?? '—', linkedEnv === 'staging')}
 			</p>
 			{#if outsideFisquaMode}
-				<p class="link-muted">{$m.fisqua_link_mode_hint}</p>
-				<div class="link-actions">
-					<a class="link-btn-ghost" href="?section=unit-mode">{$m.fisqua_link_switch_mode}</a>
+				<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
+					{$m.fisqua_link_mode_hint}
+				</p>
+				<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
+					<a
+						class="link-btn-ghost s-routes-dashboard-config-fisqua-link-card"
+						href="?section=unit-mode">{$m.fisqua_link_switch_mode}</a
+					>
 				</div>
 			{/if}
 		{:else if panel === 'final'}
-			<div class="link-notice">{pairingFinalText(status, $m)}</div>
+			<div class="link-notice s-routes-dashboard-config-fisqua-link-card">
+				{pairingFinalText(status, $m)}
+			</div>
 		{/if}
 
 		{#if mustRestart}
-			<div class="link-notice" role="status">
-				<p class="link-notice-line">{$m.fisqua_link_restart_required}</p>
+			<div class="link-notice s-routes-dashboard-config-fisqua-link-card" role="status">
+				<p class="link-notice-line s-routes-dashboard-config-fisqua-link-card">
+					{$m.fisqua_link_restart_required}
+				</p>
 				{#if outcomeLine}
-					<p class="link-notice-line">{outcomeLine}</p>
+					<p class="link-notice-line s-routes-dashboard-config-fisqua-link-card">{outcomeLine}</p>
 				{/if}
 			</div>
 		{/if}
 
 		{#if mustRestart || panel === 'restart_needed' || (panel === 'final' && (status.state === 'apply_unverified' || (status.state === 'apply_failed' && status.reason === 'uploads_still_running')))}
-			<div class="link-actions">
-				<button type="button" class="link-btn-save" onclick={() => power?.ask('reboot')}
-					>{$m.fisqua_link_restart_btn}</button
+			<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
+				<button
+					type="button"
+					class="link-btn-save s-routes-dashboard-config-fisqua-link-card"
+					onclick={() => power?.ask('reboot')}>{$m.fisqua_link_restart_btn}</button
 				>
 			</div>
 			{#if powerError}
-				<p class="link-error">{powerError}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card">{powerError}</p>
 			{/if}
 		{/if}
 
 		{#if panel === 'renew'}
 			{#if refusal?.action === 'renew'}
-				<p class="link-error" role="alert">{pairingRefusalText(refusal.code, $m)}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card" role="alert">
+					{pairingRefusalText(refusal.code, $m)}
+				</p>
 			{/if}
-			<div class="link-actions">
+			<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
 				<button
 					type="button"
-					class="link-btn-save"
+					class="link-btn-save s-routes-dashboard-config-fisqua-link-card"
 					onclick={newCode}
 					disabled={acting || mustRestart}>{$m.fisqua_link_new_code}</button
 				>
@@ -304,25 +341,36 @@
 
 		{#if canCancel}
 			{#if refusal?.action === 'cancel'}
-				<p class="link-error" role="alert">{cancelRefusalText(refusal.code)}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card" role="alert">
+					{cancelRefusalText(refusal.code)}
+				</p>
 			{/if}
-			<div class="link-actions">
-				<button type="button" class="link-btn-ghost" onclick={cancel} disabled={acting}
-					>{$m.common_cancel}</button
+			<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
+				<button
+					type="button"
+					class="link-btn-ghost s-routes-dashboard-config-fisqua-link-card"
+					onclick={cancel}
+					disabled={acting}>{$m.common_cancel}</button
 				>
 			</div>
 		{/if}
 
 		{#if showForm}
 			{#if currentLine}
-				<p class="link-line">{$m.fisqua_link_current(linkedTenant ?? '')}</p>
+				<p class="link-line s-routes-dashboard-config-fisqua-link-card">
+					{$m.fisqua_link_current(linkedTenant ?? '')}
+				</p>
 			{/if}
-			<p class="link-muted">{$m.fisqua_link_restart_warning}</p>
-			<div class="link-field">
-				<label class="link-label" for="fisqua-link-name">{$m.fisqua_link_name_label}</label>
+			<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
+				{$m.fisqua_link_restart_warning}
+			</p>
+			<div class="link-field s-routes-dashboard-config-fisqua-link-card">
+				<label class="link-label s-routes-dashboard-config-fisqua-link-card" for="fisqua-link-name"
+					>{$m.fisqua_link_name_label}</label
+				>
 				<input
 					id="fisqua-link-name"
-					class="link-input"
+					class="link-input s-routes-dashboard-config-fisqua-link-card"
 					type="text"
 					maxlength={NAME_MAX}
 					value={name}
@@ -330,21 +378,30 @@
 					disabled={acting}
 					aria-describedby="fisqua-link-name-hint"
 				/>
-				<span class="link-muted" id="fisqua-link-name-hint">{$m.fisqua_link_name_hint}</span>
+				<span
+					class="link-muted s-routes-dashboard-config-fisqua-link-card"
+					id="fisqua-link-name-hint">{$m.fisqua_link_name_hint}</span
+				>
 			</div>
 			{#if status.deviceIdError}
-				<p class="link-error">{$m.fisqua_link_device_id_invalid}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card">
+					{$m.fisqua_link_device_id_invalid}
+				</p>
 			{/if}
 			{#if ineligible}
-				<p class="link-error">{pairingRefusalText(status.eligible.reason, $m)}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card">
+					{pairingRefusalText(status.eligible.reason, $m)}
+				</p>
 			{/if}
 			{#if refusal?.action === 'start'}
-				<p class="link-error" role="alert">{pairingRefusalText(refusal.code, $m)}</p>
+				<p class="link-error s-routes-dashboard-config-fisqua-link-card" role="alert">
+					{pairingRefusalText(refusal.code, $m)}
+				</p>
 			{/if}
-			<div class="link-actions">
+			<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
 				<button
 					type="button"
-					class="link-btn-save"
+					class="link-btn-save s-routes-dashboard-config-fisqua-link-card"
 					onclick={() => start()}
 					disabled={acting || ineligible || mustRestart || !!status.deviceIdError}
 				>
@@ -356,164 +413,3 @@
 </div>
 
 <PowerControl bind:this={power} onError={(message) => (powerError = message)} />
-
-<style>
-	/* The tokens and shapes of UnitModeCard, beside it on the same page. */
-	.link-desc {
-		margin: -6px 0 14px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-		max-width: 760px;
-	}
-
-	.link-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 860px;
-	}
-
-	.link-line {
-		margin: 0;
-		font-size: var(--text-base);
-		color: var(--color-light);
-		line-height: 1.45;
-	}
-	.link-ok {
-		font-weight: var(--fw-bold);
-	}
-	.link-muted {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-	.link-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.45;
-	}
-
-	.link-notice {
-		padding: 14px 16px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-error-bg);
-		border: 1px solid rgba(214, 103, 74, 0.45);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.45;
-	}
-
-	.link-notice-line {
-		margin: 0;
-	}
-	.link-notice-line + .link-notice-line {
-		margin-top: 6px;
-	}
-
-	.link-code-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 24px;
-		align-items: flex-end;
-	}
-	.link-fact {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.link-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.link-code {
-		font-family: monospace;
-		font-size: var(--text-h1);
-		font-weight: var(--fw-bold);
-		letter-spacing: 0.08em;
-		color: var(--color-light);
-	}
-	.link-device {
-		font-family: monospace;
-		font-size: var(--text-lead);
-		color: var(--color-light);
-	}
-
-	.link-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		max-width: 420px;
-	}
-	.link-input {
-		min-height: var(--touch-target-min);
-		padding: 0 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-	}
-
-	.link-actions {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding-top: 4px;
-	}
-
-	.link-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.link-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.link-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.link-btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		text-decoration: none;
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.link-btn-ghost:hover:not(:disabled) {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-	.link-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

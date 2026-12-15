@@ -2,7 +2,7 @@
 	// The volume's received indicator (NEH-248), under the breadcrumb of the
 	// volume view's top bar. Read-only.
 	//
-	// Polls GET /collections/{id}/offsite on the schedule of the catalogue
+	// Polls GET /volumes/{id}/offsite on the schedule of the catalogue
 	// backup poll, and reads the unit's image copy state from that poll's
 	// shared store, so a unit with the image copy off, misconfigured, or off in
 	// the unit's mode (NEH-319) says so instead of showing every volume as
@@ -22,7 +22,7 @@
 	// Version: 0.3.0
 	import { untrack } from 'svelte';
 	import { m, locale } from '$lib/i18n';
-	import { collectionsApi, AuthError } from '$lib/api';
+	import { volumesApi, AuthError } from '$lib/api';
 	import VolumeFisquaLine from './VolumeFisquaLine.svelte';
 	import { catalogueBackupNow } from '$lib/stores/catalogueBackup';
 	import { POLL_INTERVAL_MS, REQUEST_TIMEOUT_MS, startPolling } from '$lib/catalogue-backup';
@@ -36,11 +36,11 @@
 	} from '$lib/offsite-state';
 
 	let {
-		collectionId,
+		volumeId,
 		refresh = 0,
 		onState
 	}: {
-		collectionId: number;
+		volumeId: number;
 		refresh?: number;
 		onState?: (state: VolumeOffsiteState | null) => void;
 	} = $props();
@@ -57,11 +57,11 @@
 	});
 
 	$effect(() => {
-		const id = collectionId;
+		const id = volumeId;
 		snapshot = { kind: 'loading' };
 		if (!id) return;
 		const stop = startPolling<VolumeOffsiteState>(
-			(signal) => collectionsApi.getOffsiteState(id, signal),
+			(signal) => volumesApi.getOffsiteState(id, signal),
 			(result) => {
 				snapshot = result.ok ? { kind: 'loaded', state: result.status } : { kind: 'failed' };
 			},

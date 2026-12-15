@@ -2,25 +2,26 @@
 // offered, the dry run before a free, the confirmations, the polling of the
 // job, and what is reported.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import {
-	collectionsApi,
+	volumesApi,
 	ApiError,
 	type FreePlan,
 	type OffsiteJobStatus,
 	type VolumeOffsiteState
 } from '$lib/api';
 import VolumeOffsiteActions from './VolumeOffsiteActions.svelte';
+import { buttonDialogTabCases, press } from '$lib/test-support/button-dialog-tab';
 import { es } from '$lib/i18n/es';
 
 function state(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 	return {
-		collection_id: 7,
+		volume_id: 7,
 		filename_stem: 'co-x',
 		uploadable: true,
 		total: 10,
@@ -37,7 +38,7 @@ function state(over: Partial<VolumeOffsiteState> = {}): VolumeOffsiteState {
 }
 
 const plan: FreePlan = {
-	collection_id: 7,
+	volume_id: 7,
 	filename_stem: 'co-x',
 	would_free: { files: 9, bytes: 270_000_000 },
 	files: [],
@@ -47,7 +48,7 @@ const plan: FreePlan = {
 
 const job = (over: Partial<OffsiteJobStatus>): OffsiteJobStatus => ({
 	job_id: 'j1',
-	collection_id: 7,
+	volume_id: 7,
 	action: 'free',
 	state: 'running',
 	result: null,
@@ -60,14 +61,14 @@ describe('VolumeOffsiteActions', () => {
 	let freeSpy: ReturnType<typeof vi.spyOn>;
 	let restoreSpy: ReturnType<typeof vi.spyOn>;
 	let jobSpy: ReturnType<typeof vi.spyOn>;
-	let onChanged: ReturnType<typeof vi.fn<(collectionId: number) => void>>;
+	let onChanged: ReturnType<typeof vi.fn<(volumeId: number) => void>>;
 
 	beforeEach(() => {
-		planSpy = vi.spyOn(collectionsApi, 'planFree');
-		freeSpy = vi.spyOn(collectionsApi, 'startFree');
-		restoreSpy = vi.spyOn(collectionsApi, 'startRestore');
-		jobSpy = vi.spyOn(collectionsApi, 'getOffsiteJob');
-		onChanged = vi.fn<(collectionId: number) => void>();
+		planSpy = vi.spyOn(volumesApi, 'planFree');
+		freeSpy = vi.spyOn(volumesApi, 'startFree');
+		restoreSpy = vi.spyOn(volumesApi, 'startRestore');
+		jobSpy = vi.spyOn(volumesApi, 'getOffsiteJob');
+		onChanged = vi.fn<(volumeId: number) => void>();
 	});
 	afterEach(() => {
 		planSpy.mockRestore();
@@ -77,7 +78,7 @@ describe('VolumeOffsiteActions', () => {
 	});
 
 	const mount = (offsite: VolumeOffsiteState, canRestore = true) =>
-		render(VolumeOffsiteActions, { collectionId: 7, offsite, canRestore, onChanged });
+		render(VolumeOffsiteActions, { volumeId: 7, offsite, canRestore, onChanged });
 	const openMenu = async (screen: ReturnType<typeof mount>) =>
 		screen.getByRole('button', { name: 'Espacio en la tarjeta' }).click();
 
@@ -158,7 +159,7 @@ describe('VolumeOffsiteActions', () => {
 		planSpy.mockResolvedValue(plan);
 		const onClosed = vi.fn();
 		const screen = render(VolumeOffsiteActions, {
-			collectionId: 7,
+			volumeId: 7,
 			offsite: null,
 			canRestore: false,
 			showTrigger: false,
@@ -235,13 +236,13 @@ describe('VolumeOffsiteActions', () => {
 			job_id: 'j1',
 			state: 'queued',
 			action: 'free',
-			status_url: '/collections/7/offsite/jobs/j1'
+			status_url: '/volumes/7/offsite/jobs/j1'
 		});
 		jobSpy.mockResolvedValue(
 			job({
 				state: 'done',
 				result: {
-					collection_id: 7,
+					volume_id: 7,
 					filename_stem: 'co-x',
 					freed: { files: 9, bytes: 270_000_000 },
 					files: [],
@@ -317,7 +318,7 @@ describe('VolumeOffsiteActions', () => {
 			job_id: 'j2',
 			state: 'queued',
 			action: 'restore',
-			status_url: '/collections/7/offsite/jobs/j2'
+			status_url: '/volumes/7/offsite/jobs/j2'
 		});
 		jobSpy.mockResolvedValue(
 			job({
@@ -325,7 +326,7 @@ describe('VolumeOffsiteActions', () => {
 				action: 'restore',
 				state: 'done',
 				result: {
-					collection_id: 7,
+					volume_id: 7,
 					filename_stem: 'co-x',
 					restored: { files: 3, bytes: 90_000_000 },
 					files: [],
@@ -376,7 +377,7 @@ describe('VolumeOffsiteActions', () => {
 			job_id: 'j3',
 			state: 'queued',
 			action: 'restore',
-			status_url: '/collections/7/offsite/jobs/j3'
+			status_url: '/volumes/7/offsite/jobs/j3'
 		});
 		jobSpy.mockResolvedValue(job({ job_id: 'j3', action: 'restore', state: 'running' }));
 		const screen = mount(state({ freed_files: 4, freed_bytes: 120_000_000 }));
@@ -411,7 +412,7 @@ describe('VolumeOffsiteActions', () => {
 			job_id: 'j4',
 			state: 'queued',
 			action: 'restore',
-			status_url: '/collections/7/offsite/jobs/j4'
+			status_url: '/volumes/7/offsite/jobs/j4'
 		});
 		let inFlight: AbortSignal | undefined;
 		jobSpy.mockImplementation((_c: number, _j: string, signal?: AbortSignal) => {
@@ -512,6 +513,28 @@ describe('VolumeOffsiteActions', () => {
 			pending[0](planOf(111));
 			await tick();
 			await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
+	describe('Tab in the dialog', () => {
+		buttonDialogTabCases(async () => {
+			const screen = mount(state());
+			await openMenu(screen);
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+			return {
+				card: screen.getByRole('dialog').element() as HTMLElement,
+				first: screen
+					.getByRole('button', { name: es.offsite_free_action })
+					.element() as HTMLElement,
+				last: screen.getByRole('button', { name: es.common_close }).element() as HTMLElement
+			};
+		});
+
+		it('with no dialog open, Tab is left to the browser', async () => {
+			const screen = mount(state());
+			const trigger = screen.getByRole('button', { name: 'Espacio en la tarjeta' });
+			(trigger.element() as HTMLElement).focus();
+			expect(press('Tab').defaultPrevented).toBe(false);
+			expect(press('Tab', true).defaultPrevented).toBe(false);
 		});
 	});
 });

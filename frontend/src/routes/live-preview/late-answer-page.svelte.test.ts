@@ -21,8 +21,8 @@ const current = vi.hoisted(() => {
 		}
 	};
 });
-const BASE_URL = 'http://localhost/live-preview?projectId=2&collectionId=9';
-const OTHER_URL = 'http://localhost/live-preview?projectId=2&collectionId=10';
+const BASE_URL = 'http://localhost/live-preview?projectId=2&volumeId=9';
+const OTHER_URL = 'http://localhost/live-preview?projectId=2&volumeId=10';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -59,7 +59,7 @@ type Rec = {
 	status: string;
 	sequence: number;
 	capture_mode: string;
-	collection_id: number;
+	volume_id: number;
 	images: {
 		id: number;
 		record_id: number;
@@ -84,7 +84,7 @@ function rec(id: number, sequence: number, volume = 9, status = 'captured'): Rec
 		status,
 		sequence,
 		capture_mode: 'single',
-		collection_id: volume,
+		volume_id: volume,
 		images: [
 			{
 				id: id * 10,
@@ -180,7 +180,7 @@ function serve() {
 			const volumes = served.pending.length
 				? [
 						{
-							collectionId: 9,
+							volumeId: 9,
 							projectId: 2,
 							name: 'Tomo 9',
 							filenameStem: 'co-9',
@@ -200,7 +200,7 @@ function serve() {
 		}
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (/\/records\/\d+\/rejections$/.test(path)) return json([]);
-		const volume = path.match(/\/collections\/(\d+)$/);
+		const volume = path.match(/\/volumes\/(\d+)$/);
 		if (volume && served.holdVolume) {
 			served.heldVolumeReads++;
 			await served.holdVolume;
@@ -218,12 +218,12 @@ function serve() {
 		}
 		if (path.endsWith('/projects/2')) return json({ id: 2, name: 'AHR' });
 		if (path.endsWith('/records/')) {
-			const of = Number(url.searchParams.get('collection_id'));
+			const of = Number(url.searchParams.get('volume_id'));
 			if (served.holdRecords) {
 				served.heldRecordReads++;
 				await served.holdRecords;
 			}
-			return json(served.records.filter((r) => r.collection_id === of));
+			return json(served.records.filter((r) => r.volume_id === of));
 		}
 		if (path.endsWith('/cameras/capture') || path.endsWith('/cameras/capture/dual')) {
 			const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;

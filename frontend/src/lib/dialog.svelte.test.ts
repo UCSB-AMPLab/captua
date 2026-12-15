@@ -1,9 +1,10 @@
 // `dismissible`: Escape goes to the most recently opened dialog only, a
 // dialog can refuse it while closing would lose something, and only a click
 // on the backdrop itself counts. `toBody`: a dialog moved to <body> leaves
-// the focus on the control inside it that had it.
+// the focus on the control inside it that had it. `trapFocus`: where the
+// focus goes when a dialog opens and when it closes.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
@@ -323,5 +324,155 @@ describe('toBody (NEH-423)', () => {
 
 		moved.destroy();
 		host.remove();
+	});
+});
+
+// NEH-433: every modal dialog takes the focus when it opens and gives it back
+// on close. The focus goes to the control marked to start with (`autofocus`
+// or `data-autofocus`), or else to the first control. On close it goes back
+// to the opener once the update that closed the dialog has been applied; an
+// opener that is disabled then, or gone, gives way to the control the dialog
+// names (`returnTo`), and with neither the focus stays where it is. A dialog
+// closed under another one moves no focus, and a dialog opened from inside
+// it returns the focus to that dialog's opener.
+describe('trapFocus: the focus on opening and on closing (NEH-433)', () => {
+	const made: HTMLElement[] = [];
+	function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '') {
+		const node = document.createElement(tag);
+		node.textContent = text;
+		document.body.append(node);
+		made.push(node);
+		return node;
+	}
+	function card(...children: HTMLElement[]) {
+		const node = el('div');
+		node.tabIndex = -1;
+		node.append(...children);
+		return node;
+	}
+	const button = (text: string) => {
+		const b = document.createElement('button');
+		b.textContent = text;
+		return b;
+	};
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+	afterEach(() => {
+		while (made.length) made.pop()!.remove();
+	});
+
+	it('starts on the control marked autofocus rather than the first one', () => {
+		const close = button('close');
+		const field = document.createElement('input');
+		field.autofocus = true;
+		const node = card(close, field);
+		const trap = trapFocus(node);
+		expect(document.activeElement).toBe(field);
+		trap.destroy();
+	});
+
+	it('starts on the control marked data-autofocus', () => {
+		const close = button('close');
+		const cancel = button('cancel');
+		cancel.dataset.autofocus = '';
+		const node = card(close, cancel);
+		const trap = trapFocus(node);
+		expect(document.activeElement).toBe(cancel);
+		trap.destroy();
+	});
+
+	it('gives the focus back to an opener re-enabled by the update that closed the dialog', async () => {
+		const opener = el('button', 'save');
+		opener.focus();
+		const node = card(button('ok'));
+		const trap = trapFocus(node);
+		opener.disabled = true;
+		trap.destroy();
+		node.remove();
+		// The same update enables it again, after the dialog's teardown.
+		opener.disabled = false;
+		await settle();
+		expect(document.activeElement).toBe(opener);
+	});
+
+	it('gives the focus to the named control when the opener had lost it before the dialog opened', async () => {
+		const save = el('button', 'save');
+		save.focus();
+		save.disabled = true;
+		save.blur();
+		const node = card(button('ok'));
+		const trap = trapFocus(node, { returnTo: () => save });
+		save.disabled = false;
+		trap.destroy();
+		node.remove();
+		await settle();
+		expect(document.activeElement).toBe(save);
+	});
+
+	it('gives the focus to the named control when the opener is gone', async () => {
+		const trigger = el('button', 'menu');
+		const item = el('button', 'power');
+		item.focus();
+		const node = card(button('cancel'));
+		const trap = trapFocus(node, { returnTo: () => trigger });
+		item.remove();
+		trap.destroy();
+		node.remove();
+		await settle();
+		expect(document.activeElement).toBe(trigger);
+	});
+
+	it('leaves the focus where it is with no usable opener and no named control', async () => {
+		const item = el('button', 'power');
+		item.focus();
+		const node = card(button('cancel'));
+		const trap = trapFocus(node);
+		item.remove();
+		trap.destroy();
+		node.remove();
+		await settle();
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it('moves no focus when a dialog closes under another, and hands its opener to the one opened from it', async () => {
+		const exportButton = el('button', 'export');
+		exportButton.focus();
+		const item = button('blocker');
+		const list = card(item, button('close'));
+		const listTrap = trapFocus(list);
+		item.focus();
+		// The item closes the list and opens the viewer, in one update.
+		const viewer = card(button('viewer close'));
+		const viewerTrap = trapFocus(viewer);
+		listTrap.destroy();
+		list.remove();
+		await settle();
+		expect(viewer.contains(document.activeElement)).toBe(true);
+
+		viewerTrap.destroy();
+		viewer.remove();
+		await settle();
+		expect(document.activeElement).toBe(exportButton);
+	});
+
+	it('hands its opener to a dialog opened over it while nothing had the focus', async () => {
+		const exportButton = el('button', 'export');
+		exportButton.focus();
+		const confirm = button('delete');
+		const viewer = card(confirm);
+		const viewerTrap = trapFocus(viewer);
+		confirm.focus();
+		// The confirmation goes, then the failure notice opens and the viewer closes.
+		confirm.remove();
+		const notice = card(button('close'));
+		const noticeTrap = trapFocus(notice);
+		viewerTrap.destroy();
+		viewer.remove();
+		await settle();
+		expect(notice.contains(document.activeElement)).toBe(true);
+
+		noticeTrap.destroy();
+		notice.remove();
+		await settle();
+		expect(document.activeElement).toBe(exportButton);
 	});
 });

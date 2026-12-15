@@ -1,0 +1,12 @@
+{
+ "refused": "CalibrationWaiting",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: 2 object(s) of the volume's colour card shots are not yet verified in the offsite bucket. Wait for the offsite upload to verify them, then export again.",
+ "problems": [
+  {
+   "rule": "calibration_not_uploaded",
+   "message": "2 object(s) of the volume's colour card shots are not yet verified in the offsite bucket. Wait for the offsite upload to verify them, then export again.",
+   "record_ids": [],
+   "image_ids": []
+  }
+ ]
+}

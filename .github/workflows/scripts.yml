@@ -81,6 +81,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/tests/kiosk-browser.test.sh
 
+      - name: script-length
+        if: ${{ !cancelled() }}
+        run: bash scripts/tests/script-length.test.sh
+
       - name: provision-clock
         if: ${{ !cancelled() }}
         run: bash scripts/tests/provision-clock.test.sh

@@ -27,9 +27,17 @@ else the handler does:
 
 None of the refusals names anything of the stored capture.
 
+Known limit: a capture saved by 0.4.0 whose answer was lost, and which is
+sent again with the same id after the update to 0.5.0, is refused as
+`client_capture_id_in_use`, because the fields the fingerprint covers
+changed (`collection_id` became `volume_id`, and `allow_misaligned_camera`
+was added); the lookup by id still returns its stored capture.
+
 The registry of ids in flight is the process's own: the backend runs as one
 uvicorn worker process, whose request threads share it. The unique
 constraint on (client_capture_id, space) is the backstop beyond it.
+
+Version: 0.5.0
 """
 
 from __future__ import annotations
@@ -324,7 +332,7 @@ def store(db: Session, request, kind: str, user, record_id: int, image_ids: List
 
     db.add(StoredCaptureRequest(
         client_capture_id=request.client_capture_id, space=space_of(user), kind=kind,
-        collection_id=request.collection_id, record_id=record_id, image_ids=list(image_ids),
+        volume_id=request.volume_id, record_id=record_id, image_ids=list(image_ids),
         request_fingerprint=fingerprint(kind, request)))
 
 

@@ -1,7 +1,7 @@
 """Testing volumes expire, and the testing space is cleared (NEH-391).
 
 A testing volume is kept for `unit_settings.testing_expiry_days` after its
-last capture: `collections.testing_expires_at` is set when it is created
+last capture: `volumes.testing_expires_at` is set when it is created
 and at every capture or upload into it, and a capture into a sub-volume
 sets it on every ancestor too. A change of the term shifts every testing
 volume's date by the difference. Once a volume's date and every
@@ -14,13 +14,13 @@ test lists every file under the projects root and every row of every
 table before and after.
 
 The suite runs on SQLite, which takes no row locks. A capture holding a
-volume is stood in for through testing_space._lock_free, the one place a
+volume is stood in for through testing_space_expiry._lock_free, the one place a
 purge takes its locks, and the statement it sends to PostgreSQL is read
 (FOR UPDATE SKIP LOCKED).
 
     python -m pytest tests/unit/test_testing_space_expiry.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import os
@@ -40,24 +40,24 @@ NOW = datetime(2026, 11, 20, 12, 0, 0)
 @pytest.fixture
 def clock(monkeypatch):
     """testing_space's clock, fixed; `clock.now` moves it."""
-    from app.core import testing_space
+    from app.core import testing_space_expiry
 
     class Clock:
         now = NOW
 
     c = Clock()
-    monkeypatch.setattr(testing_space, "_now", lambda: c.now)
+    monkeypatch.setattr(testing_space_expiry, "_now", lambda: c.now)
     return c
 
 
 def _volume_row(db, volume_id):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db.expire_all()
-    return db.get(Collection, volume_id)
+    return db.get(Volume, volume_id)
 
 
 def _capture(unit, project, volume_id, dual=True):
-    body = {"project_name": project["name"], "collection_id": volume_id}
+    body = {"project_name": project["name"], "volume_id": volume_id}
     if not dual:
         body["camera_index"] = 0
     resp = unit.post("testing", "/cameras/capture/dual" if dual else "/cameras/capture", body)
@@ -100,10 +100,10 @@ def _tables(db):
 
 
 def _linked_tables():
-    """The tables with a foreign-key path to collections or records, and the column each is read by."""
+    """The tables with a foreign-key path to volumes or records, and the column each is read by."""
     from app.core.db import Base
     tables = Base.metadata.tables
-    linked = {"collections": "id", "records": "id"}
+    linked = {"volumes": "id", "records": "id"}
     changed = True
     while changed:
         changed = False
@@ -118,13 +118,13 @@ def _linked_tables():
 def _ids(before_tables, volume_ids):
     """The ids, by table, of every row a purge of `volume_ids` removes, read from a listing."""
     volumes = set(volume_ids)
-    records = {r["id"] for r in before_tables["records"] if r["collection_id"] in volumes}
+    records = {r["id"] for r in before_tables["records"] if r["volume_id"] in volumes}
     images = {r["id"] for r in before_tables["record_images"] if r["record_id"] in records}
     return volumes, records, images
 
 
 def _belongs(table, row, volumes, records, images) -> bool:
-    if table == "collections":
+    if table == "volumes":
         return row["id"] in volumes
     if table == "records":
         return row["id"] in records
@@ -133,11 +133,11 @@ def _belongs(table, row, volumes, records, images) -> bool:
     if "record_image_id" in row:
         return row["record_image_id"] in images
     if table == "record_status_changes":
-        return row["record_id"] in records or row["collection_id"] in volumes
+        return row["record_id"] in records or row["volume_id"] in volumes
     if "record_id" in row:
         return row["record_id"] in records
-    if "collection_id" in row:
-        return row["collection_id"] in volumes
+    if "volume_id" in row:
+        return row["volume_id"] in volumes
     return False
 
 
@@ -160,7 +160,7 @@ def _canaries(root: Path):
 
 @pytest.mark.unit
 def test_a_purge_removes_its_volume_and_touches_nothing_else(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project, top, sub = _tree(unit)
     # Another testing volume, which stays.
     other = unit.volume(project_id=project["id"], name="Otro")
@@ -171,7 +171,7 @@ def test_a_purge_removes_its_volume_and_touches_nothing_else(unit, clock):
     assert any(name.startswith(top["filename_stem"] + "/") for name in files)
     assert f"{top['filename_stem']}/metadata/manifest.jsonl" in files
 
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
 
     after_files, after_dirs = _files(unit.root)
     gone = (top["filename_stem"], sub["filename_stem"])
@@ -185,7 +185,7 @@ def test_a_purge_removes_its_volume_and_touches_nothing_else(unit, clock):
     assert records and images
     after = _tables(unit.db)
     linked = _linked_tables()
-    assert {"collections", "records", "record_images", "camera_settings", "exif_data", "offsite_objects",
+    assert {"volumes", "records", "record_images", "camera_settings", "exif_data", "offsite_objects",
             "record_annotations", "record_rejections", "record_status_changes", "fisqua_outbox",
             "fisqua_status"} <= set(linked)
     for name, rows in tables.items():
@@ -201,12 +201,12 @@ def test_a_purge_removes_its_volume_and_touches_nothing_else(unit, clock):
 
 @pytest.mark.unit
 def test_a_purge_refuses_a_real_volume_and_changes_nothing(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     _canaries(unit.root)
     files = _files(unit.root)
     tables = _tables(unit.db)
-    with pytest.raises(testing_space.NotTestingWork):
-        testing_space.purge_volume(unit.db, _volume_row(unit.db, unit.real_volume.id))
+    with pytest.raises(testing_space_expiry.NotTestingWork):
+        testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, unit.real_volume.id))
     unit.db.rollback()
     assert _files(unit.root) == files
     assert _tables(unit.db) == tables
@@ -218,8 +218,8 @@ def test_the_refusal_is_the_first_statement_and_no_assert():
     import ast
     import inspect
     import textwrap
-    from app.core import testing_space
-    tree = ast.parse(textwrap.dedent(inspect.getsource(testing_space.purge_volume)))
+    from app.core import testing_space_purge
+    tree = ast.parse(textwrap.dedent(inspect.getsource(testing_space_purge.purge_volume)))
     body = [n for n in tree.body[0].body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
     first = body[0]
     assert isinstance(first, ast.Expr) and isinstance(first.value, ast.Call)
@@ -230,33 +230,33 @@ def test_the_refusal_is_the_first_statement_and_no_assert():
 @pytest.mark.unit
 def test_refuse_real_work_reads_the_flag_and_the_namespace():
     from types import SimpleNamespace
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     for bad in (SimpleNamespace(testing=False, filename_stem=T + "000001"),
                 SimpleNamespace(testing=True, filename_stem="xx-real-1"),
                 SimpleNamespace(testing=True, filename_stem=None),
                 None):
-        with pytest.raises(testing_space.NotTestingWork):
-            testing_space.refuse_real_work(bad)
-    testing_space.refuse_real_work(SimpleNamespace(testing=True, filename_stem=T + "000001"))
+        with pytest.raises(testing_space_expiry.NotTestingWork):
+            testing_space_expiry.refuse_real_work(bad)
+    testing_space_expiry.refuse_real_work(SimpleNamespace(testing=True, filename_stem=T + "000001"))
 
 
 @pytest.mark.unit
 def test_a_crash_between_the_files_and_the_rows_leaves_a_closed_state_the_next_run_completes(
         unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_expiry, testing_space_files, testing_space_purge
     project, top, sub = _tree(unit)
     record = _capture(unit, project, sub["id"], dual=False)
     tables = _tables(unit.db)
-    real_delete = testing_space._delete_volume_rows
+    real_delete = testing_space_files._delete_volume_rows
 
     def crash(*args, **kwargs):
         raise RuntimeError("power lost")
 
-    monkeypatch.setattr(testing_space, "_delete_volume_rows", crash)
+    monkeypatch.setattr(testing_space_files, "_delete_volume_rows", crash)
     with pytest.raises(RuntimeError):
-        testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"]))
+        testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"]))
     unit.db.rollback()
-    monkeypatch.setattr(testing_space, "_delete_volume_rows", real_delete)
+    monkeypatch.setattr(testing_space_files, "_delete_volume_rows", real_delete)
     # The files went; every row is still there, each volume marked with the fixed past instant.
     assert not (unit.root / top["filename_stem"]).exists()
     assert not (unit.root / sub["filename_stem"]).exists()
@@ -264,19 +264,19 @@ def test_a_crash_between_the_files_and_the_rows_leaves_a_closed_state_the_next_r
         assert _volume_row(unit.db, v["id"]).testing_expires_at == testing_space.REMOVING_AT
     after = _tables(unit.db)
     for name, rows in tables.items():
-        if name in ("system_logs", "collections"):
+        if name in ("system_logs", "volumes"):
             continue
         assert after[name] == rows, name
     # The state is closed: no capture, no upload, and no refresh or new term moves the mark.
     for dual in (True, False):
         resp = unit.post("testing", "/cameras/capture/dual" if dual else "/cameras/capture",
-                         {"project_name": project["name"], "collection_id": sub["id"],
+                         {"project_name": project["name"], "volume_id": sub["id"],
                           **({} if dual else {"camera_index": 0})})
         assert resp.status_code == 404 and resp.json()["detail"]["code"] == "not_found", resp.text
     resp = unit.client.post(f"/records/{record}/images", headers=unit.headers["testing"],
                             files={"file": ("p.jpg", b"\xff\xd8x", "image/jpeg")})
     assert resp.status_code == 404 and resp.json()["detail"]["code"] == "not_found", resp.text
-    testing_space.refresh_expiry(unit.db, sub["id"])
+    testing_space_expiry.refresh_expiry(unit.db, sub["id"])
     unit.db.commit()
     resp = unit.client.put("/system/testing", headers=unit.headers["admin"],
                            json={"enabled": True, "expiry_days": 60})
@@ -285,7 +285,7 @@ def test_a_crash_between_the_files_and_the_rows_leaves_a_closed_state_the_next_r
         assert _volume_row(unit.db, v["id"]).testing_expires_at == testing_space.REMOVING_AT
     assert not (unit.root / sub["filename_stem"]).exists()
     # The next run completes it.
-    assert testing_space.purge_expired(unit.db, NOW)["volumes"] == 2
+    assert testing_space_purge.purge_expired(unit.db, NOW)["volumes"] == 2
     volumes, records, images = _ids(tables, [top["id"], sub["id"]])
     final = _tables(unit.db)
     for name in _linked_tables():
@@ -294,17 +294,17 @@ def test_a_crash_between_the_files_and_the_rows_leaves_a_closed_state_the_next_r
 
 @pytest.mark.unit
 def test_a_purge_skips_a_volume_a_capture_holds(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     project, top, sub = _tree(unit)
     files = _files(unit.root)
     tables = _tables(unit.db)
-    real = testing_space._lock_free
+    real = testing_space_expiry._lock_free
 
     def held(db, model, ids):
         return real(db, model, ids) - {sub["id"]}
 
-    monkeypatch.setattr(testing_space, "_lock_free", held)
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is False
+    monkeypatch.setattr(testing_space_expiry, "_lock_free", held)
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is False
     assert _files(unit.root) == files
     assert {k: v for k, v in _tables(unit.db).items() if k != "system_logs"} == {
         k: v for k, v in tables.items() if k != "system_logs"}
@@ -313,9 +313,9 @@ def test_a_purge_skips_a_volume_a_capture_holds(unit, clock, monkeypatch):
 @pytest.mark.unit
 def test_the_purge_locks_skip_what_a_capture_holds_on_postgresql(db_session):
     from sqlalchemy.dialects import postgresql
-    from app.core import testing_space
-    from app.models.collection import Collection
-    sql = str(testing_space._lock_query(db_session, Collection, [1, 2]).statement.compile(
+    from app.core import testing_space_expiry
+    from app.models.volume import Volume
+    sql = str(testing_space_expiry._lock_query(db_session, Volume, [1, 2]).statement.compile(
         dialect=postgresql.dialect())).upper()
     assert "FOR UPDATE SKIP LOCKED" in sql, sql
 
@@ -358,7 +358,7 @@ def test_a_capture_into_a_sub_volume_refreshes_it_and_every_ancestor(unit, clock
 @pytest.mark.unit
 def test_a_real_capture_sets_no_expiry(unit, clock):
     unit.post("operator", "/cameras/capture/dual", {"project_name": unit.real_project.name,
-                                                    "collection_id": unit.real_volume.id})
+                                                    "volume_id": unit.real_volume.id})
     assert _volume_row(unit.db, unit.real_volume.id).testing_expires_at is None
 
 
@@ -385,9 +385,9 @@ def test_the_reads_carry_the_space_and_the_date(unit, clock):
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     assert vol["testing"] is True and vol["testing_expires_at"].startswith("2026-12-20T12:00:00")
-    body = unit.get("testing", f"/collections/{vol['id']}").json()
+    body = unit.get("testing", f"/volumes/{vol['id']}").json()
     assert body["testing"] is True and body["testing_expires_at"].startswith("2026-12-20T12:00:00")
-    real = unit.get("operator", f"/collections/{unit.real_volume.id}").json()
+    real = unit.get("operator", f"/volumes/{unit.real_volume.id}").json()
     assert real["testing"] is False and real["testing_expires_at"] is None
     assert project["testing"] is True
     assert unit.get("testing", f"/projects/{project['id']}").json()["testing"] is True
@@ -408,7 +408,7 @@ def _age_project(db, project_id, days):
 
 @pytest.mark.unit
 def test_purge_expired_removes_what_is_past_and_keeps_a_parent_with_a_live_child(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project = unit.project()
     gone = unit.volume(project_id=project["id"])
     live = unit.volume(project_id=project["id"])
@@ -423,7 +423,7 @@ def test_purge_expired_removes_what_is_past_and_keeps_a_parent_with_a_live_child
                     (kept_parent, future), (dead_child, past), (undated, None)):
         _set_expiry(unit.db, v["id"], when)
 
-    result = testing_space.purge_expired(unit.db, NOW)
+    result = testing_space_purge.purge_expired(unit.db, NOW)
     assert result == {"volumes": 2, "projects": 0, "skipped": 0}
     for v in (gone, dead_child):
         assert _volume_row(unit.db, v["id"]) is None
@@ -431,12 +431,12 @@ def test_purge_expired_removes_what_is_past_and_keeps_a_parent_with_a_live_child
         assert _volume_row(unit.db, v["id"]) is not None
     assert not (unit.root / gone["filename_stem"]).exists()
     # Idempotent.
-    assert testing_space.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 0}
+    assert testing_space_purge.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 0}
 
 
 @pytest.mark.unit
 def test_purge_expired_removes_old_empty_testing_projects_and_their_directories(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.core.paths import project_dir_name
     from app.models.project import Project
     old = unit.project("Vieja")
@@ -452,7 +452,7 @@ def test_purge_expired_removes_old_empty_testing_projects_and_their_directories(
     _canaries(unit.root)
     retired_before = sorted(p.name for p in (unit.root / ".retired-manifests").iterdir())
 
-    assert testing_space.purge_expired(unit.db, NOW)["projects"] == 1
+    assert testing_space_purge.purge_expired(unit.db, NOW)["projects"] == 1
     unit.db.expire_all()
     assert unit.db.get(Project, old["id"]) is None
     assert unit.db.get(Project, new["id"]) is not None and unit.db.get(Project, full["id"]) is not None
@@ -463,7 +463,7 @@ def test_purge_expired_removes_old_empty_testing_projects_and_their_directories(
 
 @pytest.mark.unit
 def test_purge_expired_runs_with_the_space_off(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.unit_settings import UnitSettings
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
@@ -471,18 +471,18 @@ def test_purge_expired_runs_with_the_space_off(unit, clock):
     row = unit.db.get(UnitSettings, 1)
     row.testing_enabled = False
     unit.db.commit()
-    assert testing_space.purge_expired(unit.db, NOW)["volumes"] == 1
+    assert testing_space_purge.purge_expired(unit.db, NOW)["volumes"] == 1
 
 
 @pytest.mark.unit
 def test_purge_expired_skips_a_volume_a_capture_holds(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     _set_expiry(unit.db, vol["id"], NOW - timedelta(days=1))
-    real = testing_space._lock_free
-    monkeypatch.setattr(testing_space, "_lock_free", lambda db, model, ids: real(db, model, ids) - {vol["id"]})
-    assert testing_space.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 1}
+    real = testing_space_expiry._lock_free
+    monkeypatch.setattr(testing_space_expiry, "_lock_free", lambda db, model, ids: real(db, model, ids) - {vol["id"]})
+    assert testing_space_purge.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 1}
     assert _volume_row(unit.db, vol["id"]) is not None
 
 
@@ -492,25 +492,25 @@ def test_purge_expired_skips_a_volume_a_capture_holds(unit, clock, monkeypatch):
 
 @pytest.mark.unit
 def test_the_scheduler_purges_on_each_tick_and_a_second_tick_finds_nothing(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     _set_expiry(unit.db, vol["id"], NOW - timedelta(days=1))
-    scheduler = testing_space.TestingExpiryScheduler()
+    scheduler = testing_space_purge.TestingExpiryScheduler()
     assert scheduler.tick() == {"volumes": 1, "projects": 0, "skipped": 0}
     assert scheduler.tick() == {"volumes": 0, "projects": 0, "skipped": 0}
 
 
 @pytest.mark.unit
 def test_a_failed_run_is_logged_and_raises_nothing(db_session, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.system_log import SystemLog
 
     def boom(db, now):
         raise RuntimeError("disk gone")
 
-    monkeypatch.setattr(testing_space, "purge_expired", boom)
-    assert testing_space.TestingExpiryScheduler().tick() is None
+    monkeypatch.setattr(testing_space_purge, "purge_expired", boom)
+    assert testing_space_purge.TestingExpiryScheduler().tick() is None
     db_session.expire_all()
     [row] = db_session.query(SystemLog).filter(SystemLog.action == "testing_purge_failed").all()
     assert row.level == "ERR" and row.category == "system"
@@ -518,18 +518,18 @@ def test_a_failed_run_is_logged_and_raises_nothing(db_session, monkeypatch):
 
 @pytest.mark.unit
 def test_one_run_at_a_time(unit, clock, monkeypatch):
-    from app.core import testing_space
-    monkeypatch.setattr(testing_space, "_purge_lock", _HeldLock())
-    assert testing_space.TestingExpiryScheduler().tick() == {"status": "busy"}
+    from app.core import testing_space_purge
+    monkeypatch.setattr(testing_space_purge, "_purge_lock", _HeldLock())
+    assert testing_space_purge.TestingExpiryScheduler().tick() == {"status": "busy"}
 
 
 @pytest.mark.unit
 def test_the_scheduler_starts_and_stops_as_the_others_do(monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.core.scheduler_control import StoppableWorker
-    scheduler = testing_space.TestingExpiryScheduler()
+    scheduler = testing_space_purge.TestingExpiryScheduler()
     assert isinstance(scheduler, StoppableWorker)
-    monkeypatch.setattr(testing_space, "PURGE_START_DELAY_SECONDS", 3600)
+    monkeypatch.setattr(testing_space_purge, "PURGE_START_DELAY_SECONDS", 3600)
     assert scheduler.start() is True and scheduler.is_running()
     assert scheduler.start() is True  # no second worker
     scheduler.stop()
@@ -569,12 +569,12 @@ def test_clear_removes_every_testing_volume_and_project_and_keeps_the_account(un
 
 @pytest.mark.unit
 def test_clear_skips_a_volume_a_capture_holds_and_keeps_its_project(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     project, top, sub = _tree(unit)
     other = unit.project("Otra")
     held_volume = unit.volume(project_id=other["id"])
-    real = testing_space._lock_free
-    monkeypatch.setattr(testing_space, "_lock_free",
+    real = testing_space_expiry._lock_free
+    monkeypatch.setattr(testing_space_expiry, "_lock_free",
                         lambda db, model, ids: real(db, model, ids) - {held_volume["id"]})
     resp = unit.post("admin", "/system/testing/clear")
     assert resp.status_code == 200, resp.text
@@ -636,7 +636,7 @@ def test_deleting_a_real_project_still_retires_its_manifest(unit, clock):
 def test_deleting_an_empty_testing_volume_and_a_testing_record_leaves_no_retired_manifest(unit, clock):
     project = unit.project()
     empty = unit.volume(project_id=project["id"])
-    resp = unit.client.delete(f"/collections/{empty['id']}", headers=unit.headers["testing"])
+    resp = unit.client.delete(f"/volumes/{empty['id']}", headers=unit.headers["testing"])
     assert resp.status_code == 204, resp.text
     assert not (unit.root / empty["filename_stem"]).exists()
     vol = unit.volume(project_id=project["id"])
@@ -657,7 +657,7 @@ def test_the_testing_account_deletes_a_captured_volume_with_its_sub_volume_compl
     canaries = _canaries(unit.root)
     files, dirs = _files(unit.root)
     tables = _tables(unit.db)
-    resp = unit.client.delete(f"/collections/{top['id']}", headers=unit.headers["testing"])
+    resp = unit.client.delete(f"/volumes/{top['id']}", headers=unit.headers["testing"])
     assert resp.status_code == 204, resp.text
     after_files, after_dirs = _files(unit.root)
     gone = (top["filename_stem"], sub["filename_stem"])
@@ -675,13 +675,13 @@ def test_the_testing_account_deletes_a_captured_volume_with_its_sub_volume_compl
 
 @pytest.mark.unit
 def test_deleting_a_testing_volume_a_capture_holds_is_a_409_and_removes_nothing(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     project, top, sub = _tree(unit)
     files = _files(unit.root)
     tables = _tables(unit.db)
-    real = testing_space._lock_free
-    monkeypatch.setattr(testing_space, "_lock_free", lambda db, model, ids: real(db, model, ids) - {sub["id"]})
-    resp = unit.client.delete(f"/collections/{top['id']}", headers=unit.headers["testing"])
+    real = testing_space_expiry._lock_free
+    monkeypatch.setattr(testing_space_expiry, "_lock_free", lambda db, model, ids: real(db, model, ids) - {sub["id"]})
+    resp = unit.client.delete(f"/volumes/{top['id']}", headers=unit.headers["testing"])
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "testing_volume_busy", resp.text
     assert _files(unit.root) == files
     assert {k: v for k, v in _tables(unit.db).items() if k != "system_logs"} == {
@@ -691,11 +691,11 @@ def test_deleting_a_testing_volume_a_capture_holds_is_a_409_and_removes_nothing(
 @pytest.mark.unit
 def test_a_real_captured_volume_is_still_refused_and_others_never_reach_a_testing_one(unit, clock):
     project, top, sub = _tree(unit)
-    resp = unit.client.delete(f"/collections/{unit.real_volume.id}", headers=unit.headers["admin"])
+    resp = unit.client.delete(f"/volumes/{unit.real_volume.id}", headers=unit.headers["admin"])
     assert resp.status_code == 409, resp.text
     assert _volume_row(unit.db, unit.real_volume.id) is not None
     for caller in ("admin", "operator"):
-        resp = unit.client.delete(f"/collections/{top['id']}", headers=unit.headers[caller])
+        resp = unit.client.delete(f"/volumes/{top['id']}", headers=unit.headers[caller])
         assert resp.status_code == 404 and resp.json()["detail"]["code"] == "not_found", resp.text
     assert _volume_row(unit.db, top["id"]) is not None
 
@@ -731,17 +731,17 @@ def test_the_testing_account_moves_no_record_out_of_its_volume(unit, clock):
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     other = unit.volume(project_id=project["id"])
-    resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single", "collection_id": vol["id"]})
+    resp = unit.post("testing", "/records/", {"title": "Hoja", "capture_mode": "single", "volume_id": vol["id"]})
     rec = resp.json()["id"]
     before = unit.snapshot()
-    for body in ({"project_id": project["id"]}, {"collection_id": None}):
+    for body in ({"project_id": project["id"]}, {"volume_id": None}):
         resp = unit.client.patch(f"/records/{rec}", headers=unit.headers["testing"], json=body)
         _needs_volume(resp)
     assert unit.snapshot() == before
-    resp = unit.client.patch(f"/records/{rec}", headers=unit.headers["testing"], json={"collection_id": other["id"]})
+    resp = unit.client.patch(f"/records/{rec}", headers=unit.headers["testing"], json={"volume_id": other["id"]})
     assert resp.status_code == 200, resp.text
     unit.db.expire_all()
-    assert unit.db.get(Record, rec).collection_id == other["id"]
+    assert unit.db.get(Record, rec).volume_id == other["id"]
 
 
 def _orphan_record(unit, project_id, name="suelta.jpg"):
@@ -779,13 +779,13 @@ def test_clear_removes_a_testing_projects_records_in_no_volume(unit, clock):
 
 @pytest.mark.unit
 def test_expiry_removes_an_old_testing_project_kept_only_by_records_in_no_volume(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.project import Project
     from app.models.record import Record
     project = unit.project("Huérfana")
     rec, img, path = _orphan_record(unit, project["id"])
     _age_project(unit.db, project["id"], 31)
-    assert testing_space.purge_expired(unit.db, NOW)["projects"] == 1
+    assert testing_space_purge.purge_expired(unit.db, NOW)["projects"] == 1
     unit.db.expire_all()
     assert unit.db.get(Project, project["id"]) is None and unit.db.get(Record, rec) is None
     assert not path.exists()
@@ -804,13 +804,13 @@ def _created(db, volume_id, days_ago):
 
 @pytest.mark.unit
 def test_a_volume_with_no_date_expires_a_term_after_its_creation(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project = unit.project()
     old = unit.volume(project_id=project["id"])
     young = unit.volume(project_id=project["id"])
     _created(unit.db, old["id"], 40)
     _created(unit.db, young["id"], 10)
-    assert testing_space.purge_expired(unit.db, NOW) == {"volumes": 1, "projects": 0, "skipped": 0}
+    assert testing_space_purge.purge_expired(unit.db, NOW) == {"volumes": 1, "projects": 0, "skipped": 0}
     assert _volume_row(unit.db, old["id"]) is None
     assert _volume_row(unit.db, young["id"]) is not None
 
@@ -818,11 +818,11 @@ def test_a_volume_with_no_date_expires_a_term_after_its_creation(unit, clock):
 @pytest.mark.unit
 def test_an_aware_creation_time_is_read_as_utc(unit, clock):
     from datetime import timezone
-    from app.core import testing_space
+    from app.core import testing_space_expiry
     from types import SimpleNamespace
     aware = SimpleNamespace(testing_expires_at=None,
                             created_at=datetime(2026, 10, 1, 7, 0, tzinfo=timezone(timedelta(hours=-5))))
-    assert testing_space.effective_expiry(aware, timedelta(days=30)) == datetime(2026, 10, 31, 12, 0)
+    assert testing_space_expiry.effective_expiry(aware, timedelta(days=30)) == datetime(2026, 10, 31, 12, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -836,12 +836,12 @@ def _other_session():
 
 def _inject_child(root, parent_id, stem, title="Intrusa"):
     """A testing sub-volume written under `parent_id` from another session, with a record and an image on disk."""
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     s = _other_session()
     try:
-        parent = s.get(Collection, parent_id)
-        child = Collection(name="Intruso", parent_collection_id=parent_id, project_id=None, testing=True,
+        parent = s.get(Volume, parent_id)
+        child = Volume(name="Intruso", parent_volume_id=parent_id, project_id=None, testing=True,
                            kept_on_unit=True, filename_stem=stem,
                            testing_expires_at=parent.testing_expires_at)
         s.add(child)
@@ -849,7 +849,7 @@ def _inject_child(root, parent_id, stem, title="Intrusa"):
         path = root / stem / "captures" / f"{stem}-img_0001_c0.jpg"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"intrusa")
-        rec = Record(title=title, collection_id=child.id, capture_mode="single", status="captured")
+        rec = Record(title=title, volume_id=child.id, capture_mode="single", status="captured")
         s.add(rec)
         s.commit()
         img = RecordImage(record_id=rec.id, filename=path.name, file_path=str(path), format="JPG",
@@ -862,17 +862,17 @@ def _inject_child(root, parent_id, stem, title="Intrusa"):
 
 
 def _gone(db, volume_id, record_id, image_id, path):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     db.expire_all()
-    return (db.get(Collection, volume_id) is None and db.get(Record, record_id) is None
+    return (db.get(Volume, volume_id) is None and db.get(Record, record_id) is None
             and db.get(RecordImage, image_id) is None and not path.exists())
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("stage", ["before_lock", "after_mark"])
 def test_a_sub_volume_that_joins_the_tree_in_a_window_is_removed_with_it(unit, clock, monkeypatch, stage):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     project, top, sub = _tree(unit)
     injected = {}
 
@@ -880,8 +880,8 @@ def test_a_sub_volume_that_joins_the_tree_in_a_window_is_removed_with_it(unit, c
         if at == stage and not injected:
             injected["child"] = _inject_child(unit.root, sub["id"], T + "900001")
 
-    monkeypatch.setattr(testing_space, "_purge_hook", hook)
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
+    monkeypatch.setattr(testing_space_expiry, "_purge_hook", hook)
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
     assert _gone(unit.db, *injected["child"])
     assert _volume_row(unit.db, top["id"]) is None and _volume_row(unit.db, sub["id"]) is None
 
@@ -898,10 +898,10 @@ def test_nothing_joins_a_marked_tree(unit, clock, marked):
     _mark(unit.db, top["id"] if marked == "grandparent" else sub["id"])
     loose = unit.volume(project_id=project["id"], name="Suelto")
     before = unit.snapshot()
-    resp = unit.post("testing", "/collections/", {"name": "Nuevo", "parent_collection_id": sub["id"]})
+    resp = unit.post("testing", "/volumes/", {"name": "Nuevo", "parent_volume_id": sub["id"]})
     assert resp.status_code == 404 and resp.json()["detail"]["code"] == "not_found", resp.text
-    resp = unit.client.patch(f"/collections/{loose['id']}", headers=unit.headers["testing"],
-                             json={"parent_collection_id": sub["id"]})
+    resp = unit.client.patch(f"/volumes/{loose['id']}", headers=unit.headers["testing"],
+                             json={"parent_volume_id": sub["id"]})
     assert resp.status_code == 404 and resp.json()["detail"]["code"] == "not_found", resp.text
     assert unit.snapshot() == before
 
@@ -910,9 +910,9 @@ def test_nothing_joins_a_marked_tree(unit, clock, marked):
 def test_a_tree_not_marked_still_takes_new_and_moved_sub_volumes(unit, clock):
     project, top, sub = _tree(unit)
     loose = unit.volume(project_id=project["id"], name="Suelto")
-    assert unit.post("testing", "/collections/", {"name": "Nuevo", "parent_collection_id": sub["id"]}).status_code == 201
-    resp = unit.client.patch(f"/collections/{loose['id']}", headers=unit.headers["testing"],
-                             json={"parent_collection_id": sub["id"]})
+    assert unit.post("testing", "/volumes/", {"name": "Nuevo", "parent_volume_id": sub["id"]}).status_code == 201
+    resp = unit.client.patch(f"/volumes/{loose['id']}", headers=unit.headers["testing"],
+                             json={"parent_volume_id": sub["id"]})
     assert resp.status_code == 200, resp.text
 
 
@@ -959,7 +959,7 @@ def test_the_term_is_committed_before_the_shift_starts(unit, clock, monkeypatch)
 
 @pytest.mark.unit
 def test_a_capture_between_the_selection_and_the_lock_keeps_the_volume(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     _capture(unit, project, vol["id"])
@@ -970,13 +970,13 @@ def test_a_capture_between_the_selection_and_the_lock_keeps_the_volume(unit, clo
         if at == "before_lock":
             s = _other_session()
             try:
-                testing_space.refresh_expiry(s, vol["id"])
+                testing_space_expiry.refresh_expiry(s, vol["id"])
                 s.commit()
             finally:
                 s.close()
 
-    monkeypatch.setattr(testing_space, "_purge_hook", hook)
-    assert testing_space.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 0}
+    monkeypatch.setattr(testing_space_expiry, "_purge_hook", hook)
+    assert testing_space_purge.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 0}
     row = _volume_row(unit.db, vol["id"])
     assert row is not None and row.testing_expires_at == NOW + timedelta(days=30)
     assert _files(unit.root) == files
@@ -984,7 +984,7 @@ def test_a_capture_between_the_selection_and_the_lock_keeps_the_volume(unit, clo
 
 @pytest.mark.unit
 def test_a_term_extended_between_the_selection_and_the_lock_keeps_the_volume(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_expiry, testing_space_purge
     from app.models.unit_settings import UnitSettings
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
@@ -999,8 +999,8 @@ def test_a_term_extended_between_the_selection_and_the_lock_keeps_the_volume(uni
             finally:
                 s.close()
 
-    monkeypatch.setattr(testing_space, "_purge_hook", hook)
-    assert testing_space.purge_expired(unit.db, NOW)["volumes"] == 0
+    monkeypatch.setattr(testing_space_expiry, "_purge_hook", hook)
+    assert testing_space_purge.purge_expired(unit.db, NOW)["volumes"] == 0
     row = _volume_row(unit.db, vol["id"])
     assert row is not None and row.testing_expires_at is None
 
@@ -1053,32 +1053,32 @@ def _all_files(unit, roots):
 
 @pytest.mark.unit
 def test_a_purge_removes_the_files_on_a_root_that_is_no_longer_the_active_one(unit, clock, roots):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project, top, sub = _tree(unit)
     assert (roots.a / top["filename_stem"]).is_dir()
     roots.use_b()
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
     assert not (roots.a / top["filename_stem"]).exists() and not (roots.a / sub["filename_stem"]).exists()
     assert _volume_row(unit.db, top["id"]) is None
 
 
 @pytest.mark.unit
 def test_every_root_and_the_data_directory_are_compared_with_real_canaries_inside_and_beside(unit, clock, roots):
-    from app.core import testing_space
-    from app.models.collection import Collection
+    from app.core import testing_space_purge
+    from app.models.volume import Volume
     from app.models.record import Record, RecordImage
     project, top, sub = _tree(unit)
     # A real volume named and stemmed as close to the testing namespace as the rules allow.
-    near = Collection(name="Captua testing", project_id=unit.real_project.id, filename_stem="captua-testing")
+    near = Volume(name="Captua testing", project_id=unit.real_project.id, filename_stem="captua-testing")
     unit.db.add(near)
     unit.db.commit()
     resp = unit.post("operator", "/cameras/capture/dual", {"project_name": unit.real_project.name,
-                                                           "collection_id": near.id})
+                                                           "volume_id": near.id})
     assert resp.status_code == 200 and resp.json()["success"], resp.text
     # A real record whose image row's file lies inside the testing volume's directory, written directly.
     inside = roots.a / top["filename_stem"] / "captures" / "real-inside.jpg"
     inside.write_bytes(b"real inside")
-    real_rec = Record(title="Real dentro", collection_id=unit.real_volume.id, capture_mode="single")
+    real_rec = Record(title="Real dentro", volume_id=unit.real_volume.id, capture_mode="single")
     unit.db.add(real_rec)
     unit.db.commit()
     real_img = RecordImage(record_id=real_rec.id, filename=inside.name, file_path=str(inside), format="JPG",
@@ -1092,7 +1092,7 @@ def test_every_root_and_the_data_directory_are_compared_with_real_canaries_insid
     before = _all_files(unit, roots)
     tables = _tables(unit.db)
 
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
 
     gone = (f"a/{top['filename_stem']}/", f"a/{sub['filename_stem']}/")
     keep = f"a/{top['filename_stem']}/captures/real-inside.jpg"
@@ -1101,7 +1101,7 @@ def test_every_root_and_the_data_directory_are_compared_with_real_canaries_insid
     assert sorted(p.name for p in (roots.a / top["filename_stem"]).rglob("*")) == ["captures", "real-inside.jpg"]
     unit.db.expire_all()
     assert unit.db.get(Record, real_ids[0]) is not None and unit.db.get(RecordImage, real_ids[1]) is not None
-    assert unit.db.get(Collection, real_ids[2]) is not None
+    assert unit.db.get(Volume, real_ids[2]) is not None
     volumes, records, images = _ids(tables, [top["id"], sub["id"]])
     after = _tables(unit.db)
     for name, rows in tables.items():
@@ -1123,21 +1123,21 @@ def _failures(db):
 @pytest.mark.unit
 @pytest.mark.parametrize("how", ["expiry", "clear"])
 def test_a_project_that_fails_is_logged_and_the_next_one_is_removed(unit, clock, monkeypatch, how):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.project import Project
     first, second = unit.project("Primera"), unit.project("Segunda")
     for p in (first, second):
         _age_project(unit.db, p["id"], 31)
-    real = testing_space._purge_project
+    real = testing_space_purge._purge_project
 
     def flaky(db, project):
         if project.id == first["id"]:
             raise OSError("rmtree failed")
         return real(db, project)
 
-    monkeypatch.setattr(testing_space, "_purge_project", flaky)
+    monkeypatch.setattr(testing_space_purge, "_purge_project", flaky)
     if how == "expiry":
-        result = testing_space.purge_expired(unit.db, NOW)
+        result = testing_space_purge.purge_expired(unit.db, NOW)
         assert result == {"volumes": 0, "projects": 1, "skipped": 1}
     else:
         resp = unit.post("admin", "/system/testing/clear")
@@ -1154,22 +1154,22 @@ def test_a_project_that_fails_is_logged_and_the_next_one_is_removed(unit, clock,
 @pytest.mark.unit
 @pytest.mark.parametrize("how", ["expiry", "clear"])
 def test_a_volume_that_fails_is_logged_and_the_next_one_is_removed(unit, clock, monkeypatch, how):
-    from app.core import testing_space
+    from app.core import testing_space_files, testing_space_purge
     project = unit.project()
     bad = unit.volume(project_id=project["id"], name="Mala")
     good = unit.volume(project_id=project["id"], name="Buena")
     for v in (bad, good):
         _set_expiry(unit.db, v["id"], NOW - timedelta(days=1))
-    real = testing_space._remove_volume_files
+    real = testing_space_files._remove_volume_files
 
     def flaky(db, *, stems, image_ids):
         if bad["filename_stem"] in stems:
             raise PermissionError("read-only")
         return real(db, stems=stems, image_ids=image_ids)
 
-    monkeypatch.setattr(testing_space, "_remove_volume_files", flaky)
+    monkeypatch.setattr(testing_space_files, "_remove_volume_files", flaky)
     if how == "expiry":
-        assert testing_space.purge_expired(unit.db, NOW)["skipped"] == 1
+        assert testing_space_purge.purge_expired(unit.db, NOW)["skipped"] == 1
     else:
         resp = unit.post("admin", "/system/testing/clear")
         assert resp.status_code == 200 and resp.json()["skipped"] == 1, resp.text
@@ -1203,9 +1203,9 @@ class _HeldLock:
 
 @pytest.mark.unit
 def test_clear_answers_at_once_while_a_scheduled_run_holds_the_lock(unit, clock, monkeypatch):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project, top, sub = _tree(unit)
-    monkeypatch.setattr(testing_space, "_purge_lock", _HeldLock())
+    monkeypatch.setattr(testing_space_purge, "_purge_lock", _HeldLock())
     resp = unit.post("admin", "/system/testing/clear")
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "testing_purge_running", resp.text
     assert _volume_row(unit.db, top["id"]) is not None
@@ -1213,27 +1213,27 @@ def test_clear_answers_at_once_while_a_scheduled_run_holds_the_lock(unit, clock,
 
 @pytest.mark.unit
 def test_the_last_guard_after_the_files_refuses_a_delete_that_would_cascade(unit, clock, monkeypatch):
-    from app.core import testing_space
-    from app.models.collection import Collection
+    from app.core import testing_space, testing_space_expiry, testing_space_purge
+    from app.models.volume import Volume
     from app.models.record import Record
     project, top, sub = _tree(unit)
     ids = [top["id"], sub["id"]]
     injected = {}
     # (a) bypassed: the tree is always read as it was; (b) bypassed: the child is written directly,
     # once the files are gone, so only the guard after the files stands between it and the delete.
-    monkeypatch.setattr(testing_space, "_subtree", lambda db, volume_id: list(ids))
+    monkeypatch.setattr(testing_space_expiry, "_subtree", lambda db, volume_id: list(ids))
 
     def hook(at, db, locked):
         if at == "after_files" and not injected:
             injected["child"] = _inject_child(unit.root, sub["id"], T + "900002")
 
-    monkeypatch.setattr(testing_space, "_purge_hook", hook)
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is False
+    monkeypatch.setattr(testing_space_expiry, "_purge_hook", hook)
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is False
     assert injected, "the purge did not reach the files"
     assert not (unit.root / top["filename_stem"]).exists()
     child, rec, img, path = injected["child"]
     unit.db.expire_all()
-    assert unit.db.get(Collection, child) is not None and unit.db.get(Record, rec).collection_id == child
+    assert unit.db.get(Volume, child) is not None and unit.db.get(Record, rec).volume_id == child
     assert path.exists()
     for v in ids:
         assert _volume_row(unit.db, v).testing_expires_at == testing_space.REMOVING_AT
@@ -1244,7 +1244,7 @@ def test_an_unreadable_root_that_is_not_the_active_one_keeps_the_rows_until_it_r
     """Captured on the default root A; B is then activated and A cannot be read: code that knows only the
     active root would find nothing on B and delete the rows."""
     import os
-    from app.core import testing_space
+    from app.core import testing_space, testing_space_purge
     from app.models.system_log import SystemLog
     project, top, sub = _tree(unit)
     for v in (top, sub):
@@ -1252,7 +1252,7 @@ def test_an_unreadable_root_that_is_not_the_active_one_keeps_the_rows_until_it_r
     roots.use_b()
     os.chmod(roots.a, 0)
     try:
-        assert testing_space.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 2}
+        assert testing_space_purge.purge_expired(unit.db, NOW) == {"volumes": 0, "projects": 0, "skipped": 2}
     finally:
         os.chmod(roots.a, 0o755)
     for v in (top, sub):
@@ -1261,7 +1261,7 @@ def test_an_unreadable_root_that_is_not_the_active_one_keeps_the_rows_until_it_r
     unit.db.expire_all()
     rows = unit.db.query(SystemLog).filter(SystemLog.action == "testing_purge_root_unreadable").all()
     assert len(rows) == 1 and str(roots.a) in rows[0].detail
-    assert testing_space.purge_expired(unit.db, NOW)["volumes"] == 2
+    assert testing_space_purge.purge_expired(unit.db, NOW)["volumes"] == 2
     assert not (roots.a / top["filename_stem"]).exists() and _volume_row(unit.db, top["id"]) is None
 
 
@@ -1282,7 +1282,7 @@ def _ordinary_twins(unit, volume, files):
     """The ordinary volume's directory with a file under each name the testing volume's rows use."""
     from app.models.record import Record, RecordImage
     real_dir = unit.root / unit.real_volume.filename_stem
-    recs = [r for (r,) in unit.db.query(Record.id).filter(Record.collection_id == volume["id"]).all()]
+    recs = [r for (r,) in unit.db.query(Record.id).filter(Record.volume_id == volume["id"]).all()]
     names = []
     for img in unit.db.query(RecordImage).filter(RecordImage.record_id.in_(recs)).all():
         twin = real_dir / "captures" / Path(img.file_path).name
@@ -1297,7 +1297,7 @@ def _ordinary_twins(unit, volume, files):
 def test_a_testing_directory_that_is_a_symlink_to_ordinary_work_is_not_followed(unit, clock, how):
     import os
     import shutil
-    from app.core import testing_space
+    from app.core import testing_space_purge
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
     _capture(unit, project, vol["id"])
@@ -1309,7 +1309,7 @@ def test_a_testing_directory_that_is_a_symlink_to_ordinary_work_is_not_followed(
     before = {p: p.read_bytes() for p in real_dir.rglob("*") if p.is_file()}
     assert manifest in before
     if how == "purge":
-        assert testing_space.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
+        assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
     else:
         assert unit.post("admin", "/system/testing/clear").status_code == 200
     assert {p: p.read_bytes() for p in real_dir.rglob("*") if p.is_file()} == before
@@ -1340,7 +1340,7 @@ def test_a_testing_project_directory_that_is_a_symlink_is_not_followed_by_its_de
 def test_a_symlink_in_a_middle_component_or_as_the_master_is_not_followed(unit, clock):
     import os
     import shutil
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.record import Record, RecordImage
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
@@ -1351,7 +1351,7 @@ def test_a_symlink_in_a_middle_component_or_as_the_master_is_not_followed(unit, 
     real_dir = unit.root / unit.real_volume.filename_stem
     # The first volume's captures/ is a symlink to ordinary captures holding twins of its files.
     captures = unit.root / vol["filename_stem"] / "captures"
-    recs = [r for (r,) in unit.db.query(Record.id).filter(Record.collection_id == vol["id"]).all()]
+    recs = [r for (r,) in unit.db.query(Record.id).filter(Record.volume_id == vol["id"]).all()]
     twins = []
     for img in unit.db.query(RecordImage).filter(RecordImage.record_id.in_(recs)).all():
         twin = real_dir / "captures" / Path(img.file_path).name
@@ -1362,12 +1362,12 @@ def test_a_symlink_in_a_middle_component_or_as_the_master_is_not_followed(unit, 
     # The second volume's master is itself a symlink to an ordinary file.
     ordinary = unit.root / "ordinario.jpg"
     ordinary.write_bytes(b"ordinary file")
-    rec2 = unit.db.query(Record.id).filter(Record.collection_id == other["id"]).first()[0]
+    rec2 = unit.db.query(Record.id).filter(Record.volume_id == other["id"]).first()[0]
     master = Path(unit.db.query(RecordImage).filter(RecordImage.record_id == rec2).first().file_path)
     master.unlink()
     os.symlink(ordinary, master)
     for v in (vol, other):
-        assert testing_space.purge_volume(unit.db, _volume_row(unit.db, v["id"])) is True
+        assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, v["id"])) is True
     assert all(t.read_bytes() == b"ordinary twin" for t in twins)
     assert ordinary.read_bytes() == b"ordinary file"
     assert master.is_symlink()
@@ -1377,7 +1377,7 @@ def test_a_symlink_in_a_middle_component_or_as_the_master_is_not_followed(unit, 
 
 @pytest.mark.unit
 def test_ordinary_files_in_a_testing_directory_and_a_stray_file_survive(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.record import Record, RecordImage
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
@@ -1397,14 +1397,14 @@ def test_ordinary_files_in_a_testing_directory_and_a_stray_file_survive(unit, cl
     for path, data in written.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    rec = Record(title="Ordinario", collection_id=unit.real_volume.id, capture_mode="single")
+    rec = Record(title="Ordinario", volume_id=unit.real_volume.id, capture_mode="single")
     unit.db.add(rec)
     unit.db.commit()
     for m, thumb in ((master, base / "thumbnails" / "ordinario_thumb.jpg"), (raw_master, None)):
         unit.db.add(RecordImage(record_id=rec.id, filename=m.name, file_path=str(m),
                                 thumbnail_path=str(thumb) if thumb else None, format="JPG", is_current=True))
     unit.db.commit()
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
     assert all(p.read_bytes() == d for p, d in written.items())
     assert base.is_dir()
     [(level, detail)] = _left_rows(unit.db)
@@ -1429,7 +1429,7 @@ def test_clear_leaves_an_unmapped_directory_in_the_project_namespace_byte_for_by
 
 @pytest.mark.unit
 def test_a_testing_image_outside_every_testing_directory_is_left_and_the_tree_removed(unit, clock):
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.record import Record, RecordImage
     project = unit.project()
     vol = unit.volume(project_id=project["id"])
@@ -1441,7 +1441,7 @@ def test_a_testing_image_outside_every_testing_directory_is_left_and_the_tree_re
     img = unit.db.query(RecordImage).filter(RecordImage.record_id == rec).first()
     img.file_path = str(outside)
     unit.db.commit()
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, vol["id"])) is True
     assert outside.read_bytes() == b"outside"
     assert any(str(outside) in d for _, d in _left_rows(unit.db))
     _testing_rows_gone(unit.db, tables, [vol["id"]])
@@ -1450,7 +1450,7 @@ def test_a_testing_image_outside_every_testing_directory_is_left_and_the_tree_re
 @pytest.mark.unit
 def test_every_companion_of_a_testing_capture_is_gone_after_a_purge(unit, clock):
     """The enumeration is complete: dual, single, RAW (preview sidecar) and upload, each with its manifest line."""
-    from app.core import testing_space
+    from app.core import testing_space_purge
     from app.models.record import RecordImage
     project = unit.project()
     top = unit.volume(project_id=project["id"])
@@ -1469,7 +1469,7 @@ def test_every_companion_of_a_testing_capture_is_gone_after_a_purge(unit, clock)
     jpeg.with_suffix(".raw").write_bytes(b"raw buffer")
     stems = (top["filename_stem"], sub["filename_stem"])
     assert any((unit.root / stems[0] / "previews").iterdir())
-    assert testing_space.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
+    assert testing_space_purge.purge_volume(unit.db, _volume_row(unit.db, top["id"])) is True
     for stem in stems:
         assert not os.path.lexists(unit.root / stem), sorted(str(p) for p in (unit.root / stem).rglob("*"))
     assert _left_rows(unit.db) == []
@@ -1530,13 +1530,13 @@ def test_a_testing_rows_delete_never_unlinks_an_ordinary_file(unit, clock, route
 @pytest.mark.unit
 @pytest.mark.parametrize("route", ["record", "image"])
 def test_an_ordinary_rows_delete_never_reaches_the_testing_check(unit, clock, monkeypatch, route):
-    from app.core import testing_space
+    from app.core import testing_space_files
     from app.models.record import RecordImage
 
     def refuse(*args, **kwargs):
         raise AssertionError("an ordinary delete reached the testing check")
 
-    monkeypatch.setattr(testing_space, "_testing_place", refuse)
+    monkeypatch.setattr(testing_space_files, "_testing_place", refuse)
     img = unit.db.query(RecordImage).filter(RecordImage.record_id == unit.real_record_id).first()
     master = Path(img.file_path)
     path = f"/records/{unit.real_record_id}" if route == "record" else f"/records/images/{img.id}"

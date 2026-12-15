@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """NEH-260: two ways round the handover rule. Neither needs a race.
 
-  1. Taking a handover back applies to a whole collection and never to one
+  1. Taking a handover back applies to a whole volume and never to one
      record, so a reviewer cannot have a single item pulled out from under
-     them. Moving a record between collections therefore checks its status:
-     without the check, three ordinary calls (move R into collection B, take B
+     them. Moving a record between volumes therefore checks its status:
+     without the check, three ordinary calls (move R into volume B, take B
      back, move R home) return R to the operator while its siblings stay in
      the queue.
   2. Exporting is a request and then a worker. The worker reloads the records
-     and checks the workflow state again: a collection taken back in between
+     and checks the workflow state again: a volume taken back in between
      must not export with bag metadata that describes the work as `captured`.
 
 Run with: python -m pytest tests/unit/test_handover_boundaries.py
@@ -43,9 +43,9 @@ def _project(db_session, name="P"):
     return proj
 
 
-def _collection(db_session, name):
-    from app.models.collection import Collection
-    col = Collection(name=name, project_id=_project(db_session).id)
+def _volume(db_session, name):
+    from app.models.volume import Volume
+    col = Volume(name=name, project_id=_project(db_session).id)
     db_session.add(col)
     db_session.commit()
     db_session.refresh(col)
@@ -54,7 +54,7 @@ def _collection(db_session, name):
 
 def _record(db_session, col, status="captured", name="f.jpg", with_image=True):
     from app.models.record import Record, RecordImage
-    rec = Record(title=name, collection_id=col.id, status=status, capture_mode="single")
+    rec = Record(title=name, volume_id=col.id, status=status, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.refresh(rec)
@@ -73,54 +73,54 @@ def _record(db_session, col, status="captured", name="f.jpg", with_image=True):
 
 @pytest.mark.unit
 def test_a_captured_record_can_be_moved(client, db_session):
-    a, b = _collection(db_session, "A"), _collection(db_session, "B")
+    a, b = _volume(db_session, "A"), _volume(db_session, "B")
     rec = _record(db_session, a)
     api = _client_as(client, "op", "operator")
 
-    resp = api.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    resp = api.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert resp.status_code == 200, resp.text
     db_session.refresh(rec)
-    assert rec.collection_id == b.id
+    assert rec.volume_id == b.id
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("status", ["in_review", "approved", "rejected"])
 def test_a_handed_over_record_cannot_be_moved(client, db_session, status):
-    a, b = _collection(db_session, "A"), _collection(db_session, "B")
+    a, b = _volume(db_session, "A"), _volume(db_session, "B")
     rec = _record(db_session, a, status=status)
     api = _client_as(client, "op", "operator")
 
-    resp = api.patch(f"/records/{rec.id}", json={"collection_id": b.id})
+    resp = api.patch(f"/records/{rec.id}", json={"volume_id": b.id})
     assert resp.status_code == 409, resp.text
     db_session.refresh(rec)
-    assert rec.collection_id == a.id, "the move must not have happened"
+    assert rec.volume_id == a.id, "the move must not have happened"
 
 
 @pytest.mark.unit
 def test_the_three_call_sequence_no_longer_withdraws_one_record(client, db_session):
     """The three-call sequence, end to end: it fails at the first step."""
-    a, b = _collection(db_session, "A"), _collection(db_session, "B")
+    a, b = _volume(db_session, "A"), _volume(db_session, "B")
     r = _record(db_session, a, name="r.jpg")
     s = _record(db_session, a, name="s.jpg")
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{a.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{a.id}/promote").status_code == 200
     db_session.refresh(r)
     db_session.refresh(s)
     assert (r.status, s.status) == ("in_review", "in_review")
 
     # Step one of the sequence.
-    assert api.patch(f"/records/{r.id}", json={"collection_id": b.id}).status_code == 409
+    assert api.patch(f"/records/{r.id}", json={"volume_id": b.id}).status_code == 409
     db_session.refresh(r)
     db_session.refresh(s)
     assert (r.status, s.status) == ("in_review", "in_review")
-    assert r.collection_id == a.id
+    assert r.volume_id == a.id
 
 
 @pytest.mark.unit
 def test_cataloguing_a_record_under_review_is_still_allowed(client, db_session):
     """Only a move is refused. Retitling a queued record is ordinary work."""
-    a = _collection(db_session, "A")
+    a = _volume(db_session, "A")
     rec = _record(db_session, a, status="in_review")
     api = _client_as(client, "op", "operator")
 
@@ -139,14 +139,14 @@ def test_resending_the_same_parent_is_not_a_move(client, db_session):
     after validation, as would every other case in this file, so the parent
     and the status are checked as well.
     """
-    a = _collection(db_session, "A")
+    a = _volume(db_session, "A")
     rec = _record(db_session, a, status="in_review")
     api = _client_as(client, "op", "operator")
 
-    resp = api.patch(f"/records/{rec.id}", json={"collection_id": a.id})
+    resp = api.patch(f"/records/{rec.id}", json={"volume_id": a.id})
     assert resp.status_code == 200, resp.text
     db_session.refresh(rec)
-    assert rec.collection_id == a.id, "the parent must be exactly where it was"
+    assert rec.volume_id == a.id, "the parent must be exactly where it was"
     assert rec.project_id is None
     assert rec.status == "in_review", "and nothing else may have moved either"
 
@@ -158,10 +158,10 @@ def test_resending_the_same_parent_is_not_a_move(client, db_session):
 @pytest.mark.unit
 def test_attaching_a_queued_record_to_a_project_is_refused(client, db_session):
     """POST /projects/{id}/add_record/{rec} sets project_id and nulls
-    collection_id, which is a move, so it is refused for a handed-over record
+    volume_id, which is a move, so it is refused for a handed-over record
     like any other move.
     """
-    a = _collection(db_session, "A")
+    a = _volume(db_session, "A")
     rec = _record(db_session, a, status="in_review")
     proj = _project(db_session)
     api = _client_as(client, "op", "operator")
@@ -169,13 +169,13 @@ def test_attaching_a_queued_record_to_a_project_is_refused(client, db_session):
     resp = api.post(f"/projects/{proj.id}/add_record/{rec.id}")
     assert resp.status_code == 409, resp.text
     db_session.refresh(rec)
-    assert rec.collection_id == a.id
+    assert rec.volume_id == a.id
     assert rec.project_id is None
 
 
 @pytest.mark.unit
 def test_attaching_a_captured_record_to_a_project_is_allowed(client, db_session):
-    a = _collection(db_session, "A")
+    a = _volume(db_session, "A")
     rec = _record(db_session, a)
     proj = _project(db_session)
     api = _client_as(client, "op", "operator")
@@ -184,7 +184,7 @@ def test_attaching_a_captured_record_to_a_project_is_allowed(client, db_session)
     assert resp.status_code == 200, resp.text
     db_session.refresh(rec)
     assert rec.project_id == proj.id
-    assert rec.collection_id is None
+    assert rec.volume_id is None
 
 
 @pytest.mark.unit
@@ -208,37 +208,37 @@ def test_detaching_a_queued_record_from_a_project_is_refused(client, db_session)
 @pytest.mark.unit
 def test_the_two_call_project_sequence_no_longer_withdraws_one_record(client, db_session):
     """Attach S to a project, then take A back: the handover comes back whole."""
-    a = _collection(db_session, "A")
+    a = _volume(db_session, "A")
     r = _record(db_session, a, name="r.jpg")
     s_rec = _record(db_session, a, name="s.jpg")
     proj = _project(db_session)
     api = _client_as(client, "op", "operator")
 
-    assert api.post(f"/collections/{a.id}/promote").status_code == 200
+    assert api.post(f"/volumes/{a.id}/promote").status_code == 200
 
     assert api.post(f"/projects/{proj.id}/add_record/{s_rec.id}").status_code == 409
-    assert api.post(f"/collections/{a.id}/take-back").status_code == 200
+    assert api.post(f"/volumes/{a.id}/take-back").status_code == 200
 
     db_session.refresh(r)
     db_session.refresh(s_rec)
     assert (r.status, s_rec.status) == ("captured", "captured"), \
         "the whole handover comes back, or none of it"
-    assert s_rec.collection_id == a.id
+    assert s_rec.volume_id == a.id
 
 
 # ---------------------------------------------------------------------------
-# The export worker: an emptied collection
+# The export worker: an emptied volume
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
-def test_an_emptied_collection_is_refused_by_the_worker(db_session):
-    """The request refuses an empty collection, and so does the worker."""
+def test_an_emptied_volume_is_refused_by_the_worker(db_session):
+    """The request refuses an empty volume, and so does the worker."""
     from app.core.export_jobs import ExportError, ExportJob
     from app.core.export_service import _do_export, workflow_blockers
 
-    assert workflow_blockers([])[0] == "Collection has no records to export."
+    assert workflow_blockers([])[0] == "Volume has no records to export."
 
-    col = _collection(db_session, "A")
+    col = _volume(db_session, "A")
     job = ExportJob(col.id)
     with pytest.raises(ExportError) as excinfo:
         _do_export(db_session, job, col.id)
@@ -246,22 +246,22 @@ def test_an_emptied_collection_is_refused_by_the_worker(db_session):
 
 
 # ---------------------------------------------------------------------------
-# Moving a whole collection's records
+# Moving a whole volume's records
 # ---------------------------------------------------------------------------
 
 @pytest.mark.unit
 def test_move_records_refuses_a_handed_over_set(client, db_session):
-    a, b = _collection(db_session, "A"), _collection(db_session, "B")
+    a, b = _volume(db_session, "A"), _volume(db_session, "B")
     captured = _record(db_session, a, name="wip.jpg")
     queued = _record(db_session, a, status="in_review", name="queued.jpg")
     api = _client_as(client, "op", "operator")
 
-    resp = api.post(f"/collections/{a.id}/move-records?target_collection_id={b.id}")
+    resp = api.post(f"/volumes/{a.id}/move-records?target_volume_id={b.id}")
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["blocking_record_ids"] == [queued.id]
     for rec in (captured, queued):
         db_session.refresh(rec)
-        assert rec.collection_id == a.id, "all or nothing"
+        assert rec.volume_id == a.id, "all or nothing"
 
 
 # ---------------------------------------------------------------------------
@@ -290,13 +290,13 @@ def test_the_workflow_gate_reports_handover_before_approval():
 
 
 @pytest.mark.unit
-def test_the_worker_refuses_a_collection_taken_back_after_the_request(db_session, tmp_path):
+def test_the_worker_refuses_a_volume_taken_back_after_the_request(db_session, tmp_path):
     """Request while approved, take back, let the worker run: the worker
     refuses rather than build a bag whose metadata says `captured`."""
     from app.core.export_jobs import ExportError, ExportJob
     from app.core.export_service import _do_export
 
-    col = _collection(db_session, "A")
+    col = _volume(db_session, "A")
     rec = _record(db_session, col, status="approved", name="ok.jpg")
 
     # What the take-back does, after the request-time gate has already passed.

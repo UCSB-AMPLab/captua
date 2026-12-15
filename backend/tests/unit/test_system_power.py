@@ -52,8 +52,8 @@ def test_power_rejects_invalid_action(power_client):
 @pytest.mark.unit
 def test_power_returns_501_when_helper_missing(power_client, monkeypatch):
     """On a host without the helper we refuse honestly with 501, not a fake 200."""
-    import app.api.system as system
-    monkeypatch.setattr(system.os.path, "exists", lambda p: False)
+    import app.api.system_power as system_power
+    monkeypatch.setattr(system_power.os.path, "exists", lambda p: False)
 
     resp = power_client.post("/system/power", json={"action": "poweroff"})
     assert resp.status_code == 501
@@ -73,10 +73,10 @@ def test_power_poweroff_success(power_client, monkeypatch):
     dispatched via subprocess in the background task (not synchronously),
     with stdin closed so sudo can never sit waiting for a password."""
     import subprocess as real_subprocess
-    import app.api.system as system
+    import app.api.system_power as system_power
 
-    monkeypatch.setattr(system.shutil, "which", lambda name: "/usr/bin/sudo")
-    monkeypatch.setattr(system.os.path, "exists", lambda p: True)
+    monkeypatch.setattr(system_power.shutil, "which", lambda name: "/usr/bin/sudo")
+    monkeypatch.setattr(system_power.os.path, "exists", lambda p: True)
 
     calls = []
 
@@ -84,7 +84,7 @@ def test_power_poweroff_success(power_client, monkeypatch):
         calls.append((cmd, kwargs))
         return _Result(0)
 
-    monkeypatch.setattr(system.subprocess, "run", fake_run)
+    monkeypatch.setattr(system_power.subprocess, "run", fake_run)
 
     logged = {}
 
@@ -109,20 +109,20 @@ def test_power_poweroff_success(power_client, monkeypatch):
     # TestClient runs background tasks after the response; the helper was called.
     assert calls, "background task should have invoked the helper"
     cmd, kwargs = calls[-1]
-    assert cmd == ["sudo", system.HELPER, "poweroff"]
+    assert cmd == ["sudo", system_power.HELPER, "poweroff"]
     assert kwargs.get("stdin") == real_subprocess.DEVNULL
 
 
 @pytest.mark.unit
 def test_power_reboot_success(power_client, monkeypatch):
     """Reboot path returns the reboot message and dispatches `reboot`."""
-    import app.api.system as system
+    import app.api.system_power as system_power
 
-    monkeypatch.setattr(system.shutil, "which", lambda name: "/usr/bin/sudo")
-    monkeypatch.setattr(system.os.path, "exists", lambda p: True)
+    monkeypatch.setattr(system_power.shutil, "which", lambda name: "/usr/bin/sudo")
+    monkeypatch.setattr(system_power.os.path, "exists", lambda p: True)
 
     calls = []
-    monkeypatch.setattr(system.subprocess, "run",
+    monkeypatch.setattr(system_power.subprocess, "run",
                         lambda cmd, **k: calls.append(cmd) or _Result(0))
 
     import app.core.audit as audit
@@ -132,7 +132,7 @@ def test_power_reboot_success(power_client, monkeypatch):
 
     assert resp.status_code == 200
     assert "restart" in resp.json()["message"]
-    assert calls[-1] == ["sudo", system.HELPER, "reboot"]
+    assert calls[-1] == ["sudo", system_power.HELPER, "reboot"]
 
 
 @pytest.mark.unit
@@ -140,12 +140,13 @@ def test_power_helper_failure_is_logged(power_client, monkeypatch):
     """A non-zero exit from the helper is not silent: the background task logs
     the return code and stderr via logger.error (there is no client left to
     inform, so logging is the only diagnostic channel)."""
-    import app.api.system as system
+    import app.api.system_access as system_access
+    import app.api.system_power as system_power
 
-    monkeypatch.setattr(system.shutil, "which", lambda name: "/usr/bin/sudo")
-    monkeypatch.setattr(system.os.path, "exists", lambda p: True)
+    monkeypatch.setattr(system_power.shutil, "which", lambda name: "/usr/bin/sudo")
+    monkeypatch.setattr(system_power.os.path, "exists", lambda p: True)
     monkeypatch.setattr(
-        system.subprocess, "run",
+        system_power.subprocess, "run",
         lambda cmd, **k: _Result(1, stderr="sudo: not permitted by sudoers"),
     )
 
@@ -153,7 +154,7 @@ def test_power_helper_failure_is_logged(power_client, monkeypatch):
     monkeypatch.setattr(audit, "log_event", lambda db, **k: None)
 
     errors = []
-    monkeypatch.setattr(system.logger, "error",
+    monkeypatch.setattr(system_access.logger, "error",
                         lambda msg, *args: errors.append(msg % args))
 
     resp = power_client.post("/system/power", json={"action": "poweroff"})

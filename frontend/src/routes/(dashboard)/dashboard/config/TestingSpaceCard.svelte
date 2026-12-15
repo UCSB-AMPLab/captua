@@ -49,11 +49,12 @@
 	// being captured into, that those were left. Focus goes to Cancel when the
 	// confirmation opens and back to the clear button when it closes.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount, tick } from 'svelte';
-	import { m, locale } from '$lib/i18n';
+	import { m } from '$lib/i18n';
 	import { systemApi, type TestingCleared, type TestingSpace } from '$lib/api';
+	import { testingCardRefusalText, testingClearErrorText } from '$lib/testing-space';
 
 	const USERNAME_MAX = 150;
 	const DAYS_MIN = 1;
@@ -108,32 +109,6 @@
 		if (!next.enabled) confirmingOff = false;
 	}
 
-	// The message for a refusal code, or the generic line.
-	function refusalText(err: unknown): string {
-		const detail =
-			typeof err === 'object' && err !== null ? (err as { detail?: unknown }).detail : null;
-		const code =
-			typeof detail === 'object' && detail !== null ? (detail as { code?: unknown }).code : null;
-		switch (code) {
-			case 'account_required':
-				return $m.testing_err_account_required;
-			case 'space_off':
-				return $m.testing_err_space_off;
-			case 'username_taken':
-				return $m.testing_err_username_taken;
-			case 'account_exists':
-				return $m.testing_err_account_exists;
-			case 'no_testing_account':
-				return $m.testing_err_no_account;
-			case 'password_empty':
-				return $m.testing_err_password_empty;
-			case 'password_invalid':
-				return $m.testing_err_password_invalid;
-			default:
-				return $m.testing_err_generic;
-		}
-	}
-
 	function checkUsername(value: string): string | null {
 		const trimmed = value.trim();
 		return trimmed.length < 1 || trimmed.length > USERNAME_MAX ? null : trimmed;
@@ -169,25 +144,46 @@
 			saved = true;
 		} catch (err) {
 			failed = true;
-			error = refusalText(err);
-			try {
-				show(await systemApi.getTesting(), false);
-			} catch {
-				info = null;
-				loadFailed = true;
-			}
+			error = testingCardRefusalText(err, $m);
+			await readBack();
 		} finally {
 			password = '';
 			newPassword = '';
 			busy = false;
 		}
 		await tick();
-		// A switch-off whose answer was lost, read back as off, ends at Switch on too.
-		const lostOff = failed && wasConfirmingOff && !!info && !info.enabled;
+		focusAfterSend(focusTarget(failed, wasConfirmingOff, opts.after), origin);
+	}
+
+	// Where the focus goes after a request: the control the request names
+	// when it succeeded. A switch-off whose answer was lost, read back as
+	// off, ends at Switch on too.
+	function focusTarget(
+		failed: boolean,
+		wasConfirmingOff: boolean,
+		after: After | undefined
+	): After {
+		if (!failed) return after ?? null;
+		return wasConfirmingOff && !!info && !info.enabled ? 'switch-on-control' : null;
+	}
+
+	// The state the backend holds, read after a failed request; a failed read shows the load failure.
+	async function readBack() {
+		try {
+			show(await systemApi.getTesting(), false);
+		} catch {
+			info = null;
+			loadFailed = true;
+		}
+	}
+
+	// The focus after a request: on the control `after` names, or back where
+	// it was when nothing else has it.
+	function focusAfterSend(after: After, origin: HTMLElement | null) {
 		const target =
-			lostOff || (!failed && opts.after === 'switch-on-control')
+			after === 'switch-on-control'
 				? switchOnBtn
-				: !failed && opts.after === 'switch-off-control'
+				: after === 'switch-off-control'
 					? switchOffBtn
 					: null;
 		if (target) target.focus();
@@ -245,37 +241,18 @@
 		try {
 			cleared = await systemApi.clearTesting();
 		} catch (err) {
-			const detail =
-				typeof err === 'object' && err !== null
-					? (err as { status?: unknown; detail?: unknown })
-					: null;
-			const code =
-				typeof detail?.detail === 'object' && detail.detail !== null
-					? (detail.detail as { code?: unknown }).code
-					: null;
-			// A purge already under way (409 testing_purge_running) has its own line.
-			error =
-				detail?.status === 409 && code === 'testing_purge_running'
-					? $m.testing_err_purge_running
-					: $m.testing_err_clear;
+			error = testingClearErrorText(err, $m);
 		}
-		try {
-			show(await systemApi.getTesting(), false);
-		} catch {
-			info = null;
-			loadFailed = true;
-		}
+		await readBack();
 		busy = false;
 		confirmingClear = false;
 		await tick();
 		clearBtn?.focus();
 	}
 
-	// The free space beside the reserve, in the interface's locale.
+	// The free space beside the reserve; the catalogue writes the figure in its language.
 	function freeText(gb: number | null | undefined): string {
-		return typeof gb === 'number'
-			? $m.testing_reserve_free(gb.toLocaleString($locale === 'es' ? 'es-CO' : 'en-US'))
-			: $m.testing_reserve_free_unknown;
+		return typeof gb === 'number' ? $m.testing_reserve_free(gb) : $m.testing_reserve_free_unknown;
 	}
 
 	// First switch-on, with no account: username, password and term.
@@ -349,46 +326,68 @@
 	}
 </script>
 
-<p class="t-desc">{$m.testing_desc}</p>
+<p class="t-desc s-routes-dashboard-config-testing-space-card">{$m.testing_desc}</p>
 
-<div class="t-card">
+<div class="t-card s-routes-dashboard-config-testing-space-card">
 	{#if !info}
 		{#if loadFailed}
-			<p class="t-error" role="alert">{$m.testing_err_load}</p>
+			<p class="t-error s-routes-dashboard-config-testing-space-card" role="alert">
+				{$m.testing_err_load}
+			</p>
 		{:else}
-			<p class="t-muted">{$m.common_loading_ellipsis}</p>
+			<p class="t-muted s-routes-dashboard-config-testing-space-card">
+				{$m.common_loading_ellipsis}
+			</p>
 		{/if}
 	{:else}
-		<div class="t-facts">
-			<div class="t-fact">
-				<span class="t-label">{$m.testing_state_label}</span>
-				<span class="t-value">{info.enabled ? $m.testing_state_on : $m.testing_state_off}</span>
+		<div class="t-facts s-routes-dashboard-config-testing-space-card">
+			<div class="t-fact s-routes-dashboard-config-testing-space-card">
+				<span class="t-label s-routes-dashboard-config-testing-space-card"
+					>{$m.testing_state_label}</span
+				>
+				<span class="t-value s-routes-dashboard-config-testing-space-card"
+					>{info.enabled ? $m.testing_state_on : $m.testing_state_off}</span
+				>
 			</div>
-			<div class="t-fact">
-				<span class="t-label">{$m.testing_account_label}</span>
-				<span class="t-value">{info.username ?? $m.testing_account_none}</span>
+			<div class="t-fact s-routes-dashboard-config-testing-space-card">
+				<span class="t-label s-routes-dashboard-config-testing-space-card"
+					>{$m.testing_account_label}</span
+				>
+				<span class="t-value s-routes-dashboard-config-testing-space-card"
+					>{info.username ?? $m.testing_account_none}</span
+				>
 			</div>
 		</div>
-		<p class="t-muted">{$m.testing_counts(info.projects, info.volumes)}</p>
+		<p class="t-muted s-routes-dashboard-config-testing-space-card">
+			{$m.testing_counts(info.projects, info.volumes)}
+		</p>
 
 		{#if error}
-			<p class="t-error" role="alert">{error}</p>
+			<p class="t-error s-routes-dashboard-config-testing-space-card" role="alert">{error}</p>
 		{:else if cleared}
-			<p class="t-muted" role="status">
+			<p class="t-muted s-routes-dashboard-config-testing-space-card" role="status">
 				{$m.testing_cleared(cleared.projects, cleared.volumes)}
 				{#if cleared.skipped > 0}{` ${$m.testing_cleared_skipped(cleared.skipped)}`}{/if}
 			</p>
 		{:else if saved}
-			<p class="t-muted" role="status">{$m.testing_saved}</p>
+			<p class="t-muted s-routes-dashboard-config-testing-space-card" role="status">
+				{$m.testing_saved}
+			</p>
 		{/if}
 
 		{#if !hasAccount && !info.enabled}
-			<form class="t-form" onsubmit={submit(createAndSwitchOn)} novalidate>
-				<div class="t-field">
-					<label class="t-label" for="testing-username">{$m.testing_username_label}</label>
+			<form
+				class="t-form s-routes-dashboard-config-testing-space-card"
+				onsubmit={submit(createAndSwitchOn)}
+				novalidate
+			>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label class="t-label s-routes-dashboard-config-testing-space-card" for="testing-username"
+						>{$m.testing_username_label}</label
+					>
 					<input
 						id="testing-username"
-						class="t-input"
+						class="t-input s-routes-dashboard-config-testing-space-card"
 						type="text"
 						autocomplete="username"
 						autocapitalize="none"
@@ -397,22 +396,26 @@
 						disabled={busy}
 					/>
 				</div>
-				<div class="t-field">
-					<label class="t-label" for="testing-password">{$m.testing_password_label}</label>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label class="t-label s-routes-dashboard-config-testing-space-card" for="testing-password"
+						>{$m.testing_password_label}</label
+					>
 					<input
 						id="testing-password"
-						class="t-input"
+						class="t-input s-routes-dashboard-config-testing-space-card"
 						type="password"
 						autocomplete="new-password"
 						bind:value={password}
 						disabled={busy}
 					/>
 				</div>
-				<div class="t-field">
-					<label class="t-label" for="testing-expiry">{$m.testing_expiry_label}</label>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label class="t-label s-routes-dashboard-config-testing-space-card" for="testing-expiry"
+						>{$m.testing_expiry_label}</label
+					>
 					<input
 						id="testing-expiry"
-						class="t-input t-input-short"
+						class="t-input t-input-short s-routes-dashboard-config-testing-space-card"
 						type="text"
 						inputmode="numeric"
 						autocomplete="off"
@@ -420,21 +423,34 @@
 						disabled={busy}
 						aria-describedby="testing-expiry-hint"
 					/>
-					<span class="t-muted" id="testing-expiry-hint">{$m.testing_expiry_hint}</span>
+					<span
+						class="t-muted s-routes-dashboard-config-testing-space-card"
+						id="testing-expiry-hint">{$m.testing_expiry_hint}</span
+					>
 				</div>
-				<div class="t-actions">
-					<button type="submit" class="t-btn-save" disabled={busy}>{$m.testing_switch_on}</button>
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
+					<button
+						type="submit"
+						class="t-btn-save s-routes-dashboard-config-testing-space-card"
+						disabled={busy}>{$m.testing_switch_on}</button
+					>
 				</div>
 			</form>
 		{/if}
 
 		{#if hasAccount && !confirmingOff && !confirmingClear}
-			<form class="t-form" onsubmit={submit(saveTerm)} novalidate>
-				<div class="t-field">
-					<label class="t-label" for="testing-expiry">{$m.testing_expiry_label}</label>
+			<form
+				class="t-form s-routes-dashboard-config-testing-space-card"
+				onsubmit={submit(saveTerm)}
+				novalidate
+			>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label class="t-label s-routes-dashboard-config-testing-space-card" for="testing-expiry"
+						>{$m.testing_expiry_label}</label
+					>
 					<input
 						id="testing-expiry"
-						class="t-input t-input-short"
+						class="t-input t-input-short s-routes-dashboard-config-testing-space-card"
 						type="text"
 						inputmode="numeric"
 						autocomplete="off"
@@ -442,18 +458,25 @@
 						disabled={busy}
 						aria-describedby="testing-expiry-hint"
 					/>
-					<span class="t-muted" id="testing-expiry-hint">{$m.testing_expiry_hint}</span>
+					<span
+						class="t-muted s-routes-dashboard-config-testing-space-card"
+						id="testing-expiry-hint">{$m.testing_expiry_hint}</span
+					>
 				</div>
-				<div class="t-actions">
-					<button type="submit" class="t-btn-ghost" disabled={busy}>{$m.testing_term_save}</button>
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
+					<button
+						type="submit"
+						class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
+						disabled={busy}>{$m.testing_term_save}</button
+					>
 				</div>
 			</form>
 
 			{#if !info.enabled}
-				<div class="t-actions">
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
 					<button
 						type="button"
-						class="t-btn-save"
+						class="t-btn-save s-routes-dashboard-config-testing-space-card"
 						bind:this={switchOnBtn}
 						onclick={switchOn}
 						disabled={busy}>{$m.testing_switch_on}</button
@@ -461,12 +484,19 @@
 				</div>
 			{/if}
 
-			<form class="t-form" onsubmit={submit(rename)} novalidate>
-				<div class="t-field">
-					<label class="t-label" for="testing-new-username">{$m.testing_new_username_label}</label>
+			<form
+				class="t-form s-routes-dashboard-config-testing-space-card"
+				onsubmit={submit(rename)}
+				novalidate
+			>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label
+						class="t-label s-routes-dashboard-config-testing-space-card"
+						for="testing-new-username">{$m.testing_new_username_label}</label
+					>
 					<input
 						id="testing-new-username"
-						class="t-input"
+						class="t-input s-routes-dashboard-config-testing-space-card"
 						type="text"
 						autocomplete="off"
 						autocapitalize="none"
@@ -475,50 +505,74 @@
 						disabled={busy}
 					/>
 				</div>
-				<div class="t-actions">
-					<button type="submit" class="t-btn-ghost" disabled={busy}>{$m.testing_rename}</button>
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
+					<button
+						type="submit"
+						class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
+						disabled={busy}>{$m.testing_rename}</button
+					>
 				</div>
 			</form>
 
-			<form class="t-form" onsubmit={submit(setPassword)} novalidate>
-				<div class="t-field">
-					<label class="t-label" for="testing-account-username">{$m.testing_account_label}</label>
+			<form
+				class="t-form s-routes-dashboard-config-testing-space-card"
+				onsubmit={submit(setPassword)}
+				novalidate
+			>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label
+						class="t-label s-routes-dashboard-config-testing-space-card"
+						for="testing-account-username">{$m.testing_account_label}</label
+					>
 					<input
 						id="testing-account-username"
-						class="t-input"
+						class="t-input s-routes-dashboard-config-testing-space-card"
 						type="text"
 						autocomplete="username"
 						readonly
 						value={info.username ?? ''}
 					/>
 				</div>
-				<div class="t-field">
-					<label class="t-label" for="testing-new-password">{$m.testing_new_password_label}</label>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label
+						class="t-label s-routes-dashboard-config-testing-space-card"
+						for="testing-new-password">{$m.testing_new_password_label}</label
+					>
 					<input
 						id="testing-new-password"
-						class="t-input"
+						class="t-input s-routes-dashboard-config-testing-space-card"
 						type="password"
 						autocomplete="new-password"
 						bind:value={newPassword}
 						disabled={busy}
 					/>
-					<span class="t-muted">{$m.testing_password_signout}</span>
+					<span class="t-muted s-routes-dashboard-config-testing-space-card"
+						>{$m.testing_password_signout}</span
+					>
 				</div>
-				<div class="t-actions">
-					<button type="submit" class="t-btn-ghost" disabled={busy}
-						>{$m.testing_password_set}</button
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
+					<button
+						type="submit"
+						class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
+						disabled={busy}>{$m.testing_password_set}</button
 					>
 				</div>
 			</form>
 		{/if}
 
 		{#if !confirmingOff && !confirmingClear}
-			<form class="t-form" onsubmit={submit(saveReserve)} novalidate>
-				<div class="t-field">
-					<label class="t-label" for="testing-reserve">{$m.testing_reserve_label}</label>
+			<form
+				class="t-form s-routes-dashboard-config-testing-space-card"
+				onsubmit={submit(saveReserve)}
+				novalidate
+			>
+				<div class="t-field s-routes-dashboard-config-testing-space-card">
+					<label class="t-label s-routes-dashboard-config-testing-space-card" for="testing-reserve"
+						>{$m.testing_reserve_label}</label
+					>
 					<input
 						id="testing-reserve"
-						class="t-input t-input-short"
+						class="t-input t-input-short s-routes-dashboard-config-testing-space-card"
 						type="text"
 						inputmode="numeric"
 						autocomplete="off"
@@ -526,12 +580,20 @@
 						disabled={busy}
 						aria-describedby="testing-reserve-hint testing-reserve-free"
 					/>
-					<span class="t-muted" id="testing-reserve-hint">{$m.testing_reserve_hint}</span>
-					<span class="t-muted" id="testing-reserve-free">{freeText(info.free_gb)}</span>
+					<span
+						class="t-muted s-routes-dashboard-config-testing-space-card"
+						id="testing-reserve-hint">{$m.testing_reserve_hint}</span
+					>
+					<span
+						class="t-muted s-routes-dashboard-config-testing-space-card"
+						id="testing-reserve-free">{freeText(info.free_gb)}</span
+					>
 				</div>
-				<div class="t-actions">
-					<button type="submit" class="t-btn-ghost" disabled={busy}
-						>{$m.testing_reserve_save}</button
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
+					<button
+						type="submit"
+						class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
+						disabled={busy}>{$m.testing_reserve_save}</button
 					>
 				</div>
 			</form>
@@ -539,30 +601,38 @@
 
 		{#if confirmingClear}
 			<div
-				class="t-notice"
+				class="t-notice s-routes-dashboard-config-testing-space-card"
 				role="group"
 				aria-label={$m.testing_clear}
 				aria-describedby="testing-clear-text"
 			>
-				<p class="t-notice-line" id="testing-clear-text">{$m.testing_clear_confirm_text}</p>
-				<div class="t-actions">
+				<p
+					class="t-notice-line s-routes-dashboard-config-testing-space-card"
+					id="testing-clear-text"
+				>
+					{$m.testing_clear_confirm_text}
+				</p>
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
 					<button
 						type="button"
-						class="t-btn-ghost"
+						class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
 						bind:this={clearCancelBtn}
 						onclick={cancelClear}
 						disabled={busy}>{$m.common_cancel}</button
 					>
-					<button type="button" class="t-btn-danger" onclick={clearSpace} disabled={busy}
-						>{$m.testing_clear_confirm}</button
+					<button
+						type="button"
+						class="t-btn-danger s-routes-dashboard-config-testing-space-card"
+						onclick={clearSpace}
+						disabled={busy}>{$m.testing_clear_confirm}</button
 					>
 				</div>
 			</div>
 		{:else if !confirmingOff}
-			<div class="t-actions">
+			<div class="t-actions s-routes-dashboard-config-testing-space-card">
 				<button
 					type="button"
-					class="t-btn-danger"
+					class="t-btn-danger s-routes-dashboard-config-testing-space-card"
 					bind:this={clearBtn}
 					onclick={askClear}
 					disabled={busy}>{$m.testing_clear}</button
@@ -573,30 +643,38 @@
 		{#if info.enabled && !confirmingClear}
 			{#if confirmingOff}
 				<div
-					class="t-notice"
+					class="t-notice s-routes-dashboard-config-testing-space-card"
 					role="group"
 					aria-label={$m.testing_switch_off}
 					aria-describedby="testing-off-text"
 				>
-					<p class="t-notice-line" id="testing-off-text">{$m.testing_off_confirm_text}</p>
-					<div class="t-actions">
+					<p
+						class="t-notice-line s-routes-dashboard-config-testing-space-card"
+						id="testing-off-text"
+					>
+						{$m.testing_off_confirm_text}
+					</p>
+					<div class="t-actions s-routes-dashboard-config-testing-space-card">
 						<button
 							type="button"
-							class="t-btn-ghost"
+							class="t-btn-ghost s-routes-dashboard-config-testing-space-card"
 							bind:this={cancelBtn}
 							onclick={cancelSwitchOff}
 							disabled={busy}>{$m.common_cancel}</button
 						>
-						<button type="button" class="t-btn-danger" onclick={switchOff} disabled={busy}
-							>{$m.testing_off_confirm}</button
+						<button
+							type="button"
+							class="t-btn-danger s-routes-dashboard-config-testing-space-card"
+							onclick={switchOff}
+							disabled={busy}>{$m.testing_off_confirm}</button
 						>
 					</div>
 				</div>
 			{:else}
-				<div class="t-actions">
+				<div class="t-actions s-routes-dashboard-config-testing-space-card">
 					<button
 						type="button"
-						class="t-btn-danger"
+						class="t-btn-danger s-routes-dashboard-config-testing-space-card"
 						bind:this={switchOffBtn}
 						onclick={askSwitchOff}
 						disabled={busy}>{$m.testing_switch_off}</button
@@ -606,170 +684,3 @@
 		{/if}
 	{/if}
 </div>
-
-<style>
-	/* The tokens and shapes of FisquaLinkCard, beside it on the same page. */
-	.t-desc {
-		margin: -6px 0 14px;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-		max-width: 760px;
-	}
-
-	.t-card {
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		max-width: 860px;
-	}
-
-	.t-muted {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.45;
-	}
-	.t-error {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-error);
-		line-height: 1.45;
-	}
-
-	.t-facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 24px;
-	}
-	.t-fact {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.t-value {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		font-weight: var(--fw-bold);
-	}
-	.t-label {
-		font-size: 11px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.t-form {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.t-field {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		max-width: 420px;
-	}
-	.t-input {
-		min-height: var(--touch-target-min);
-		padding: 0 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-	}
-	.t-input-short {
-		max-width: 120px;
-	}
-
-	.t-notice {
-		padding: 14px 16px;
-		border-radius: var(--radius-md);
-		background-color: var(--color-error-bg);
-		border: 1px solid rgba(214, 103, 74, 0.45);
-		color: var(--color-light);
-		font-size: var(--text-sm);
-		line-height: 1.45;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.t-notice-line {
-		margin: 0;
-	}
-
-	.t-actions {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding-top: 4px;
-	}
-
-	.t-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.t-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.t-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.t-btn-ghost {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.t-btn-ghost:hover:not(:disabled) {
-		color: var(--color-light);
-		border-color: rgba(255, 255, 255, 0.2);
-	}
-	.t-btn-ghost:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.t-btn-danger {
-		min-height: var(--touch-target-min);
-		padding: 0 18px;
-		background: none;
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-		color: var(--color-error);
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-	}
-	.t-btn-danger:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

@@ -5,7 +5,7 @@
 // once, as any dead session is, and the login page shows the confirmation
 // (loginNotice). A wrong current password keeps the dialog open.
 //
-// Version: 0.4.0
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -183,6 +183,99 @@ describe('the form', () => {
 			.element(page.getByRole('alert'))
 			.toHaveTextContent(en.account_password_val_current_required);
 		expect(resets()).toEqual([]);
+	});
+});
+
+// Which field the dialog marks invalid (aria-invalid), after a check before
+// sending or after a refusal; none for a refusal that is not about a field.
+function marked() {
+	const fields: [string, string][] = [
+		['current', en.account_password_current_label],
+		['new', en.account_password_new_label],
+		['repeat', en.account_password_repeat_label]
+	];
+	return fields
+		.filter(
+			([, label]) =>
+				page.getByLabelText(label, { exact: true }).element().getAttribute('aria-invalid') ===
+				'true'
+		)
+		.map(([name]) => name);
+}
+
+describe('the field marked invalid', () => {
+	it('sends nothing for a new password of spaces only, and marks the new password', async () => {
+		serve();
+		signIn('operator');
+		await openDialog();
+		await fill(CURRENT, '         ', '         ');
+		await expect.element(page.getByRole('alert')).toHaveTextContent(en.users_val_password_required);
+		expect(resets()).toEqual([]);
+		expect(marked()).toEqual(['new']);
+	});
+
+	const checks: [string, string, string, string, string[]][] = [
+		['no current password', '', NEW, NEW, ['current']],
+		['a short new password', CURRENT, 'fake-pw', 'fake-pw', ['new']],
+		['a repeat that differs', CURRENT, NEW, NEW + 'x', ['repeat']]
+	];
+	for (const [name, current, next, repeat, fields] of checks) {
+		it(`${name}: marks ${fields.join(', ')}`, async () => {
+			serve();
+			signIn('operator');
+			await openDialog();
+			await fill(current, next, repeat);
+			await expect.element(page.getByRole('alert')).toBeVisible();
+			expect(marked()).toEqual(fields);
+		});
+	}
+
+	const refusals: [string, () => Response, string[]][] = [
+		[
+			'a wrong current password',
+			() => json({ detail: 'Old password incorrect' }, 401),
+			['current']
+		],
+		[
+			'password_too_short',
+			() => json({ detail: { code: 'password_too_short', message: 'x', min_length: 8 } }, 422),
+			['new']
+		],
+		['testing_account', () => json({ detail: { code: 'testing_account', message: 'x' } }, 403), []],
+		['the login throttle', () => json({ detail: 'Too many failed login attempts.' }, 429), []],
+		['a 422', () => json({ detail: [{ type: 'string_type' }] }, 422), []],
+		['a 500', () => json({ detail: 'boom' }, 500), []]
+	];
+	for (const [name, response, fields] of refusals) {
+		it(`refused for ${name}: marks ${fields.join(', ') || 'no field'} and clears every field`, async () => {
+			serve();
+			resetAnswer = response;
+			signIn('operator');
+			await openDialog();
+			await fill(CURRENT, NEW, NEW);
+			await expect.element(page.getByRole('alert')).toBeVisible();
+			expect(marked()).toEqual(fields);
+			for (const label of [
+				en.account_password_current_label,
+				en.account_password_new_label,
+				en.account_password_repeat_label
+			])
+				await expect.element(page.getByLabelText(label, { exact: true })).toHaveValue('');
+		});
+	}
+
+	it('a check after a refusal clears the mark the refusal left', async () => {
+		serve();
+		resetAnswer = () => json({ detail: 'Old password incorrect' }, 401);
+		signIn('operator');
+		await openDialog();
+		await fill(CURRENT, NEW, NEW);
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent(en.account_password_err_wrong_current);
+		await fill(CURRENT, NEW, NEW + 'x');
+		await expect.element(page.getByRole('alert')).toHaveTextContent(en.users_val_password_mismatch);
+		expect(marked()).toEqual(['repeat']);
 	});
 });
 
@@ -392,6 +485,36 @@ describe('success', () => {
 		expect(authStore.getUser()).toEqual(b);
 		expect(get(loginNotice)).toBeNull();
 		expect(sessionRenewals.canStart()).toBe(true);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('a 401 that is not the current password, answered after another person has signed in, ends nothing', async () => {
+		serve();
+		let answer!: (r: Response) => void;
+		resetAnswer = () => new Promise<Response>((resolve) => (answer = resolve));
+		signIn('operator');
+		await openDialog();
+		await fill(CURRENT, NEW, NEW);
+		await expect.poll(() => resets().length).toBe(1);
+
+		await expect(usersApi.me()).rejects.toThrow();
+		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+
+		const b = {
+			id: 31,
+			username: 'otra-persona',
+			email: null,
+			role: 'reviewer' as const,
+			is_active: true
+		};
+		authStore.setSession(b, { signIn: true });
+		sessionRenewals.resume();
+		vi.mocked(goto).mockClear();
+
+		answer(json({ detail: 'Invalid or expired token' }, 401));
+		await new Promise((r) => setTimeout(r, 50));
+		expect(authStore.getUser()).toEqual(b);
+		expect(get(loginNotice)).toBeNull();
 		expect(goto).not.toHaveBeenCalled();
 	});
 

@@ -10,7 +10,7 @@ capture, because nothing it produces could be attributed to a body; and
 neither may a body whose parity another body also claims, because one of the
 two would be filed as the wrong page.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import pytest
@@ -108,7 +108,9 @@ def test_the_shutter_string_reaches_the_library_as_seconds(monkeypatch, tmp_path
     )
 
     assert body.shots[0]["shutter_speed"] == pytest.approx(1 / 250)
-    assert body.shots[0]["market_iso"] == 400
+    # The ISO is the unit's, set on the body when it opens
+    # (test_chdk_a2500_settings.py), not sent with the shot.
+    assert "market_iso" not in body.shots[0]
 
 
 @pytest.mark.unit

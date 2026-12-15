@@ -1,9 +1,14 @@
 // The server renders a page with no language cookie, and the login page, in
 // the unit's language (NEH-336), read from the public status route and kept
 // for a short time so that not every request asks for it. Any failure gives
-// the last language read, or Spanish before any read.
+// the last language read, or Spanish before any read, and so does an answer
+// of another release than this build's.
+//
+// Version: 0.5.0
 import { describe, expect, it, vi } from 'vitest';
 import { createUnitLanguage, pickLocale } from './unit-language';
+import { hasBackendChanged } from '$lib/backend-version';
+import { BACKEND_VERSION_HEADER, INTERFACE_VERSION } from '$lib/interface-version';
 
 function json(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), { status });
@@ -76,5 +81,16 @@ describe('pickLocale', () => {
 		expect(await pickLocale('/dashboard', null, unit)).toBe('en');
 		expect(await pickLocale('/login', 'es', unit)).toBe('en');
 		expect(await pickLocale('/login/', 'es', unit)).toBe('en');
+	});
+});
+
+describe('an answer of another release', () => {
+	it('is not used for the language, and stops nothing on the server', async () => {
+		const response = json({ default_language: 'en' });
+		response.headers.set(BACKEND_VERSION_HEADER, `${INTERFACE_VERSION}-other`);
+		const read = createUnitLanguage({ url: 'u', fetchImpl: async () => response });
+
+		expect(await read()).toBe('es');
+		expect(hasBackendChanged()).toBe(false);
 	});
 });

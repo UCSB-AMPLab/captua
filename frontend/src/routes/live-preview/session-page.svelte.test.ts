@@ -13,7 +13,7 @@ vi.mock('$app/navigation', () => ({ goto: gotoMock }));
 vi.mock('$app/stores', () => ({
 	page: {
 		subscribe(run: (value: { url: URL }) => void) {
-			run({ url: new URL('http://localhost/live-preview?projectId=2&collectionId=9') });
+			run({ url: new URL('http://localhost/live-preview?projectId=2&volumeId=9') });
 			return () => {};
 		}
 	}
@@ -58,7 +58,7 @@ function serve(me: () => Response) {
 				prerequisites: { backup: [], fisqua: [] }
 			});
 		}
-		if (path.endsWith('/collections/9')) {
+		if (path.endsWith('/volumes/9')) {
 			return json({
 				id: 9,
 				name: 'Tomo 17',
@@ -91,7 +91,7 @@ describe('capture screen with no saved user', () => {
 		serve(() => json(operator));
 		const screen = render(LivePreview);
 		await expect
-			.poll(() => screen.container.querySelector('.bc-collection')?.textContent ?? '')
+			.poll(() => screen.container.querySelector('.bc-volume')?.textContent ?? '')
 			.toContain('Tomo 17');
 		expect(authStore.getUser()).toEqual(operator);
 		expect(gotoMock).not.toHaveBeenCalledWith('/login');
@@ -118,7 +118,7 @@ describe('capture screen with a saved user', () => {
 		serve(() => json(operator));
 		const screen = render(LivePreview);
 		await expect
-			.poll(() => screen.container.querySelector('.bc-collection')?.textContent ?? '')
+			.poll(() => screen.container.querySelector('.bc-volume')?.textContent ?? '')
 			.toContain('Tomo 17');
 		expect(paths.some((p) => p.endsWith('/users/me'))).toBe(false);
 		expect(gotoMock).not.toHaveBeenCalledWith('/login');

@@ -4,7 +4,7 @@
 // of the approved table, and the singular of each count written in the same
 // words as its plural.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';
@@ -342,7 +342,7 @@ const TABLE: [string, (string | number)[], string, string][] = [
 	[
 		'adopt_closed_line',
 		['Destino B'],
-		'Captua movió las capturas de este volumen a Destino B. En este volumen ya no se pueden tomar capturas nuevas. Se puede eliminar.',
+		'Captua movió las capturas de este volumen a Destino B. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.',
 		"Captua moved this volume's captures into Destino B. No new captures can be taken in it, and it can be deleted."
 	],
 	[
@@ -350,6 +350,25 @@ const TABLE: [string, (string | number)[], string, string][] = [
 		[],
 		'Captua movió las capturas de este volumen a otro volumen, así que en este ya no se puede capturar nada más.',
 		"Captua moved this volume's captures into another volume, so nothing more can be captured in it."
+	],
+	// The closed volume naming the volume its captures went into (NEH-424).
+	[
+		'adopt_closed_line_deleted',
+		[],
+		'Captua movió las capturas de este volumen a otro, que después se eliminó. En este volumen ya no se pueden tomar capturas nuevas, y ya se puede eliminar.',
+		"Captua moved this volume's captures into another volume, which has since been deleted. No new captures can be taken in it, and it can be deleted."
+	],
+	[
+		'adopt_closed_refusal_into',
+		['Destino B'],
+		'Captua movió las capturas de este volumen a Destino B, así que en este ya no se puede capturar nada más.',
+		"Captua moved this volume's captures into Destino B, so nothing more can be captured in it."
+	],
+	[
+		'adopt_closed_refusal_deleted',
+		[],
+		'Captua movió las capturas de este volumen a otro, que después se eliminó, así que en este ya no se puede capturar nada más.',
+		"Captua moved this volume's captures into another volume, which has since been deleted, so nothing more can be captured in it."
 	],
 	[
 		'unsettled_heading',

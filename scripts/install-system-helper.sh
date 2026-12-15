@@ -1,11 +1,15 @@
 #!/bin/bash
-# install-system-helper.sh — install the scoped privileged helper and its
-# single sudoers entry. Idempotent: safe to re-run.
+# install-system-helper.sh — install the privileged helper and the sudoers
+# entry through which the backend runs it. Idempotent: safe to re-run.
 #
-# The sudoers entry allows exactly one command, /usr/local/bin/captua-system-helper,
-# which validates its arguments and confines all effects to /var/lib/captua/mounts,
-# rather than open-ended NOPASSWD mount/umount/mkdir/chown, each of which is a
-# root escalation primitive (see the threat model in captua-system-helper).
+# The sudoers entry lets pi run /usr/local/bin/captua-system-helper as root
+# without a password. The helper validates its arguments and confines all
+# effects to /var/lib/captua/mounts, and the backend runs mount, umount, mkdir
+# and chown only through it, so the values in a request to the backend cannot
+# make the unit mount or chown an arbitrary path (see the threat model in
+# captua-system-helper). The entry does not limit pi: units keep the
+# passwordless sudo for every command that Raspberry Pi OS gives pi, so code
+# already running as pi can act as root without the helper.
 #
 # It also installs the update page the helper serves during an update
 # (scripts/update-page) into /usr/local/share/captua-update-page, and the
@@ -37,23 +41,28 @@ echo "  $HELPER_DST  ✓"
 echo "→ Enforcing root-owned mounts root..."
 # OWNERSHIP INVARIANT: /var/lib/captua/mounts must be root-owned, mode 0755,
 # with the helper as the only writer beneath it. If it were pi-writable, a
-# local pi process could swap a validated mountpoint for a symlink between
-# the helper's realpath check and mount(8) (TOCTOU) and redirect the mount
-# anywhere. This runs after setup.sh's blanket chown of /var/lib/captua
-# (section 2b follows section 2), so it wins. The backend must not create
+# validated mountpoint could be swapped for a symlink between the helper's
+# realpath check and mount(8) (TOCTOU), and the helper would mount the drive
+# wherever the symlink leads. Root ownership keeps what the helper validated
+# the same as what it acts on, for the arguments the backend passes; it does
+# not hold back code already running as pi, which has sudo for every command
+# and so is already root. This runs after setup.sh's blanket chown of
+# /var/lib/captua (section 2b follows section 2), so it wins. The backend must not create
 # or remove anything under this directory — the helper owns that lifecycle.
 install -d -o root -g root -m 0755 /var/lib/captua/mounts
 echo "  /var/lib/captua/mounts (root:root 0755)  ✓"
 
-echo "→ Configuring scoped sudoers rule..."
+echo "→ Configuring the sudoers rule for the helper..."
 # Write to a temp file and validate with visudo BEFORE moving into place. A
 # malformed file in /etc/sudoers.d bricks sudo for the whole machine, so this
 # check is non-negotiable.
 SUDOERS_TMP="$(mktemp)"
 trap 'rm -f "$SUDOERS_TMP"' EXIT
 cat > "$SUDOERS_TMP" << 'EOF'
-# Digitization Toolkit — single scoped entry point for privileged operations.
-# The helper validates devices and confines paths to /var/lib/captua/mounts.
+# Digitization Toolkit — the backend's entry point for privileged operations.
+# The helper validates the devices and paths the backend passes and confines
+# its effects to /var/lib/captua/mounts. This rule does not limit what pi can
+# run as root: pi keeps passwordless sudo for every command.
 Defaults:pi !requiretty
 pi ALL=(root) NOPASSWD: /usr/local/bin/captua-system-helper
 EOF

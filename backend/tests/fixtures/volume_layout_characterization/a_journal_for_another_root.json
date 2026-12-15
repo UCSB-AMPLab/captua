@@ -1,0 +1,79 @@
+[
+ {
+  "data": {
+   "volume-layout.journal": "{\n  \"version\": 2,\n  \"root\": \"/media/other\",\n  \"collection_id\": 1,\n  \"entries\": []\n}"
+  },
+  "error": "VolumeLayoutError: A volume layout journal for /media/other is pending, but the active projects root is <root>. Activate that storage again and restart, so the interrupted batch can be completed.",
+  "files": {
+   "proj/fondo_a/images/main/IMG_0001.CR2": "bytes of IMG_0001.CR2",
+   "proj/fondo_a/images/main/IMG_0001_preview.jpg": "preview of IMG_0001",
+   "proj/fondo_a/images/main/IMG_0002.jpg": "bytes of IMG_0002.jpg",
+   "proj/fondo_a/images/main/IMG_0003.CR2": "bytes of IMG_0003.CR2",
+   "proj/fondo_a/images/main/IMG_0003.jpg": "bytes of IMG_0003.jpg",
+   "proj/fondo_a/images/main/IMG_0003_preview.jpg": "preview of IMG_0003",
+   "proj/fondo_a/images/main/stray.jpg": "no row",
+   "proj/fondo_a/images/thumbnails/IMG_0001_thumb.jpg": "thumb of IMG_0001",
+   "proj/fondo_a/images/thumbnails/IMG_0002_thumb.jpg": "thumb of IMG_0002",
+   "proj/fondo_b/images/main/IMG_0009.CR2": "bytes of IMG_0009.CR2",
+   "proj/fondo_b/images/main/IMG_0009_preview.jpg": "preview of IMG_0009",
+   "proj/fondo_b/images/thumbnails/IMG_0009_thumb.jpg": "thumb of IMG_0009",
+   "proj/images/main/p.jpg": "bytes of p.jpg",
+   "proj/metadata/manifest.jsonl": "{}\n",
+   "proj/tomo_1/images/main/0001.jpg": "bytes of 0001.jpg"
+  },
+  "label": "run",
+  "log": [],
+  "report": null,
+  "rows": [
+   [
+    1,
+    "<root>/proj/fondo_a/images/main/IMG_0001.CR2",
+    "IMG_0001.CR2",
+    "<root>/proj/fondo_a/images/thumbnails/IMG_0001_thumb.jpg",
+    null
+   ],
+   [
+    2,
+    "<root>/proj/fondo_a/images/main/IMG_0002.jpg",
+    "IMG_0002.jpg",
+    "<root>/proj/fondo_a/images/thumbnails/IMG_0002_thumb.jpg",
+    null
+   ],
+   [
+    3,
+    "<root>/proj/fondo_a/images/main/IMG_0003.CR2",
+    "IMG_0003.CR2",
+    null,
+    null
+   ],
+   [
+    4,
+    "<root>/proj/fondo_a/images/main/IMG_0003.jpg",
+    "IMG_0003.jpg",
+    null,
+    null
+   ],
+   [
+    5,
+    "<root>/proj/tomo_1/images/main/0001.jpg",
+    "0001.jpg",
+    "<root>/proj/tomo_1/images/thumbnails/0001_thumb.jpg",
+    null
+   ],
+   [
+    6,
+    "<root>/proj/images/main/p.jpg",
+    "p.jpg",
+    null,
+    null
+   ],
+   [
+    7,
+    "<root>/proj/fondo_b/images/main/IMG_0009.CR2",
+    "IMG_0009.CR2",
+    "<root>/proj/fondo_b/images/thumbnails/IMG_0009_thumb.jpg",
+    null
+   ]
+  ]
+ }
+]

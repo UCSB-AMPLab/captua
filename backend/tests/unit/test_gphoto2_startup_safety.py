@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_formats, gphoto2_init, gphoto2_ptp_session
 from tests.unit.test_gphoto2_recovery import rig, recovery_state, _session
 from tests.unit.test_gphoto2_capture_timeout import (
     _file_path, _config, PORT, MODEL, GP_EVENT_FILE_ADDED, GP_EVENT_TIMEOUT,
@@ -101,7 +102,7 @@ def test_r1_every_post_trigger_exception_evicts_the_session(monkeypatch, tmp_pat
     elif step == "delete":
         monkeypatch.setattr(session._cam, "file_delete", fail)
     elif step == "raw_preview":
-        monkeypatch.setattr(gb, "_write_raw_preview", fail)
+        monkeypatch.setattr(gphoto2_formats, "_write_raw_preview", fail)
     elif step == "complete_log":
         original = backend.logger.info
 
@@ -138,7 +139,7 @@ def test_r2_failed_startup_explains_power_cycle_and_can_retry(monkeypatch, tmp_p
     before = [(GP_EVENT_UNKNOWN, None, 6)] if ending == "time" else [(GP_EVENT_UNKNOWN, None, 0)] * 3
     backend, script, gp, _ = _session(monkeypatch, before=before)
     if ending == "events":
-        monkeypatch.setattr(gb, "_OPEN_DRAIN_EVENTS", 2)
+        monkeypatch.setattr(gphoto2_ptp_session, "_OPEN_DRAIN_EVENTS", 2)
     original = gp.Camera.wait_for_event
     if ending == "read":
         monkeypatch.setattr(gp.Camera, "wait_for_event", lambda *a: (_ for _ in ()).throw(gp.GPhoto2Error("[-7] read")))
@@ -157,13 +158,13 @@ def test_r3_queued_body_is_not_barged_by_the_previous_owner(rig, monkeypatch):
     rig.ports[other] = ("3-1", 2, 456)
     queued, native, release_native = threading.Event(), threading.Event(), threading.Event()
     errors = []
-    original_wait = gb._INIT_LOCK._condition.wait
+    original_wait = gphoto2_init._INIT_LOCK._condition.wait
 
     def wait(timeout=None):
         queued.set()
         return original_wait(timeout)
 
-    monkeypatch.setattr(gb._INIT_LOCK._condition, "wait", wait)
+    monkeypatch.setattr(gphoto2_init._INIT_LOCK._condition, "wait", wait)
 
     def on_init(port):
         native.set()
@@ -174,36 +175,36 @@ def test_r3_queued_body_is_not_barged_by_the_previous_owner(rig, monkeypatch):
 
     def opener():
         try:
-            cam = gb._init_camera(MODEL, other, rig.attachment(other), True)
+            cam = gphoto2_init._init_camera(MODEL, other, rig.attachment(other), True)
             cam.exit()
         except BaseException as exc:
             errors.append(exc)
 
     worker = threading.Thread(target=opener, daemon=True)
-    held = gb._INIT_LOCK.acquire()
+    held = gphoto2_init._INIT_LOCK.acquire()
     try:
         worker.start()
         assert queued.wait(1)
-        gb._INIT_LOCK.release()
+        gphoto2_init._INIT_LOCK.release()
         held = False
-        barged = gb._INIT_LOCK.acquire(blocking=False)
+        barged = gphoto2_init._INIT_LOCK.acquire(blocking=False)
         if barged:
-            gb._INIT_LOCK.release()
+            gphoto2_init._INIT_LOCK.release()
         assert not barged, "the previous owner barged ahead of the queued healthy body"
         assert native.wait(1)
     finally:
         if held:
-            gb._INIT_LOCK.release()
+            gphoto2_init._INIT_LOCK.release()
         release_native.set()
         worker.join(3)
     assert not worker.is_alive() and not errors
 
 
 def test_r3_lock_timeout_has_unit_actions(rig, monkeypatch):
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01, raising=False)
-    with gb._INIT_LOCK:
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01, raising=False)
+    with gphoto2_init._INIT_LOCK:
         with pytest.raises(RuntimeError, match="The cameras are busy starting. Wait and try again."):
-            gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+            gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
 
 
 def test_r4_identification_drains_once_after_its_read(rig, monkeypatch):
@@ -223,7 +224,7 @@ def test_r6_routine_opens_and_empty_drains_are_quiet(monkeypatch, caplog, recove
     monkeypatch.setattr(gp.Camera, "init", lambda cam: (clock.advance(.4), original(cam))[1])
     with caplog.at_level(logging.INFO):
         session = backend._get_or_open_session(0)
-        with gb._wait_log(PORT, "startup events") as detail:
+        with gphoto2_init._wait_log(PORT, "startup events") as detail:
             clock.advance(.4)
             detail["count"] = 0
     lines = [r.message for r in caplog.records if r.name == gb.__name__ and r.levelno == logging.INFO]
@@ -236,7 +237,7 @@ def test_r6_fast_nonfile_drain_is_quiet_and_failure_is_logged(monkeypatch, caplo
     with caplog.at_level(logging.INFO):
         backend._get_or_open_session(0)
         try:
-            with gb._wait_log(PORT, "startup events") as detail:
+            with gphoto2_init._wait_log(PORT, "startup events") as detail:
                 detail["count"] = 0
                 raise ValueError("read failed")
         except ValueError:
@@ -260,7 +261,7 @@ def test_r1_audit_cancellation_closes_before_propagating(monkeypatch, tmp_path, 
 
 
 def test_r3_missing_camera_support_asks_the_administrator(monkeypatch):
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", False)
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", False)
     with pytest.raises(RuntimeError, match="Ask the administrator"):
         gb.GPhoto2Backend(logging.getLogger("test"))
 
@@ -322,10 +323,10 @@ def test_r1_result_conversion_failure_evicts_the_session(monkeypatch, tmp_path, 
 
 
 def test_r3_timed_out_waiter_does_not_block_the_following_open(rig, monkeypatch):
-    monkeypatch.setattr(gb, "_INIT_LOCK_WAIT_S", .01)
-    with gb._INIT_LOCK:
+    monkeypatch.setattr(gphoto2_init, "_INIT_LOCK_WAIT_S", .01)
+    with gphoto2_init._INIT_LOCK:
         with pytest.raises(RuntimeError):
-            gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
-    camera = gb._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+            gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
+    camera = gphoto2_init._init_camera(MODEL, PORT, rig.attachment(PORT), True)
     assert rig.inits[PORT] == 1
     camera.exit()

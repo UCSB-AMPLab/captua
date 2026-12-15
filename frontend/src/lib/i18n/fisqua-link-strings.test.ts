@@ -1,8 +1,10 @@
 // The strings of the Fisqua link card (NEH-345): the same keys in both
 // catalogues, "workspace" and "unit" in English (never "tenant", never
-// "please"), "equipo" for the unit in Spanish, and no guillemets.
+// "please"), "equipo" for the unit in Spanish, and no guillemets. The
+// offsite settings' line for the restart after a save follows the form of
+// the link card's restart lines.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';
@@ -96,7 +98,10 @@ describe('Fisqua link strings', () => {
 			'Vincula este equipo con un espacio de trabajo de Fisqua. Un administrador de ese espacio de trabajo aprueba el código en la página "Escáner" de Fisqua.'
 		);
 		expect(es.fisqua_link_restart_warning).toBe(
-			'Al vincular el equipo, Captua se reinicia, y eso tarda alrededor de un minuto. No lo vincules durante una captura.'
+			'Cuando vincules el equipo, habrá un reinicio de Captua, y el reinicio tarda alrededor de un minuto. No lo vincules durante una captura.'
+		);
+		expect(es.fisqua_link_restarting).toBe(
+			'Equipo vinculado. Hay un reinicio de Captua en curso; el reinicio tarda alrededor de un minuto.'
 		);
 		expect(es.fisqua_link_mode_hint).toBe(
 			'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.'
@@ -180,5 +185,34 @@ describe('Fisqua link strings', () => {
 	it('the restart warning says how long and when not to link', () => {
 		expect(en.fisqua_link_restart_warning).toMatch(/minute/);
 		expect(en.fisqua_link_restart_warning).toMatch(/capture/);
+		expect(es.fisqua_link_restart_warning).toMatch(/minuto/);
+		expect(es.fisqua_link_restart_warning).toMatch(/captura/);
+	});
+
+	it('the restart lines do not make Captua the subject of its own restart', () => {
+		for (const t of [en.fisqua_link_restart_warning, en.fisqua_link_restarting]) {
+			expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
+			// No sentence opens with a subjectless "Restarting Captua".
+			expect(t).not.toMatch(/(^|\. )Restarting Captua/);
+		}
+		expect(en.fisqua_link_restart_warning).toMatch(/restarting Captua/);
+		expect(en.fisqua_link_restarting).toMatch(/A restart of Captua is in progress/);
+		for (const t of [es.fisqua_link_restart_warning, es.fisqua_link_restarting]) {
+			expect(t).not.toMatch(/Captua se (está )?reinici|se reinicia Captua|Reiniciando Captua/);
+		}
+		expect(es.fisqua_link_restart_warning).toMatch(/habrá un reinicio de Captua/);
+		expect(es.fisqua_link_restarting).toMatch(/Hay un reinicio de Captua en curso/);
+	});
+
+	it('the offsite settings line after a save has the same form: what happens and how long', () => {
+		const t = en.offsite_set_saved_restarting;
+		expect(t).not.toMatch(/restarts Captua|Captua is restarting|Captua restarts/);
+		expect(t).not.toMatch(/(^|\. )Restarting Captua/);
+		expect(t).toMatch(/A restart of Captua is in progress/);
+		expect(t).toMatch(/about a minute/);
+		const e = es.offsite_set_saved_restarting;
+		expect(e).toBe(
+			'Configuración guardada. Hay un reinicio de Captua en curso; el reinicio tarda alrededor de un minuto. Después del reinicio, Captua usará la configuración nueva.'
+		);
 	});
 });

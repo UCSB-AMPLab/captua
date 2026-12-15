@@ -1,0 +1,50 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: 1 record(s) are still captured, so the volume has not been handed over (records 1). Hand the volume over (promote it) when its capture is finished. 1 record(s) have no sequence (records 3). Renumber the volume. Records 1, 2 share a sequence number. Renumber the volume. These records do not have one single image, or a left and/or a right image: record 4: left, left; record 5: no role; record 6: no image. Retake them so each has one single image or a left and right pair. 2 missing record(s) have current images that contradict the side they miss: record 8: misses both, has single; record 9: misses right, has left, right. A record missing a side has no image of that side, and one missing both has none. Capture the opening again, or correct the missing page.",
+ "problems": [
+  {
+   "rule": "records_captured",
+   "message": "1 record(s) are still captured, so the volume has not been handed over (records 1). Hand the volume over (promote it) when its capture is finished.",
+   "record_ids": [
+    1
+   ],
+   "image_ids": []
+  },
+  {
+   "rule": "sequence_missing",
+   "message": "1 record(s) have no sequence (records 3). Renumber the volume.",
+   "record_ids": [
+    3
+   ],
+   "image_ids": []
+  },
+  {
+   "rule": "sequence_repeated",
+   "message": "Records 1, 2 share a sequence number. Renumber the volume.",
+   "record_ids": [
+    1,
+    2
+   ],
+   "image_ids": []
+  },
+  {
+   "rule": "roles_invalid",
+   "message": "These records do not have one single image, or a left and/or a right image: record 4: left, left; record 5: no role; record 6: no image. Retake them so each has one single image or a left and right pair.",
+   "record_ids": [
+    4,
+    5,
+    6
+   ],
+   "image_ids": []
+  },
+  {
+   "rule": "missing_side_contradicted",
+   "message": "2 missing record(s) have current images that contradict the side they miss: record 8: misses both, has single; record 9: misses right, has left, right. A record missing a side has no image of that side, and one missing both has none. Capture the opening again, or correct the missing page.",
+   "record_ids": [
+    8,
+    9
+   ],
+   "image_ids": []
+  }
+ ]
+}

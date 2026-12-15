@@ -10,16 +10,16 @@ process.env.TZ = 'America/Bogota';
 
 import { describe, it, expect } from 'vitest';
 import { placeVolume, barSegments, groupByStage, parseApiDate } from './pipeline';
-import type { CollectionActivity, StatusCounts } from './api';
+import type { VolumeActivity, StatusCounts } from './api';
 
 function counts(c: Partial<StatusCounts> = {}): StatusCounts {
 	return { captured: 0, in_review: 0, rejected: 0, approved: 0, excluded: 0, ...c };
 }
 
-function row(id: number, c: Partial<StatusCounts>, at: string | null = null): CollectionActivity {
+function row(id: number, c: Partial<StatusCounts>, at: string | null = null): VolumeActivity {
 	const sc = counts(c);
 	return {
-		collection_id: id,
+		volume_id: id,
 		status_counts: sc,
 		record_count: sc.captured + sc.in_review + sc.rejected + sc.approved + sc.excluded,
 		last_status_change_at: at
@@ -87,7 +87,7 @@ describe('groupByStage', () => {
 		const g = groupByStage([row(1, { approved: 2 })]);
 		expect(Object.keys(g)).toEqual(['capture', 'recapture', 'review', 'approved']);
 		expect(g.capture).toEqual([]);
-		expect(g.approved.map((r) => r.collection_id)).toEqual([1]);
+		expect(g.approved.map((r) => r.volume_id)).toEqual([1]);
 	});
 
 	it('places mixed volumes by the rule and orders each stage newest change first, never-changed last', () => {
@@ -100,10 +100,10 @@ describe('groupByStage', () => {
 			row(6, { approved: 5 }, '2026-10-18T09:00:00'),
 			row(7, {}, null)
 		]);
-		expect(g.capture.map((r) => r.collection_id)).toEqual([3, 1, 2, 7]);
-		expect(g.recapture.map((r) => r.collection_id)).toEqual([4]);
-		expect(g.review.map((r) => r.collection_id)).toEqual([5]);
-		expect(g.approved.map((r) => r.collection_id)).toEqual([6]);
+		expect(g.capture.map((r) => r.volume_id)).toEqual([3, 1, 2, 7]);
+		expect(g.recapture.map((r) => r.volume_id)).toEqual([4]);
+		expect(g.review.map((r) => r.volume_id)).toEqual([5]);
+		expect(g.approved.map((r) => r.volume_id)).toEqual([6]);
 	});
 });
 

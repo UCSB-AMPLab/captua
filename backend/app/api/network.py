@@ -1,4 +1,4 @@
-# Version: 0.4.0
+# Version: 0.5.0
 """The network screen's routes (NEH-253), over app.core.network.
 
 GET    /network/status              what the unit is connected to
@@ -41,6 +41,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.api.auth import RoleChecker
+from app.core.space_routes import QUICK_SCAN_ROLE
 from app.api.deps import get_db_dependency
 from app.core import network, tailscale
 from app.core.validation_errors import plain_errors
@@ -114,13 +115,37 @@ def get_status(current_user: User = Depends(allow_network_read)):
     """The unit's hostname, the Wi-Fi device, the backend's permissions
     (`{scan, control, modify}`), each Ethernet and Wi-Fi interface, and the
     problems found (app.core.network.status). `gateway` is the IPv4 gateway;
-    `dns` lists IPv4 servers, then IPv6. NetworkManager's connectivity value
-    is not reported. 503 when any read fails."""
+    `dns` lists IPv4 servers, then IPv6; `connectionUuid` is the UUID of the
+    interface's active connection profile, or null. NetworkManager's connectivity value
+    is not reported. 503 when any read fails.
+
+    A quick-scan-only account (NEH-354) receives the same keys with the
+    unit's name and each interface's device, type, state and IPv4
+    addresses only, which its screen shows for collecting the pictures on
+    another device: no Wi-Fi network, MAC, gateway, DNS, connection or
+    permission, and no problems."""
     _require_nmcli()
     try:
-        return network.status()
+        status = network.status()
     except network.NetworkUnavailable:
         raise _unavailable()
+    if current_user.role == QUICK_SCAN_ROLE:
+        return _addresses_only(status)
+    return status
+
+
+def _addresses_only(status: dict) -> dict:
+    """GET /network/status reduced to the unit's name and its interfaces' IPv4 addresses, every other key emptied."""
+    return {
+        "hostname": status.get("hostname"),
+        "wifiDevice": None,
+        "permissions": {key: False for key in status.get("permissions", {})},
+        "interfaces": [{"device": i.get("device"), "type": i.get("type"), "state": i.get("state"),
+                        "connection": None, "mac": None, "ipv4": list(i.get("ipv4") or []), "ipv6": [],
+                        "gateway": None, "dns": [], "ssid": None, "signal": None, "connectionUuid": None}
+                       for i in status.get("interfaces", [])],
+        "problems": [],
+    }
 
 
 @router.get("/wifi")

@@ -17,17 +17,35 @@
 # written through write_dump (by take_dump), and that setup.sh creates the directory as
 # root:root 0700.
 #
-# Version: 0.3.1
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(dirname "$HERE")"
-UPDATE="$SCRIPTS/update.sh"
-ROLLBACK="$SCRIPTS/rollback-update.sh"
 SETUP="$SCRIPTS/setup.sh"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/update-backups-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/update-backups-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+# inlined <script> <prefix>: the script with each part it loads from beside
+# it (a file named <prefix>*, loaded with `. "$SCRIPT_DIR/<part>"`) in place
+# of its `.` line: the text in the order bash runs it.
+inlined() {
+    awk -v d="$(dirname "$1")" -v p="$2" '
+        index($0, ". \"$SCRIPT_DIR/" p) == 1 {
+            f = substr($0, length(". \"$SCRIPT_DIR/") + 1); sub(/"$/, "", f)
+            while ((getline l < (d "/" f)) > 0) print l
+            close(d "/" f); next
+        }
+        { print }' "$1"
+}
+UPDATE="$WORK/update.sh"
+inlined "$SCRIPTS/update.sh" update- > "$UPDATE"
+ROLLBACK="$WORK/rollback-update.sh"
+inlined "$SCRIPTS/rollback-update.sh" rollback-update- > "$ROLLBACK"
 
 PASS=0
 FAIL=0

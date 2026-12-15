@@ -78,7 +78,7 @@ Every check is made before the first rename, and a rename is made only
 from where the file is to a name that is free, so a recovery killed part
 way is completed by the next one.
 
-Version: 0.3.3
+Version: 0.5.0
 """
 
 import errno
@@ -132,7 +132,7 @@ def last_recovery() -> Optional[dict]:
 
 
 # What holds ADOPTION_LOCK now, for app.core.adopt_repair.report, which never takes the lock: an adoption
-# (adopt_apply.adopt_captures), a recovery (recover_adoption_at_startup) or a repair (adopt_repair.repair)
+# (adopt_apply.adopt_captures), a recovery (recover_adoption_at_startup) or a repair (adopt_refetch.repair)
 # publishes itself right after it takes the lock and withdraws right before it releases it. A storage switch
 # (storage_switch_guard) holds the lock and publishes nothing. The snapshot is a dict replaced whole, never
 # changed once published, under _RUNNING_LOCK, which is held for nothing but the replacement or the copy.
@@ -442,20 +442,20 @@ def unfinished_message() -> str:
     return UNFINISHED_MESSAGE.format(path=journal_file())
 
 
-def journal_names_volume(collection_id: Optional[int]) -> bool:
+def journal_names_volume(volume_id: Optional[int]) -> bool:
     """Whether an adoption's journal names the volume; True for every volume while it cannot be read.
 
     The one answer every path that captures into, frees, restores, rebuilds,
     exports, deletes, or moves records or images into or out of a volume
     asks (module header).
     """
-    if collection_id is None:
+    if volume_id is None:
         return False
     try:
         journal = read_journal()
     except JournalUnreadable:
         return True
-    return journal is not None and collection_id in (journal.get("source_id"), journal.get("target_id"))
+    return journal is not None and volume_id in (journal.get("source_id"), journal.get("target_id"))
 
 
 def journaled_volume_ids() -> Optional[set]:
@@ -542,11 +542,11 @@ def storage_switch_guard(resulting_root: Optional[Path] = None):
         ADOPTION_LOCK.release()
 
 
-def refuse_if_journaled(collection_ids: Iterable[Optional[int]]) -> None:
+def refuse_if_journaled(volume_ids: Iterable[Optional[int]]) -> None:
     """409 `adoption_unfinished` when an adoption's journal names any of the volumes."""
     from fastapi import HTTPException
 
-    if any(journal_names_volume(cid) for cid in collection_ids):
+    if any(journal_names_volume(cid) for cid in volume_ids):
         raise HTTPException(status_code=409, detail={"code": "adoption_unfinished",
                                                      "message": unfinished_message()})
 
@@ -556,8 +556,12 @@ ADOPTED_AWAY_MESSAGE = ("This volume's captures were moved into another volume. 
                         "records; delete it.")
 
 
-def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
-    """409 `captures_adopted_away` when any of the volumes is closed by an adoption (Collection.captures_adopted_at).
+def refuse_if_adopted_away(db, volume_ids: Iterable[Optional[int]]) -> None:
+    """409 `captures_adopted_away` when any of the volumes is closed by an adoption (Volume.captures_adopted_at).
+
+    The detail's `into` names the volume the captures were moved into, as
+    the volume read's `captures_adopted_into` does, or is null when the
+    adoption did not record it.
 
     Read with a statement of its own, so the value committed when the
     caller took the volume's row lock is the one read, not one held in the
@@ -567,14 +571,28 @@ def refuse_if_adopted_away(db, collection_ids: Iterable[Optional[int]]) -> None:
     """
     from fastapi import HTTPException
 
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    ids = [cid for cid in collection_ids if cid is not None]
+    ids = [cid for cid in volume_ids if cid is not None]
     if not ids:
         return
-    closed = db.query(Collection.id).filter(Collection.id.in_(ids), Collection.captures_adopted_at.isnot(None)).first()
+    closed = (db.query(Volume.id, Volume.captures_adopted_into_id)
+              .filter(Volume.id.in_(ids), Volume.captures_adopted_at.isnot(None)).first())
     if closed is not None:
-        raise HTTPException(status_code=409, detail={"code": ADOPTED_AWAY, "message": ADOPTED_AWAY_MESSAGE})
+        raise HTTPException(status_code=409, detail={"code": ADOPTED_AWAY, "message": ADOPTED_AWAY_MESSAGE,
+                                                     "into": _adopted_into(db, closed.captures_adopted_into_id)})
+
+
+def _adopted_into(db, target_id: Optional[int]) -> Optional[dict]:
+    """The target a refusal names, as the volume read gives it (Volume.captures_adopted_into)."""
+    from app.models.volume import Volume
+
+    if target_id is None:
+        return None
+    row = db.query(Volume.name, Volume.external_id).filter(Volume.id == target_id).first()
+    if row is None:
+        return {"id": target_id, "name": None, "external_id": None, "deleted": True}
+    return {"id": target_id, "name": row.name, "external_id": row.external_id, "deleted": False}
 
 
 def _rename(src: Path, dst: Path) -> None:
@@ -616,7 +634,7 @@ def _lines_missing(target_root: Path, lines: list) -> list:
 
 
 def _card_rows(db: Session, journal: dict) -> tuple:
-    """({shot id: (file_path, preview_path)}, {set id: collection_id}) for the journal's colour card rows, read now."""
+    """({shot id: (file_path, preview_path)}, {set id: volume_id}) for the journal's colour card rows, read now."""
     from app.models.colour_card import ColourCardSet, ColourCardShot
 
     shot_ids = [sh["id"] for sh in journal.get("colour_card_shots") or []]
@@ -624,7 +642,7 @@ def _card_rows(db: Session, journal: dict) -> tuple:
     shots = {sid: (fp, pp) for sid, fp, pp in db.query(ColourCardShot.id, ColourCardShot.file_path,
                                                         ColourCardShot.preview_path)
              .filter(ColourCardShot.id.in_(shot_ids))} if shot_ids else {}
-    sets = dict(db.query(ColourCardSet.id, ColourCardSet.collection_id)
+    sets = dict(db.query(ColourCardSet.id, ColourCardSet.volume_id)
                 .filter(ColourCardSet.id.in_(set_ids)).all()) if set_ids else {}
     return shots, sets
 
@@ -646,7 +664,7 @@ def recover_adoption_at_startup(db: Session) -> Optional[dict]:
             # What a killed repair staged goes first, with or without a journal (app.core.adopt_repair); a
             # sweep that fails is logged and startup goes on.
             try:
-                from app.core.adopt_repair import sweep_staging_at_startup
+                from app.core.adopt_refetch import sweep_staging_at_startup
 
                 sweep_staging_at_startup()
             except Exception:
@@ -703,7 +721,7 @@ def decide(db: Session, journal: dict) -> tuple:
 
     # The records decide (module header).
     record_ids = journal.get("record_ids") or []
-    homes = dict(db.query(Record.id, Record.collection_id).filter(Record.id.in_(record_ids)).all()) \
+    homes = dict(db.query(Record.id, Record.volume_id).filter(Record.id.in_(record_ids)).all()) \
         if record_ids else {}
     images = journal.get("images") or []
     ids = [i["id"] for i in images]
@@ -733,35 +751,53 @@ def _recover(db: Session, journal: dict) -> dict:
     new, problem = decide(db, journal)
     if problem is not None:
         return _unfinished(db, journal, problem[1], problem[0])
-    old = not new
 
     moves = [(Path(m["old"]), Path(m["new"])) for m in journal.get("moves") or []]
-    todo = []
-    for before, after in moves:
-        at_old, at_new = os.path.lexists(before), os.path.lexists(after)
-        if at_old == at_new:
-            where = "both" if at_old else "neither"
-            return _unfinished(db, journal, f"{before.name} is at {where} of its old and new paths",
-                               AT_BOTH if at_old else AT_NEITHER)
-        if new and at_old:
-            todo.append((before, after))
-        elif old and at_new:
-            todo.append((after, before))
+    todo, stuck = _renames_to_make(moves, new)
+    if stuck is not None:
+        return _unfinished(db, journal, *stuck)
 
     # Whatever this invocation renamed, every directory the journal names is made durable before the next
     # step: an earlier recovery may have renamed and been killed before it synced.
     target_root = Path(journal["target_root"])
     if new:
-        for src, dst in todo:
-            _rename(src, dst)
-        sync_journal_directories(journal)
-        missing = _lines_missing(target_root, journal.get("target_lines") or [])
-        if missing:
-            _append_lines(target_root, missing)
-        sync_journal_directories(journal)
-        remove_journal()
-        return _done(db, journal, RECOVERY_COMPLETED_ACTION, "INFO", "completed",
-                     f"renamed={len(todo)} lines_appended={len(missing)}")
+        return _complete(db, journal, todo, target_root)
+    return _revert(db, journal, todo)
+
+
+def _renames_to_make(moves: list, new: bool) -> tuple:
+    """([(src, dst)] still to rename toward the side decided, None), or ([], (reason, code)) for a file at both or
+    neither of its paths."""
+    old = not new
+    todo = []
+    for before, after in moves:
+        at_old, at_new = os.path.lexists(before), os.path.lexists(after)
+        if at_old == at_new:
+            where = "both" if at_old else "neither"
+            return [], (f"{before.name} is at {where} of its old and new paths", AT_BOTH if at_old else AT_NEITHER)
+        if new and at_old:
+            todo.append((before, after))
+        elif old and at_new:
+            todo.append((after, before))
+    return todo, None
+
+
+def _complete(db: Session, journal: dict, todo: list, target_root: Path) -> dict:
+    """Rename forward, append the target's missing lines, and remove the journal: the adoption landed."""
+    for src, dst in todo:
+        _rename(src, dst)
+    sync_journal_directories(journal)
+    missing = _lines_missing(target_root, journal.get("target_lines") or [])
+    if missing:
+        _append_lines(target_root, missing)
+    sync_journal_directories(journal)
+    remove_journal()
+    return _done(db, journal, RECOVERY_COMPLETED_ACTION, "INFO", "completed",
+                 f"renamed={len(todo)} lines_appended={len(missing)}")
+
+
+def _revert(db: Session, journal: dict, todo: list) -> dict:
+    """Rename back in reverse order, remove the directories the adoption made, and remove the journal."""
     for src, dst in reversed(todo):
         _rename(src, dst)
     for directory in journal.get("created_dirs") or []:

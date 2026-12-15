@@ -16,7 +16,7 @@ While the file exists:
   when the file appears stops after the object in progress;
 * the catalogue dump is not taken (catalogue_backup.run_catalogue_backup
   answers "held"); its sweep of stale dumps still runs;
-* freeing is refused (offsite_free._prepare_free), since a volume can read
+* freeing is refused (offsite_freeing._prepare_free), since a volume can read
   as received while the commands that complete its objects' state are still
   being run. The dry run and restore are not held: neither writes to the
   bucket, and restore is the way back for a freed file.

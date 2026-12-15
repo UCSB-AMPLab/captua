@@ -13,8 +13,11 @@ It is checked in `_apply_status_change`, which all three promotion paths go
 through, so every test here runs against all three. The paths do not report a
 refusal the same way: the bulk endpoint skips a record it cannot move and
 returns 200 without it, by design, while the other two refuse with a 422.
+The volume path leaves a record with no current image and no missing side
+captured and sends the volume's other records (NEH-463), so for such a
+record it answers 200 with nothing promoted.
 A volume whose record still has its rejected image current is a volume with
-a recapture pending, which the collection path refuses first, with a 409
+a recapture pending, which the volume path refuses first, with a 409
 (app.core.recapture_turn; tests/unit/test_recapture_turn.py).
 
 Run with: python -m pytest tests/unit/test_promotion_invariant.py
@@ -25,7 +28,7 @@ Version: 0.2.0
 import pytest
 
 
-PATHS = ["patch", "bulk", "collection"]
+PATHS = ["patch", "bulk", "volume"]
 
 
 def _user(username, role):
@@ -41,13 +44,13 @@ def _client_as(client, username, role):
     return client
 
 
-def _collection(db_session):
+def _volume(db_session):
     from app.models.project import Project
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     proj = Project(name="P")
     db_session.add(proj)
     db_session.commit()
-    col = Collection(name="Tomo 1", project_id=proj.id)
+    col = Volume(name="Tomo 1", project_id=proj.id)
     db_session.add(col)
     db_session.commit()
     db_session.refresh(col)
@@ -56,7 +59,7 @@ def _collection(db_session):
 
 def _record(db_session, col, status="in_review", capture_mode="single"):
     from app.models.record import Record
-    rec = Record(title="folio", collection_id=col.id, status=status,
+    rec = Record(title="folio", volume_id=col.id, status=status,
                  capture_mode=capture_mode)
     db_session.add(rec)
     db_session.commit()
@@ -99,7 +102,7 @@ def _promote(api, path, rec, col):
     if path == "bulk":
         return api.post("/records/bulk-status",
                         json={"record_ids": [rec.id], "status": "in_review"})
-    return api.post(f"/collections/{col.id}/promote")
+    return api.post(f"/volumes/{col.id}/promote")
 
 
 def _assert_promoted(resp, path, db_session, rec):
@@ -111,13 +114,20 @@ def _assert_promoted(resp, path, db_session, rec):
 
 
 def _assert_refused(resp, path, db_session, rec, pending=False):
+    db_session.refresh(rec)
+    current = [i for i in rec.images if i.is_current]
     if path == "bulk":
         # Documented behaviour: a record it cannot move is skipped, not an error.
         assert resp.status_code == 200, resp.text
         assert rec.id not in {r["id"] for r in resp.json()}, resp.text
-    elif path == "collection" and pending:
+    elif path == "volume" and pending:
         assert resp.status_code == 409, resp.text
         assert resp.json()["detail"]["code"] == "recaptures_pending"
+    elif path == "volume" and not current and rec.missing_side is None:
+        # NEH-463: the volume path leaves a record with no image captured and
+        # sends the others, here none.
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["promoted"] == 0 and resp.json()["left_without_image"] == 1
     else:
         assert resp.status_code == 422, resp.text
     db_session.refresh(rec)
@@ -133,7 +143,7 @@ def _assert_refused(resp, path, db_session, rec, pending=False):
 def test_retaken_record_can_be_handed_over(client, db_session, path):
     """Reject, retake with a proper supersede, promote — succeeds."""
     from datetime import datetime, timezone
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col)
     old = _image(db_session, rec, "old.jpg")
     op = _reject_then_prepare_for_retake(client, db_session, rec)
@@ -152,7 +162,7 @@ def test_retaken_record_can_be_handed_over(client, db_session, path):
 @pytest.mark.parametrize("path", PATHS)
 def test_unretaken_record_cannot_be_handed_over(client, db_session, path):
     """Reject, promote without retaking — refused: the marked image is still current."""
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col)
     _image(db_session, rec, "old.jpg")
     op = _reject_then_prepare_for_retake(client, db_session, rec)
@@ -168,7 +178,7 @@ def test_emptied_record_cannot_be_handed_over(client, db_session, path):
     This is the clause that keeps a purely negative test from passing on
     nothing: with no images at all, no image carries a rejection_id.
     """
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col)
     img = _image(db_session, rec, "old.jpg")
     op = _reject_then_prepare_for_retake(client, db_session, rec)
@@ -187,7 +197,7 @@ def test_added_image_without_superseding_does_not_release_the_record(client, db_
     A replacement that leaves the rejected frame current has not answered the
     rejection, however many new images sit beside it.
     """
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col)
     _image(db_session, rec, "old.jpg")
     op = _reject_then_prepare_for_retake(client, db_session, rec)
@@ -204,7 +214,7 @@ def test_added_image_without_superseding_does_not_release_the_record(client, db_
 @pytest.mark.unit
 @pytest.mark.parametrize("path", PATHS)
 def test_a_fresh_capture_can_be_handed_over(client, db_session, path):
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col, status="captured")
     _image(db_session, rec, "f1.jpg")
     op = _client_as(client, "op", "operator")
@@ -215,7 +225,7 @@ def test_a_fresh_capture_can_be_handed_over(client, db_session, path):
 @pytest.mark.unit
 @pytest.mark.parametrize("path", PATHS)
 def test_a_record_with_no_image_at_all_cannot_be_handed_over(client, db_session, path):
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec = _record(db_session, col, status="captured")
     op = _client_as(client, "op", "operator")
 

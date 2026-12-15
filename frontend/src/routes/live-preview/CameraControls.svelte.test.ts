@@ -3,7 +3,13 @@
 // onRotateDegChange, so it can never go stale relative to LiveViewport's
 // rotate overlay (both write through the same page-level state).
 //
-// Version: 0.3.0
+// NEH-354: a camera write refused because another person's quick scan holds
+// the cameras names that person.
+//
+// NEH-468: a failed "Reconnect cameras" shows only translated text; the
+// backend's detail goes to the console.
+//
+// Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -13,6 +19,8 @@ import { ApiError, camerasApi, type CameraCapabilities, type CameraDevice } from
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import { STORAGE_KEYS } from '$lib/storage-keys';
+import { cameraStatus } from '$lib/stores/cameras';
+import { get } from 'svelte/store';
 import CameraControls from './CameraControls.svelte';
 
 const leftCamera: CameraDevice = {
@@ -366,4 +374,94 @@ describe('CameraControls — capture format', () => {
 			expect(screen.getByText(en.cam_format_note_jpeg).elements()).toHaveLength(0);
 		});
 	}
+});
+
+describe("CameraControls — another person's quick scan holds the cameras (NEH-354)", () => {
+	const held = () =>
+		new ApiError(
+			'English',
+			{
+				code: 'quick_scan_holds_cameras',
+				message: 'English',
+				username: 'vera',
+				until: '2026-12-05T10:10:00+00:00'
+			},
+			409
+		);
+
+	afterEach(() => cameraStatus.reportSuccess());
+
+	it('a refused DSLR setting names the holder in the banner, with the hold', async () => {
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue(dslrCapabilities);
+		vi.spyOn(camerasApi, 'getDSLRSettings').mockResolvedValue({ image_format: 'L' });
+		vi.spyOn(camerasApi, 'applyDSLRSettings').mockRejectedValue(held());
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		const label = () =>
+			[...document.body.querySelectorAll('.control-label')].find(
+				(el) => el.textContent === en.cam_format
+			);
+		await expect.poll(() => label()).toBeTruthy();
+		label()!.parentElement!.querySelector<HTMLElement>('.control-btn')!.click();
+		await expect
+			.poll(() => document.body.querySelectorAll('.global-dropdown button').length)
+			.toBeGreaterThan(0);
+		[...document.body.querySelectorAll<HTMLElement>('.global-dropdown button')]
+			.find((b) => b.textContent === 'RAW+JPEG')!
+			.click();
+		await expect.poll(() => get(cameraStatus).errorMessage).toBe(en.qs_err_holds_cameras('vera'));
+		expect(get(cameraStatus).hold?.username).toBe('vera');
+	});
+
+	it('a white balance calibration whose follow-up write is refused names the holder', async () => {
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue({
+			backend: 'picamera2',
+			live_preview: true,
+			focus_control: false,
+			live_controls: true,
+			zoom: false,
+			autofocus_calibration: false,
+			dslr_settings: false
+		});
+		vi.spyOn(camerasApi, 'calibrateWhiteBalance').mockResolvedValue({
+			success: true,
+			awb_gains: [2, 1.5],
+			colour_temperature: 5200
+		} as never);
+		vi.spyOn(camerasApi, 'setCameraControls').mockRejectedValue(held());
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		await screen.getByRole('button', { name: en.cam_wb_calibrate_aria }).click();
+		await expect.poll(() => get(cameraStatus).errorMessage).toBe(en.qs_err_holds_cameras('vera'));
+		expect(get(cameraStatus).hold?.username).toBe('vera');
+	});
+
+	it('a failed reconnect shows only translated text and logs the detail (NEH-468)', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue(dslrCapabilities);
+		vi.spyOn(camerasApi, 'getDSLRSettings').mockResolvedValue({});
+		const failure = new ApiError('Camera rescan failed: gphoto2 busy', undefined, 503);
+		vi.spyOn(camerasApi, 'rescan').mockRejectedValue(failure);
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		await screen.getByRole('button', { name: en.cam_reconnect }).click();
+		const message = () =>
+			screen.container.querySelector('.reconnect-row .text-error')?.textContent?.trim() ?? '';
+		await expect.poll(message).toBe(en.cam_reconnect_error);
+		expect(screen.container.textContent).not.toContain('Camera rescan failed');
+		expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+	});
+
+	it('a refused reconnect names the holder', async () => {
+		vi.spyOn(camerasApi, 'getCapabilities').mockResolvedValue(dslrCapabilities);
+		vi.spyOn(camerasApi, 'getDSLRSettings').mockResolvedValue({});
+		vi.spyOn(camerasApi, 'rescan').mockRejectedValue(held());
+		const screen = render(CameraControls, baseProps());
+		await screen.getByRole('button', { name: 'Camera controls', exact: true }).click();
+		await screen.getByRole('button', { name: en.cam_reconnect }).click();
+		await expect
+			.element(screen.getByText(en.qs_err_holds_cameras('vera'), { exact: false }))
+			.toBeVisible();
+		expect(screen.container.textContent).not.toContain('English');
+	});
 });

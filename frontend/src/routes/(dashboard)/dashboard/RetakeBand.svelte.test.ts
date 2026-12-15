@@ -17,7 +17,7 @@ const summary: RetakeSummary = {
 	pendingRecords: 33,
 	volumes: [
 		{
-			collectionId: 92,
+			volumeId: 92,
 			projectId: 24,
 			name: 'Tomo 066',
 			filenameStem: 'co-ahr-not-t066',
@@ -28,7 +28,7 @@ const summary: RetakeSummary = {
 			pendingRecordIds: Array.from({ length: 31 }, (_, i) => 20946 + i)
 		},
 		{
-			collectionId: 3,
+			volumeId: 3,
 			projectId: 24,
 			name: 'Tomo 003',
 			filenameStem: 'co-ahr-not-t003',
@@ -71,7 +71,7 @@ describe('RetakeBand', () => {
 		await expect.element(band.getByText('Con más pendientes: Tomo 066 (31).')).toBeVisible();
 		await expect
 			.element(band.getByRole('link', { name: 'Empezar recapturas' }))
-			.toHaveAttribute('href', '/live-preview?projectId=24&collectionId=92&recordId=20946');
+			.toHaveAttribute('href', '/live-preview?projectId=24&volumeId=92&recordId=20946');
 	});
 
 	it('lists every volume with its pending count and a Recapturar link to its first pending record', async () => {
@@ -86,7 +86,7 @@ describe('RetakeBand', () => {
 		await expect.element(rows.nth(1).getByText('2 de 4 pendientes')).toBeVisible();
 		await expect
 			.element(rows.nth(1).getByRole('link', { name: 'Recapturar' }))
-			.toHaveAttribute('href', '/live-preview?projectId=24&collectionId=3&recordId=11');
+			.toHaveAttribute('href', '/live-preview?projectId=24&volumeId=3&recordId=11');
 	});
 
 	it('draws the start button in sand with dark text', async () => {
@@ -111,7 +111,7 @@ describe('RetakeBand', () => {
 			pendingRecords: 2,
 			volumes: [
 				{
-					collectionId: 5,
+					volumeId: 5,
 					projectId: 24,
 					name: 'Tomo 010',
 					filenameStem: 'co-ahr-not-t010',

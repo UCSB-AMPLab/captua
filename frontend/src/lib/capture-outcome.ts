@@ -4,9 +4,10 @@
 //
 // Kept free of api.ts (like login-error.ts) so this stays a plain node test.
 //
-// Version: 0.3.0
+// Version: 0.5.0
 
 import type { Messages } from './i18n';
+import { cameraHoldText } from './quick-scan';
 
 export type CaptureOutcome =
 	| { kind: 'ok'; seconds?: number | null; bytes?: number | null; imageUrl?: string }
@@ -40,15 +41,18 @@ export function describeTestCapture(
 // answers when it fails: a 404 "Camera {n} is not connected", a 504 when the
 // camera did not deliver the image before the deadline, and otherwise a 500
 // (or a 422 for a resolution the dashboard never sends) whose text is the
-// backend's.
+// backend's. While another person's quick scan holds the cameras it answers
+// 409 `quick_scan_holds_cameras`, which names that person (NEH-354).
 const CAMERA_NOT_CONNECTED = /^Camera \d+ is not connected$/;
 
 /**
- * A failed test capture. `detail` is a catalogue message for the two failures
+ * A failed test capture. `detail` is a catalogue message for the three failures
  * the operator can act on, and absent for any other: the backend's English
  * is never shown, and the caller logs the original error.
  */
 export function describeCaptureFailure(thrown: unknown, msgs: Messages): CaptureOutcome {
+	const held = cameraHoldText(thrown, msgs);
+	if (held !== null) return { kind: 'error', detail: held };
 	const status =
 		typeof thrown === 'object' && thrown !== null
 			? (thrown as { status?: unknown }).status

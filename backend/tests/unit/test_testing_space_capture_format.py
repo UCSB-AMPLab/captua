@@ -18,7 +18,7 @@ D. A gphoto2 DSLR, through the routes, against tests/unit/test_gphoto2_stored_fo
 
     python -m pytest tests/unit/test_testing_space_capture_format.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import types
@@ -83,7 +83,7 @@ class Unit:
 
     def __init__(self, db, client):
         from app.core.security import create_access_token
-        from app.models.collection import Collection
+        from app.models.volume import Volume
         from app.models.project import Project
         from app.models.user import User
 
@@ -98,7 +98,7 @@ class Unit:
         self.real_project = Project(name="Proyecto real")
         db.add(self.real_project)
         db.commit()
-        self.real_volume = Collection(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
+        self.real_volume = Volume(name="Tomo real", project_id=self.real_project.id, filename_stem="xx-real-1")
         db.add(self.real_volume)
         db.commit()
         db.refresh(self.real_project)
@@ -123,14 +123,14 @@ class Unit:
         if project_id is not None:
             body["project_id"] = project_id
         if parent_id is not None:
-            body["parent_collection_id"] = parent_id
-        resp = self.post("testing", "/collections/", body)
+            body["parent_volume_id"] = parent_id
+        resp = self.post("testing", "/volumes/", body)
         assert resp.status_code == 201, resp.text
         return resp.json()
 
     def capture(self, caller, project_name, volume_id, dual=False):
         path = "/cameras/capture/dual" if dual else "/cameras/capture"
-        body = {"project_name": project_name, "collection_id": volume_id}
+        body = {"project_name": project_name, "volume_id": volume_id}
         if not dual:
             body["camera_index"] = 0
         resp = self.post(caller, path, body)
@@ -149,7 +149,7 @@ class Unit:
 
 def _install(monkeypatch, backend):
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     monkeypatch.setattr(capture_service, "get_backend", lambda: backend)
     monkeypatch.setattr(capture_service, "_backend", backend)
@@ -405,7 +405,7 @@ def test_a_retake_in_a_testing_volume_takes_its_projects_format(unit, camera):
     project = unit.project(capture_format="JPEG")
     volume = unit.volume(project_id=project["id"])
     first = unit.capture("testing", project["name"], volume["id"])
-    resp = unit.post("testing", "/cameras/capture", {"project_name": project["name"], "collection_id": volume["id"],
+    resp = unit.post("testing", "/cameras/capture", {"project_name": project["name"], "volume_id": volume["id"],
                                                      "camera_index": 0, "record_id": first["record_id"]})
     assert resp.status_code == 200 and resp.json()["success"], resp.text
     assert [c.image_format for c in camera.configs] == ["JPEG", "JPEG"]
@@ -416,9 +416,9 @@ def test_a_testing_volume_whose_project_cannot_be_found_captures_jpeg(unit, came
     from app.core import storage_ops
     project = unit.project(capture_format="RAW+JPEG")
     volume = unit.volume(project_id=project["id"])
-    monkeypatch.setattr(storage_ops, "resolve_project", lambda db, collection: None)
-    from app.api import cameras
-    assert cameras._testing_capture_format(unit.db, volume["id"]) == "JPEG"
+    monkeypatch.setattr(storage_ops, "resolve_project", lambda db, _volume: None)
+    from app.api import cameras_capture_records
+    assert cameras_capture_records._testing_capture_format(unit.db, volume["id"]) == "JPEG"
 
 
 @pytest.mark.unit

@@ -5,28 +5,35 @@
 #
 # THREAT MODEL
 # ------------
-# The backend API is reachable on the LAN. Open-ended NOPASSWD sudo for the
-# `pi` user to mount/umount/mkdir/chown would make each of them a trivial
-# full-root escalation primitive:
+# What the helper protects: the backend, which runs as `pi`, answers requests
+# from the LAN, and a request's values reach the privileged actions as
+# arguments. Passed to mount/umount/mkdir/chown unchecked, they would let a
+# request make the unit do anything as root:
 #   - arbitrary `mount`: bind-mount an attacker-controlled dir over
-#     /etc/sudoers.d (or /etc, /root/.ssh, ...) → instant root.
+#     /etc/sudoers.d (or /etc, /root/.ssh, ...) → root.
 #   - arbitrary `chown pi:pi <path>`: take ownership of /etc/shadow,
 #     /etc/sudoers.d, a setuid binary, ... → root.
 #   - arbitrary `mkdir`: create dirs anywhere, e.g. shadowing system paths.
 # The backend therefore runs those actions only through this helper, which
 # validates every argument BEFORE any privileged action and confines all
-# filesystem effects to /var/lib/captua/mounts. Each validation below exists to
-# close one of those escalation paths for the arguments the backend passes.
-# The helper FAILS CLOSED: any doubt → error + exit 1. On units today pi also
-# has passwordless sudo for every command (Raspberry Pi OS's default), so the
-# helper's validation holds only for the arguments the backend passes;
-# dropping that blanket rule is NEH-439.
+# filesystem effects to /var/lib/captua/mounts. Each validation below closes
+# one of those paths for the arguments the backend passes, and so limits what
+# a request to the backend can make the unit do. The helper FAILS CLOSED: any
+# doubt → error + exit 1.
+#
+# What it does not protect against: code already running as `pi`. Units keep
+# the passwordless sudo for every command that Raspberry Pi OS gives `pi` by
+# default, so such code can run any command as root without going through
+# the helper. The checks below hold for the arguments the backend passes;
+# they are not a boundary between `pi` and root.
 #
 # OWNERSHIP INVARIANT (TOCTOU defence): /var/lib/captua/mounts is root-owned,
 # mode 0755, and this helper is the ONLY writer beneath it (enforced by
 # install-system-helper.sh). If the mounts root were pi-writable, a local pi
 # process could swap a validated mountpoint for a symlink between the
-# realpath check and the mount(8) call, redirecting the mount anywhere.
+# realpath check and the mount(8) call, redirecting the mount anywhere. This
+# keeps what the helper validated the same as what it acts on; it does not
+# hold back such a process, which has sudo for every command (THREAT MODEL).
 # Consequently the helper owns the mountpoint directory lifecycle end to end:
 # it creates the dir on mount (removing it again if the mount fails) and
 # removes it after a successful umount. The backend must NOT pre-create
@@ -97,7 +104,7 @@
 # changed. pi may call the verb at any time; the most it can do is choose one
 # of the system's zones. The verb's status is timedatectl set-timezone's.
 #
-# Version: 0.4.0
+# Version: 0.5.0
 
 # The C locale for every command: nothing below may read translated output.
 export LC_ALL=C

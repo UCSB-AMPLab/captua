@@ -11,7 +11,7 @@ clock.
 
 Run with: python -m pytest tests/unit/test_records_to_retake.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 from datetime import datetime
@@ -19,7 +19,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import event
 
-from tests.unit.test_record_status_history import _client_as, _collection, _record
+from tests.unit.test_record_status_history import _client_as, _volume, _record
 
 
 def _rejection(db_session, rec, at, reason="blur", comment=None, by="rev"):
@@ -69,7 +69,7 @@ def test_every_role_can_read_to_retake(client, db_session, role):
 @pytest.mark.unit
 def test_nothing_waiting(client, db_session):
     api = _client_as(client, "op", "operator")
-    _record(db_session, status="captured", col=_collection(db_session))
+    _record(db_session, status="captured", col=_volume(db_session))
     assert _retakes(api) == []
     assert api.get("/records/to-retake/count").json() == {"count": 0}
 
@@ -77,8 +77,8 @@ def test_nothing_waiting(client, db_session):
 @pytest.mark.unit
 def test_only_rejected_records_across_volumes(client, db_session):
     api = _client_as(client, "op", "operator")
-    t1 = _collection(db_session, "Tomo 1")
-    t2 = _collection(db_session, "Tomo 2")
+    t1 = _volume(db_session, "Tomo 1")
+    t2 = _volume(db_session, "Tomo 2")
     a = _rejected(db_session, t1, "a.jpg", datetime(2026, 10, 1))
     b = _rejected(db_session, t2, "b.jpg", datetime(2026, 10, 2))
     for status in ("captured", "in_review", "approved"):
@@ -93,14 +93,14 @@ def test_only_rejected_records_across_volumes(client, db_session):
 
 @pytest.mark.unit
 def test_a_row_carries_the_record_its_volume_and_the_latest_rejection(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
 
     api = _client_as(client, "op", "operator")
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    col = Collection(name="Libro de bautismos", project_id=p.id, filename_stem="co-ahr-001")
+    col = Volume(name="Libro de bautismos", project_id=p.id, filename_stem="co-ahr-001")
     db_session.add(col)
     db_session.commit()
     rec, _ = _record(db_session, status="rejected", col=col, name="folio 117r")
@@ -115,7 +115,7 @@ def test_a_row_carries_the_record_its_volume_and_the_latest_rejection(client, db
         "recordId": rec.id,
         "title": "folio 117r",
         "sequence": 12,
-        "collectionId": col.id,
+        "volumeId": col.id,
         "projectId": p.id,
         "name": "Libro de bautismos",
         "filenameStem": "co-ahr-001",
@@ -123,6 +123,7 @@ def test_a_row_carries_the_record_its_volume_and_the_latest_rejection(client, db
         "comment": "falta el margen",
         "rejectedBy": "luis",
         "rejectedAt": "2026-10-03T15:30:00",
+        "rejectionSide": None,
         "pendingReason": "rejected",
         "missingSide": None,
         "missingExpected": None,
@@ -134,7 +135,7 @@ def test_a_row_carries_the_record_its_volume_and_the_latest_rejection(client, db
 @pytest.mark.unit
 def test_within_a_volume_by_sequence_whatever_the_rejection_dates(client, db_session):
     api = _client_as(client, "op", "operator")
-    col = _collection(db_session)
+    col = _volume(db_session)
     a = _rejected(db_session, col, "a.jpg", datetime(2026, 10, 1), datetime(2026, 10, 9))
     b = _rejected(db_session, col, "b.jpg", datetime(2026, 10, 5))
     c = _rejected(db_session, col, "c.jpg", datetime(2026, 10, 3), datetime(2026, 10, 7))
@@ -149,14 +150,14 @@ def test_within_a_volume_by_sequence_whatever_the_rejection_dates(client, db_ses
 
 @pytest.mark.unit
 def test_volumes_by_stem_then_name_then_id_and_records_without_a_sequence_last(client, db_session):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     api = _client_as(client, "op", "operator")
-    p = _collection(db_session).project_id
-    stemmed_b = Collection(name="A", filename_stem="co-b", project_id=p)
-    stemmed_a = Collection(name="Z", filename_stem="co-a", project_id=p)
-    named_x = Collection(name="X", project_id=p)
-    named_y1 = Collection(name="Y", project_id=p)
-    named_y2 = Collection(name="Y", project_id=p)
+    p = _volume(db_session).project_id
+    stemmed_b = Volume(name="A", filename_stem="co-b", project_id=p)
+    stemmed_a = Volume(name="Z", filename_stem="co-a", project_id=p)
+    named_x = Volume(name="X", project_id=p)
+    named_y1 = Volume(name="Y", project_id=p)
+    named_y2 = Volume(name="Y", project_id=p)
     for c in (stemmed_b, stemmed_a, named_x, named_y1, named_y2):
         db_session.add(c)
         db_session.commit()
@@ -178,7 +179,7 @@ def test_volumes_by_stem_then_name_then_id_and_records_without_a_sequence_last(c
 def test_a_rejected_record_without_a_rejection_row_is_listed_with_none(client, db_session):
     """Every path to rejected writes a RecordRejection; a row from before that still shows."""
     api = _client_as(client, "op", "operator")
-    col = _collection(db_session)
+    col = _volume(db_session)
     bare, _ = _record(db_session, status="rejected", col=col, name="bare.jpg")
     later = _rejected(db_session, col, "later.jpg", datetime(2026, 10, 9))
 
@@ -195,7 +196,7 @@ def test_a_rejected_record_outside_any_volume_is_listed(client, db_session):
     loose = _rejected(db_session, None, "loose.jpg", datetime(2026, 10, 1))
     (row,) = _retakes(api)
     assert row["recordId"] == loose.id
-    assert (row["collectionId"], row["projectId"], row["name"], row["filenameStem"]) == (None, None, None, None)
+    assert (row["volumeId"], row["projectId"], row["name"], row["filenameStem"]) == (None, None, None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -220,11 +221,11 @@ def test_the_list_is_read_in_a_constant_number_of_queries(client, db_session):
             event.remove(engine, "before_cursor_execute", count)
         return len(statements)
 
-    col = _collection(db_session)
+    col = _volume(db_session)
     _rejected(db_session, col, "r1.jpg", datetime(2026, 10, 1))
     one = queries_for_list()
     for n in range(2, 8):
-        _rejected(db_session, _collection(db_session, f"Tomo {n}"), f"r{n}.jpg",
+        _rejected(db_session, _volume(db_session, f"Tomo {n}"), f"r{n}.jpg",
                   datetime(2026, 10, n), datetime(2026, 10, n, 12))
     assert len(_retakes(api)) == 7
     assert queries_for_list() == one == 1
@@ -234,7 +235,7 @@ def test_the_list_is_read_in_a_constant_number_of_queries(client, db_session):
 def test_rejections_at_the_same_time_are_ordered_by_id_in_both_endpoints(client, db_session):
     """GET /records/{id}/rejections and /to-retake agree on which rejection is the latest."""
     api = _client_as(client, "op", "operator")
-    col = _collection(db_session)
+    col = _volume(db_session)
     rec, _ = _record(db_session, status="rejected", col=col, name="tie.jpg")
     at = datetime(2026, 10, 4, 10)
     first = _rejection(db_session, rec, at, reason="blur")

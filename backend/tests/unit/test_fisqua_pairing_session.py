@@ -103,7 +103,7 @@ def secret_held(s):
 
 
 # ---------------------------------------------------------------------------
-# Codes, polling, collection
+# Codes, polling, volume
 # ---------------------------------------------------------------------------
 
 def test_shows_the_code_and_polls_every_poll_seconds():

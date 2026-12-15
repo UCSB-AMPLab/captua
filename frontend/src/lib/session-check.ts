@@ -7,7 +7,7 @@
 // is kept and the check is repeated after a delay instead of sending the
 // operator to /login.
 //
-// Version: 0.1.0-beta
+// Version: 0.5.0
 
 export type SessionCheckFailure = 'invalid' | 'unavailable';
 
@@ -67,9 +67,26 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 	});
 }
 
+// One run of `check`: the user, 'invalid' on a 401/403, 'cancelled' when
+// `signal` aborted while it ran, or null when the backend could not be asked.
+async function checkOnce<T>(
+	check: () => Promise<T>,
+	signal: AbortSignal | undefined
+): Promise<SessionCheckOutcome<T> | null> {
+	try {
+		const user = await check();
+		return signal?.aborted ? { kind: 'cancelled' } : { kind: 'valid', user };
+	} catch (error) {
+		if (signal?.aborted) return { kind: 'cancelled' };
+		return classifySessionError(error) === 'invalid' ? { kind: 'invalid' } : null;
+	}
+}
+
 // Runs `check` until the backend answers. Returns the user on success,
 // 'invalid' on a 401/403, and 'cancelled' if `signal` is aborted first.
 // Never gives up on an unavailable backend: the kiosk has nowhere better to go.
+// onWaiting hears true at the first check the backend does not answer, and
+// false when a later check gets an answer; a cancelled check reports neither.
 export async function waitForSession<T>(
 	check: () => Promise<T>,
 	{
@@ -80,24 +97,20 @@ export async function waitForSession<T>(
 	}: WaitForSessionOptions = {}
 ): Promise<SessionCheckOutcome<T>> {
 	let waiting = false;
+	// Reports a change of waiting only, so true once and false once at most.
+	const setWaiting = (now: boolean) => {
+		if (waiting !== now) onWaiting?.(now);
+		waiting = now;
+	};
 	for (let attempt = 0; ; attempt++) {
 		if (signal?.aborted) return { kind: 'cancelled' };
-		try {
-			const user = await check();
-			if (signal?.aborted) return { kind: 'cancelled' };
-			if (waiting) onWaiting?.(false);
-			return { kind: 'valid', user };
-		} catch (error) {
-			if (signal?.aborted) return { kind: 'cancelled' };
-			if (classifySessionError(error) === 'invalid') {
-				if (waiting) onWaiting?.(false);
-				return { kind: 'invalid' };
-			}
-			if (!waiting) {
-				waiting = true;
-				onWaiting?.(true);
-			}
-			await sleep(delay(attempt), signal);
+		const outcome = await checkOnce(check, signal);
+		if (outcome?.kind === 'cancelled') return outcome;
+		if (outcome) {
+			setWaiting(false);
+			return outcome;
 		}
+		setWaiting(true);
+		await sleep(delay(attempt), signal);
 	}
 }

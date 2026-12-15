@@ -10,7 +10,7 @@ No camera is involved: the session is a stand-in that records what is set.
 
 Run with: python -m pytest tests/unit/test_gphoto2_image_format.py
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 
 
 class _Session:
@@ -51,10 +52,14 @@ class _Session:
     def get_info(self):
         return dict(self.widgets)
 
+    def _read_back_exposure(self, reason=None):
+        # No config tree: the exposure choices stay as they were.
+        return None
+
 
 def _backend(monkeypatch, session):
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "gp", SimpleNamespace(GPhoto2Error=RuntimeError))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "gp", SimpleNamespace(GPhoto2Error=RuntimeError))
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-image-format"))
     backend._registry_factory = lambda: None
     monkeypatch.setattr(backend, "_get_or_open_session", lambda index: session)
@@ -66,7 +71,7 @@ def _backend(monkeypatch, session):
 def test_raw_plus_jpeg_or_its_old_name_sets_the_cameras_raw(image_format):
     session = _Session()
 
-    gb._PTPSession.apply_dslr_config(session, SimpleNamespace(image_format=image_format))
+    gphoto2_ptp_session._PTPSession.apply_dslr_config(session, SimpleNamespace(image_format=image_format))
 
     assert ("imageformat", "RAW") in session.set_calls
     assert ("imageformat", "RAW + L") not in session.set_calls

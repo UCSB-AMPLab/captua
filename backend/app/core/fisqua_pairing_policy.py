@@ -65,7 +65,7 @@ def start_refusal(db: Session, *, include_capture: bool = True) -> Optional[str]
     interrupted: the session is not begun); the offsite hold; rclone; the provisioning
     script, which must exist and, on a unit that already has a credential,
     take --replace-credential. Each is checked here so that no code is
-    collected that the unit could not apply: a collection cannot be undone
+    collected that the unit could not apply: a volume cannot be undone
     in Fisqua. The session asks again before each new code, without the
     capture check, so that a capture begun while a code is shown does not
     end it.

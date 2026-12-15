@@ -1,9 +1,9 @@
 """Renaming, moving and deleting a volume is written to the system log (NEH-275).
 
-PATCH /collections/{id} logs `collection_renamed` when the name or the file
+PATCH /volumes/{id} logs `collection_renamed` when the name or the file
 name stem changes, and `collection_moved` when the parent changes (the body
-has no project_id; nesting a volume clears its project link). DELETE /collections/{id} logs `collection_deleted`.
-POST /projects/{id}/move-collections logs `collection_moved` for each volume it
+has no project_id; nesting a volume clears its project link). DELETE /volumes/{id} logs `collection_deleted`.
+POST /projects/{id}/move-volumes logs `collection_moved` for each volume it
 moves, beside its existing `collections_moved` summary. A request that is
 refused or changes nothing logs nothing.
 
@@ -34,10 +34,10 @@ def _project(db, name):
 
 
 def _volume(db, name, project=None, parent=None, **kw):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    c = Collection(name=name, project_id=project.id if project else None,
-                   parent_collection_id=parent.id if parent else None, **kw)
+    c = Volume(name=name, project_id=project.id if project else None,
+                   parent_volume_id=parent.id if parent else None, **kw)
     db.add(c)
     db.commit()
     return c
@@ -57,7 +57,7 @@ def test_patch_name_logs_collection_renamed(operator, db_session):
     p = _project(db_session, "P")
     v = _volume(db_session, "Old", p, filename_stem="old-stem")
 
-    assert operator.patch(f"/collections/{v.id}", json={"name": "New"}).status_code == 200
+    assert operator.patch(f"/volumes/{v.id}", json={"name": "New"}).status_code == 200
 
     (e,) = _events(db_session, "collection_renamed")
     assert (e.level, e.category, e.actor, e.subject) == ("INFO", "activity", "op", "New")
@@ -71,7 +71,7 @@ def test_patch_stem_logs_collection_renamed(operator, db_session):
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p, filename_stem="one")
 
-    assert operator.patch(f"/collections/{v.id}", json={"filename_stem": "two"}).status_code == 200
+    assert operator.patch(f"/volumes/{v.id}", json={"filename_stem": "two"}).status_code == 200
 
     (e,) = _events(db_session, "collection_renamed")
     assert e.subject == "V"
@@ -83,7 +83,7 @@ def test_patch_first_stem_logs_old_stem_as_none(operator, db_session):
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p)
 
-    assert operator.patch(f"/collections/{v.id}", json={"filename_stem": "first"}).status_code == 200
+    assert operator.patch(f"/volumes/{v.id}", json={"filename_stem": "first"}).status_code == 200
 
     (e,) = _events(db_session, "collection_renamed")
     assert "stem None -> 'first'" in e.detail
@@ -93,7 +93,7 @@ def test_patch_other_fields_or_same_name_logs_nothing(operator, db_session):
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p)
 
-    assert operator.patch(f"/collections/{v.id}", json={"description": "d", "name": "V"}).status_code == 200
+    assert operator.patch(f"/volumes/{v.id}", json={"description": "d", "name": "V"}).status_code == 200
 
     assert not _events(db_session, "collection_renamed", "collection_moved")
 
@@ -102,14 +102,14 @@ def test_refused_stem_change_logs_nothing(operator, db_session):
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p, filename_stem="fixed", capture_counter=1)
 
-    r = operator.patch(f"/collections/{v.id}", json={"name": "W", "filename_stem": "other"})
+    r = operator.patch(f"/volumes/{v.id}", json={"name": "W", "filename_stem": "other"})
 
     assert r.status_code == 409
     assert not _events(db_session, "collection_renamed", "collection_moved")
 
 
 def test_patch_missing_volume_logs_nothing(operator, db_session):
-    assert operator.patch("/collections/999", json={"name": "W"}).status_code == 404
+    assert operator.patch("/volumes/999", json={"name": "W"}).status_code == 404
     assert not _events(db_session, "collection_renamed", "collection_moved")
 
 
@@ -120,7 +120,7 @@ def test_patch_parent_logs_collection_moved(operator, db_session):
     parent = _volume(db_session, "Parent", p)
     v = _volume(db_session, "V", p)
 
-    r = operator.patch(f"/collections/{v.id}", json={"parent_collection_id": parent.id})
+    r = operator.patch(f"/volumes/{v.id}", json={"parent_volume_id": parent.id})
     assert r.status_code == 200
 
     (e,) = _events(db_session, "collection_moved")
@@ -136,7 +136,7 @@ def test_patch_rename_and_move_log_both(operator, db_session):
     parent = _volume(db_session, "Parent", p)
     v = _volume(db_session, "V", p)
 
-    r = operator.patch(f"/collections/{v.id}", json={"name": "W", "parent_collection_id": parent.id})
+    r = operator.patch(f"/volumes/{v.id}", json={"name": "W", "parent_volume_id": parent.id})
     assert r.status_code == 200
 
     assert len(_events(db_session, "collection_renamed")) == 1
@@ -150,12 +150,12 @@ def test_patch_null_parent_makes_a_top_level_volume_of_the_root_project(operator
     v = _volume(db_session, "V", parent=mid)
     vid = v.id
 
-    r = operator.patch(f"/collections/{vid}", json={"parent_collection_id": None})
+    r = operator.patch(f"/volumes/{vid}", json={"parent_volume_id": None})
 
     assert r.status_code == 200
     body = r.json()
-    assert (body["project_id"], body["parent_collection_id"]) == (p.id, None)
-    listed = operator.get(f"/collections/?project_id={p.id}").json()
+    assert (body["project_id"], body["parent_volume_id"]) == (p.id, None)
+    listed = operator.get(f"/volumes/?project_id={p.id}").json()
     assert vid in [c["id"] for c in listed]
     (e,) = _events(db_session, "collection_moved")
     assert f"project None -> {p.id}" in e.detail
@@ -167,7 +167,7 @@ def test_patch_null_parent_on_a_top_level_volume_changes_nothing(operator, db_se
     p = _project(db_session, "P")
     v = _volume(db_session, "V", p)
 
-    r = operator.patch(f"/collections/{v.id}", json={"parent_collection_id": None})
+    r = operator.patch(f"/volumes/{v.id}", json={"parent_volume_id": None})
 
     assert r.status_code == 200
     assert r.json()["project_id"] == p.id
@@ -179,9 +179,9 @@ def test_refused_move_logs_nothing(operator, db_session):
     v = _volume(db_session, "V", p)
     child = _volume(db_session, "Child", parent=v)
 
-    own = operator.patch(f"/collections/{v.id}", json={"parent_collection_id": v.id})
-    cycle = operator.patch(f"/collections/{v.id}", json={"parent_collection_id": child.id})
-    missing = operator.patch(f"/collections/{v.id}", json={"parent_collection_id": 999})
+    own = operator.patch(f"/volumes/{v.id}", json={"parent_volume_id": v.id})
+    cycle = operator.patch(f"/volumes/{v.id}", json={"parent_volume_id": child.id})
+    missing = operator.patch(f"/volumes/{v.id}", json={"parent_volume_id": 999})
 
     assert (own.status_code, cycle.status_code, missing.status_code) == (400, 400, 404)
     assert not _events(db_session, "collection_renamed", "collection_moved")
@@ -194,7 +194,7 @@ def test_delete_logs_collection_deleted(operator, db_session):
     v = _volume(db_session, "Gone", p, filename_stem="gone")
     vid = v.id
 
-    assert operator.delete(f"/collections/{vid}").status_code == 204
+    assert operator.delete(f"/volumes/{vid}").status_code == 204
 
     (e,) = _events(db_session, "collection_deleted")
     assert (e.level, e.category, e.actor, e.subject) == ("WARN", "activity", "op", "Gone")
@@ -209,29 +209,29 @@ def test_refused_delete_logs_nothing(operator, db_session):
 
     p = _project(db_session, "P")
     full = _volume(db_session, "Full", p)
-    db_session.add(Record(title="r", collection_id=full.id, status="captured", capture_mode="single"))
+    db_session.add(Record(title="r", volume_id=full.id, status="captured", capture_mode="single"))
     db_session.commit()
     nested = _volume(db_session, "Parent", p)
     _volume(db_session, "Child", parent=nested)
     reserved = _volume(db_session, "Reserved", p, filename_stem="kept", capture_counter=2)
 
-    codes = [operator.delete(f"/collections/{c.id}").status_code for c in (full, nested, reserved)]
-    codes.append(operator.delete("/collections/999").status_code)
+    codes = [operator.delete(f"/volumes/{c.id}").status_code for c in (full, nested, reserved)]
+    codes.append(operator.delete("/volumes/999").status_code)
 
     assert codes == [409, 409, 409, 404]
     assert not _events(db_session, "collection_deleted")
 
 
-# ---- POST /projects/{id}/move-collections --------------------------------
+# ---- POST /projects/{id}/move-volumes --------------------------------
 
-def test_move_collections_logs_each_volume(operator, db_session):
+def test_move_volumes_logs_each_volume(operator, db_session):
     p, q = _project(db_session, "P"), _project(db_session, "Q")
     a = _volume(db_session, "A", p)
     b = _volume(db_session, "B", p)
     child = _volume(db_session, "Child", parent=a)
     other = _volume(db_session, "Elsewhere", q)
 
-    r = operator.post(f"/projects/{p.id}/move-collections", json={"target_project_id": q.id})
+    r = operator.post(f"/projects/{p.id}/move-volumes", json={"target_project_id": q.id})
     assert r.status_code == 200
 
     moved = _events(db_session, "collection_moved")
@@ -245,13 +245,13 @@ def test_move_collections_logs_each_volume(operator, db_session):
     assert child.id and other.id
 
 
-def test_refused_move_collections_logs_nothing(operator, db_session):
+def test_refused_move_volumes_logs_nothing(operator, db_session):
     p = _project(db_session, "P")
     _volume(db_session, "A", p)
 
-    same = operator.post(f"/projects/{p.id}/move-collections", json={"target_project_id": p.id})
-    no_target = operator.post(f"/projects/{p.id}/move-collections", json={"target_project_id": 999})
-    no_source = operator.post("/projects/999/move-collections", json={"target_project_id": p.id})
+    same = operator.post(f"/projects/{p.id}/move-volumes", json={"target_project_id": p.id})
+    no_target = operator.post(f"/projects/{p.id}/move-volumes", json={"target_project_id": 999})
+    no_source = operator.post("/projects/999/move-volumes", json={"target_project_id": p.id})
 
     assert (same.status_code, no_target.status_code, no_source.status_code) == (400, 404, 404)
     assert not _events(db_session, "collection_moved", "collections_moved")

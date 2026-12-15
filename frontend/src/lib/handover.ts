@@ -2,7 +2,7 @@
 // Handover (NEH-260): what the volume's top bar offers an operator, decided
 // from the records' statuses alone.
 //
-// The backend keeps no "submitted" flag on a collection: a volume reads as
+// The backend keeps no "submitted" flag on a volume: a volume reads as
 // handed over when none of its records is captured. So the controls are
 // derived the same way, from the counts, and never stored.
 //
@@ -20,14 +20,27 @@
 // A missing record the operator closed without capturing it (NEH-317,
 // `closed_reason`) is neither missing nor pending: promote sends it with
 // the volume, so it counts as captured and not in missingSideCount.
+//
+// A captured record with no current image and no missing side is not a
+// record to send either (NEH-463): promote leaves it captured and sends the
+// others, as the backend's one definition of a record to send states
+// (app/core/to_send.py). It is read off the record's images, which the API
+// serves with every record, current ones only by default. A volume whose
+// only captured records have no image offers no send.
 // ============================================================================
 //
 // Version: 0.3.0
 
-import type { Record } from '$lib/api';
+import type { Record, RecordImage } from '$lib/api';
+
+// What handoverCounts reads of a record: its status, its missing side, and its images.
+type CountedRecord = Pick<Record, 'status' | 'missing_side' | 'closed_reason'> & {
+	images: Pick<RecordImage, 'is_current'>[];
+};
 
 export interface HandoverCounts {
-	// The captured records a send would hand over: those that miss a side are left out.
+	// The captured records a send would hand over: those that miss a side, and
+	// those with no image and no missing side, are left out.
 	captured: number;
 	inReview: number;
 	approved: number;
@@ -35,13 +48,13 @@ export interface HandoverCounts {
 	excluded: number;
 }
 
-export function handoverCounts(
-	records: Pick<Record, 'status' | 'missing_side' | 'closed_reason'>[]
-): HandoverCounts {
+export function handoverCounts(records: CountedRecord[]): HandoverCounts {
 	const c: HandoverCounts = { captured: 0, inReview: 0, approved: 0, rejected: 0, excluded: 0 };
 	for (const r of records) {
 		if (r.status === 'captured') {
-			if (r.missing_side == null || r.closed_reason) c.captured++;
+			if (r.missing_side == null) {
+				if (r.images.some((i) => i.is_current)) c.captured++;
+			} else if (r.closed_reason) c.captured++;
 		} else if (r.status === 'in_review') c.inReview++;
 		else if (r.status === 'approved') c.approved++;
 		else if (r.status === 'rejected') c.rejected++;

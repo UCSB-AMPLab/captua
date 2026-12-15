@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Root route: it only redirects and renders nothing. A saved user goes to
-	// `/dashboard`, whose layout validates the session cookie against
+	// `/dashboard` (a quick-scan-only account to `/quick-scan`, homeFor,
+	// NEH-354), whose layout validates the session cookie against
 	// `/users/me`. With no saved user the session is asked of `/users/me` once
 	// (stores/session.ts, NEH-415): a 200 goes to `/dashboard`; a 401, or no
 	// answer, goes to `/login`, which sends a unit with no account yet to the
@@ -9,12 +10,13 @@
 	// mark, stores/signed-out.ts). Left before the check is answered, it does
 	// nothing.
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { checkSession } from '$lib/stores/session';
+	import { homeFor } from '$lib/unit-mode';
 
 	// The check ends with the page: left before it is answered, the route
 	// changes nothing.
@@ -24,7 +26,7 @@
 	if (browser) {
 		void checkSession({ wait: false, signal: sessionCheck.signal }).then((outcome) => {
 			if (sessionCheck.signal.aborted) return;
-			goto(outcome.kind === 'valid' ? '/dashboard' : '/login');
+			goto(outcome.kind === 'valid' ? homeFor(outcome.user) : '/login');
 		});
 	}
 </script>

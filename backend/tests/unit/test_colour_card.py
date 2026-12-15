@@ -6,6 +6,8 @@ capture, one user per role, the testing account), with a backend that
 also answers the settings reads of a CHDK or a gphoto2 driver.
 
     python -m pytest tests/unit/test_colour_card.py
+
+Version: 0.5.0
 """
 
 import json
@@ -65,8 +67,8 @@ def card(unit, monkeypatch):
 
 
 def _volume(unit, stem="xx-card-1", name="Tomo con carta"):
-    from app.models.collection import Collection
-    v = Collection(name=name, project_id=unit.real_project.id, filename_stem=stem)
+    from app.models.volume import Volume
+    v = Volume(name=name, project_id=unit.real_project.id, filename_stem=stem)
     unit.db.add(v)
     unit.db.commit()
     unit.db.refresh(v)
@@ -85,19 +87,19 @@ def _code(resp, status, code):
 
 
 def _state(unit, vid, caller="operator", **params):
-    return _ok(unit.get(caller, f"/collections/{vid}/colour-card", params=params))
+    return _ok(unit.get(caller, f"/volumes/{vid}/colour-card", params=params))
 
 
 def _open(unit, vid, caller="operator", **body):
-    return unit.post(caller, f"/collections/{vid}/colour-card/sets", body or None)
+    return unit.post(caller, f"/volumes/{vid}/colour-card/sets", body or None)
 
 
 def _shot(unit, vid, sid, index, caller="operator"):
-    return unit.post(caller, f"/collections/{vid}/colour-card/sets/{sid}/shots", {"camera_index": index})
+    return unit.post(caller, f"/volumes/{vid}/colour-card/sets/{sid}/shots", {"camera_index": index})
 
 
 def _complete(unit, vid, sid, caller="operator"):
-    return unit.post(caller, f"/collections/{vid}/colour-card/sets/{sid}/complete")
+    return unit.post(caller, f"/volumes/{vid}/colour-card/sets/{sid}/complete")
 
 
 def _take_set(unit, vid):
@@ -126,10 +128,10 @@ def _manifest_lines(unit, stem):
 def test_with_the_setting_off_nothing_is_asked_and_nothing_is_taken(unit):
     v = _volume(unit)
     assert _state(unit, v.id) == {"enabled": False, "needed": False, "reason": None, "status": "none", "sets": []}
-    for resp in (_open(unit, v.id), unit.post("operator", f"/collections/{v.id}/colour-card/skip")):
+    for resp in (_open(unit, v.id), unit.post("operator", f"/volumes/{v.id}/colour-card/skip")):
         _code(resp, 409, "colour_card_not_enabled")
-    assert _ok(unit.get("operator", f"/collections/{v.id}"))["colour_card"] == {"enabled": False}
-    listed = {c["id"]: c for c in _ok(unit.get("operator", "/collections/"))}
+    assert _ok(unit.get("operator", f"/volumes/{v.id}"))["colour_card"] == {"enabled": False}
+    listed = {c["id"]: c for c in _ok(unit.get("operator", "/volumes/"))}
     assert listed[v.id]["colour_card"] == {"enabled": False}
 
 
@@ -147,11 +149,11 @@ def test_a_new_volume_is_asked_at_the_start_and_one_begun_without_once(card):
 @pytest.mark.unit
 def test_a_testing_volume_is_never_asked(card):
     vid = _testing_volume(card)[1]["id"]
-    body = _ok(card.get("testing", f"/collections/{vid}/colour-card"))
+    body = _ok(card.get("testing", f"/volumes/{vid}/colour-card"))
     assert body["enabled"] is False and body["needed"] is False and body["sets"] == []
-    _code(card.post("testing", f"/collections/{vid}/colour-card/sets"), 409, "colour_card_not_enabled")
-    _code(card.post("testing", f"/collections/{vid}/colour-card/skip"), 409, "colour_card_not_enabled")
-    assert _ok(card.get("testing", f"/collections/{vid}"))["colour_card"] == {"enabled": False}
+    _code(card.post("testing", f"/volumes/{vid}/colour-card/sets"), 409, "colour_card_not_enabled")
+    _code(card.post("testing", f"/volumes/{vid}/colour-card/skip"), 409, "colour_card_not_enabled")
+    assert _ok(card.get("testing", f"/volumes/{vid}"))["colour_card"] == {"enabled": False}
 
 
 # ---------------------------------------------------------------------------
@@ -186,14 +188,14 @@ def test_each_camera_takes_its_shot_into_the_calibration_folder(card):
         assert uuid.UUID(shot["capture_id"]).version == 4
         import hashlib
         assert shot["sha256"] == hashlib.sha256((folder / shot["filename"]).read_bytes()).hexdigest()
-        assert shot["url"] == f"/collections/{v.id}/colour-card/shots/{shot['id']}/preview"
+        assert shot["url"] == f"/volumes/{v.id}/colour-card/shots/{shot['id']}/preview"
         assert shot["settings"]["driver"] == "chdk" and shot["settings"]["camera"]["zoom_step"] == 3
     assert a["capture_id"] != b["capture_id"]
     # No record, no image, no page number taken.
     assert _records_and_images(card) == before
     card.db.expire_all()
-    from app.models.collection import Collection
-    assert card.db.get(Collection, v.id).capture_counter == 0
+    from app.models.volume import Volume
+    assert card.db.get(Volume, v.id).capture_counter == 0
     assert not (card.root / v.filename_stem / "captures").exists() or not any(
         (card.root / v.filename_stem / "captures").iterdir())
     lines = [line for line in _manifest_lines(card, v.filename_stem) if line.get("record_type") == "calibration"]
@@ -259,7 +261,7 @@ def test_the_shot_preview_is_served_inline_to_every_reading_role(card):
         assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg"
         assert resp.headers["content-disposition"].startswith("inline")
     other = _volume(card, "xx-card-2", "Otro")
-    _code(card.get("operator", f"/collections/{other.id}/colour-card/shots/{shot['id']}/preview"), 404,
+    _code(card.get("operator", f"/volumes/{other.id}/colour-card/shots/{shot['id']}/preview"), 404,
           "colour_card_shot_not_found")
 
 
@@ -273,10 +275,10 @@ def test_a_volume_whose_set_came_first_is_present_and_one_begun_without_is_skipp
     _take_set(card, v.id)
     assert _state(card, v.id)["status"] == "present"
     resp = card.post("operator", "/cameras/capture/dual",
-                     {"project_name": card.real_project.name, "collection_id": v.id})
+                     {"project_name": card.real_project.name, "volume_id": v.id})
     assert resp.status_code == 200 and resp.json()["success"], resp.text
     assert _state(card, v.id)["status"] == "present"
-    assert _ok(card.get("operator", f"/collections/{v.id}"))["colour_card"] == {
+    assert _ok(card.get("operator", f"/volumes/{v.id}"))["colour_card"] == {
         "enabled": True, "status": "present", "sets": 1}
     _take_set(card, card.real_volume.id)
     assert _state(card, card.real_volume.id)["status"] == "skipped"
@@ -285,12 +287,12 @@ def test_a_volume_whose_set_came_first_is_present_and_one_begun_without_is_skipp
 @pytest.mark.unit
 def test_a_skipped_request_is_recorded_with_its_settings_and_asks_no_more(card):
     v = _volume(card)
-    skipped = _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
+    skipped = _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
     assert skipped["outcome"] == "skipped" and skipped["cameras"][0]["settings"] == {
         "zoom_step": 3, "image_format": "JPEG"}
     state = _state(card, v.id)
     assert (state["needed"], state["status"]) == (False, "skipped")
-    listed = {c["id"]: c for c in _ok(card.get("operator", "/collections/"))}
+    listed = {c["id"]: c for c in _ok(card.get("operator", "/volumes/"))}
     assert listed[v.id]["colour_card"] == {"enabled": True, "status": "skipped", "sets": 0}
     # A later change of zoom is compared with the skipped set's settings.
     card.backend.zoom[1] = 5
@@ -303,7 +305,7 @@ def test_skipping_an_open_set_removes_its_shots(card):
     v = _volume(card)
     s = _ok(_open(card, v.id))
     _ok(_shot(card, v.id, s["id"], 0))
-    skipped = _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
+    skipped = _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
     assert skipped["id"] == s["id"] and skipped["outcome"] == "skipped" and skipped["shots"] == []
     assert list((card.root / v.filename_stem / "calibration").iterdir()) == []
 
@@ -321,6 +323,46 @@ def test_a_changed_zoom_asks_again_and_an_unreadable_camera_is_unknown(card):
 
 
 @pytest.mark.unit
+def test_a_dslr_shot_records_the_exposure_the_camera_held_at_the_shutter(card, monkeypatch):
+    """The settings read before the shot are replaced by what the capture read just before its shutter.
+
+    gphoto2 reads the exposure under the camera lock after the settings read
+    and may set a value back (GPhoto2Backend.capture_image); it puts what the
+    camera then held on the configuration as exposure_held, None for a value
+    it could not read.
+    """
+    card.backend.name = "gphoto2"
+    card.backend.exposure[0] = {"iso": "800", "shutter_speed": "1/60", "aperture": "8",
+                                "white_balance": "Tungsten"}
+    real = card.backend.capture_image
+
+    def capture(output_path, camera_config, *args, **kwargs):
+        camera_config.exposure_held = {"white_balance": None, "iso": "100", "shutter_speed": "1/60",
+                                       "aperture": "8"}
+        return real(output_path, camera_config, *args, **kwargs)
+
+    monkeypatch.setattr(card.backend, "capture_image", capture)
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+
+    assert shot["settings"]["camera"] == {
+        "iso": "100", "shutter_speed": "1/60", "aperture": "8", "white_balance": None,
+        "image_format": "JPEG"}
+    line = [x for x in _manifest_lines(card, v.filename_stem) if x.get("record_type") == "calibration"][-1]
+    assert line["settings"]["camera"]["iso"] == "100"
+
+
+@pytest.mark.unit
+def test_a_shot_whose_capture_read_nothing_keeps_the_settings_read_before_it(card):
+    card.backend.name = "gphoto2"
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    assert shot["settings"]["camera"]["iso"] == "100"
+
+
+@pytest.mark.unit
 def test_a_dslrs_exposure_is_read_only_when_asked(card):
     card.backend.name = "gphoto2"
     v = _volume(card)
@@ -334,6 +376,42 @@ def test_a_dslrs_exposure_is_read_only_when_asked(card):
     assert (state["needed"], state["reason"]) == (True, "settings_changed")
 
 
+@pytest.mark.unit
+def test_a_changed_white_balance_asks_again(card):
+    card.backend.name = "gphoto2"
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Daylight"
+    v = _volume(card)
+    _take_set(card, v.id)
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+    card.backend.exposure[0]["white_balance"] = "Tungsten"
+    state = _state(card, v.id, read_cameras=1)
+    assert (state["needed"], state["reason"]) == (True, "settings_changed")
+
+
+@pytest.mark.unit
+def test_a_set_recorded_without_a_white_balance_is_not_asked_again_for_one(card):
+    card.backend.name = "gphoto2"
+    v = _volume(card)
+    taken = _take_set(card, v.id)
+    assert all("white_balance" not in (c["settings"] or {}) or c["settings"]["white_balance"] is None
+               for c in taken["cameras"])
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Daylight"
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+
+
+@pytest.mark.unit
+def test_an_automatic_white_balance_compares_equal_and_is_named(card):
+    card.backend.name = "gphoto2"
+    for cam in (0, 1):
+        card.backend.exposure[cam]["white_balance"] = "Auto"
+    v = _volume(card)
+    taken = _take_set(card, v.id)
+    assert all("white_balance" in c["automatic"] for c in taken["cameras"])
+    assert _state(card, v.id, read_cameras=1)["needed"] is False
+
+
 # ---------------------------------------------------------------------------
 # Refusals
 # ---------------------------------------------------------------------------
@@ -342,7 +420,7 @@ def test_a_dslrs_exposure_is_read_only_when_asked(card):
 def test_a_volume_without_a_stem_is_refused(card):
     v = _volume(card, stem=None, name="Sin raíz")
     _code(_open(card, v.id), 409, "stem_required")
-    _code(card.post("operator", f"/collections/{v.id}/colour-card/skip"), 409, "stem_required")
+    _code(card.post("operator", f"/volumes/{v.id}/colour-card/skip"), 409, "stem_required")
 
 
 @pytest.mark.unit
@@ -363,10 +441,10 @@ def test_a_shot_below_the_storage_reserve_is_refused(card, monkeypatch):
 
 @pytest.mark.unit
 def test_a_camera_already_taking_a_shot_is_busy(card):
-    from app.core import colour_card
+    from app.core import colour_card_shot
     v = _volume(card)
     s = _ok(_open(card, v.id))
-    guard = colour_card._camera_guard(0)
+    guard = colour_card_shot._camera_guard(0)
     assert guard.acquire(timeout=5)
     try:
         _code(_shot(card, v.id, s["id"], 0), 409, "camera_busy")
@@ -404,8 +482,8 @@ def test_a_failed_shot_leaves_nothing_behind(card):
 ])
 def test_a_reviewer_takes_no_shot(card, path, body):
     v = _volume(card)
-    assert card.post("reviewer", f"/collections/{v.id}{path}", body).status_code == 403
-    assert card.get("reviewer", f"/collections/{v.id}/colour-card").status_code == 403
+    assert card.post("reviewer", f"/volumes/{v.id}{path}", body).status_code == 403
+    assert card.get("reviewer", f"/volumes/{v.id}/colour-card").status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -419,9 +497,9 @@ def test_deleting_a_volume_deletes_its_sets(card):
     v = _volume(card)
     s = _ok(_open(card, v.id))
     _ok(_shot(card, v.id, s["id"], 0))
-    _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
-    _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
-    resp = card.client.delete(f"/collections/{v.id}", headers=card.headers["operator"])
+    _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    resp = card.client.delete(f"/volumes/{v.id}", headers=card.headers["operator"])
     assert resp.status_code == 204, resp.text
     card.db.expire_all()
     assert card.db.query(ColourCardSet).count() == 0
@@ -434,7 +512,7 @@ def test_deleting_a_volume_deletes_its_sets(card):
 # ---------------------------------------------------------------------------
 
 def _patch_stem(unit, vid, stem):
-    return unit.client.patch(f"/collections/{vid}", headers=unit.headers["admin"], json={"filename_stem": stem})
+    return unit.client.patch(f"/volumes/{vid}", headers=unit.headers["admin"], json={"filename_stem": stem})
 
 
 @pytest.mark.unit
@@ -446,9 +524,9 @@ def test_a_shot_fixes_the_volumes_stem(card):
     resp = _patch_stem(card, v.id, "xx-card-8")
     assert resp.status_code == 409, resp.text
     card.db.expire_all()
-    from app.models.collection import Collection
-    assert card.db.get(Collection, v.id).filename_stem == "xx-card-9"
-    assert card.db.get(Collection, v.id).reserves_its_stem() is True
+    from app.models.volume import Volume
+    assert card.db.get(Volume, v.id).filename_stem == "xx-card-9"
+    assert card.db.get(Volume, v.id).reserves_its_stem() is True
 
 
 @pytest.mark.unit
@@ -456,7 +534,7 @@ def test_a_volume_whose_only_shots_were_skipped_away_reserves_its_stem_no_more(c
     v = _volume(card)
     s = _ok(_open(card, v.id))
     _ok(_shot(card, v.id, s["id"], 0))
-    _ok(card.post("operator", f"/collections/{v.id}/colour-card/skip"))
+    _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
     assert _patch_stem(card, v.id, "xx-card-7").status_code == 200
 
 
@@ -464,7 +542,7 @@ def test_a_volume_whose_only_shots_were_skipped_away_reserves_its_stem_no_more(c
 def test_a_volume_with_taken_shots_is_not_deleted(card):
     v = _volume(card)
     _take_set(card, v.id)
-    resp = card.client.delete(f"/collections/{v.id}", headers=card.headers["operator"])
+    resp = card.client.delete(f"/volumes/{v.id}", headers=card.headers["operator"])
     assert resp.status_code == 409, resp.text
     assert len(list((card.root / v.filename_stem / "calibration").iterdir())) == 2
 
@@ -554,6 +632,210 @@ def test_a_retake_that_fails_leaves_the_earlier_shot_as_it_was(card, monkeypatch
 
 
 # ---------------------------------------------------------------------------
+# A set's number after a rollback; a file with no row is never replaced
+# ---------------------------------------------------------------------------
+
+def _forget_set(card, number, v):
+    """Delete set `number` of `v` and its shots from the database, leaving their files: a restored dump."""
+    from app.models.colour_card import ColourCardSet, ColourCardShot
+    card.db.expire_all()
+    s = card.db.query(ColourCardSet).filter(ColourCardSet.volume_id == v.id,
+                                            ColourCardSet.number == number).one()
+    card.db.query(ColourCardShot).filter(ColourCardShot.set_id == s.id).delete()
+    card.db.delete(s)
+    card.db.commit()
+
+
+def _files(card, v):
+    folder = card.root / v.filename_stem / "calibration"
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+@pytest.mark.unit
+def test_after_a_rollback_the_next_set_is_numbered_above_the_files_left_on_disk(card):
+    v = _volume(card)
+    _take_set(card, v.id)
+    _take_set(card, v.id)
+    third = _ok(_open(card, v.id))
+    assert third["number"] == 3
+    _ok(_shot(card, v.id, third["id"], 0))
+    left = _files(card, v)["xx-card-1-cal_03_c0.jpg"]
+    _forget_set(card, 3, v)
+    s = _ok(_open(card, v.id))
+    assert s["number"] == 4
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    assert shot["filename"] == "xx-card-1-cal_04_c0.jpg"
+    assert _files(card, v)["xx-card-1-cal_03_c0.jpg"] == left
+
+
+@pytest.mark.unit
+def test_a_skipped_set_is_numbered_above_the_files_left_on_disk(card):
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    _ok(_shot(card, v.id, s["id"], 0))
+    _forget_set(card, 1, v)
+    skipped = _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    assert skipped["number"] == 2
+    assert "xx-card-1-cal_01_c0.jpg" in _files(card, v)
+
+
+@pytest.mark.unit
+def test_a_set_number_in_the_manifest_is_not_given_again(card):
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    _ok(_shot(card, v.id, s["id"], 0))
+    _forget_set(card, 1, v)
+    (card.root / v.filename_stem / "calibration" / "xx-card-1-cal_01_c0.jpg").unlink()
+    assert _ok(_open(card, v.id))["number"] == 2
+
+
+@pytest.mark.unit
+def test_a_set_number_is_read_back_from_every_name_a_shot_leaves():
+    from app.core.colour_card import shot_set_number, shot_stem
+    name = shot_stem("xx-card-1", 7, 1)
+    for tail in (".jpg", ".JPG", ".cr2", ".CR3", ".dng", ".png", ".raw", "_preview.jpg", ".old-0a1b2c3d.jpg",
+                 ".old-0a1b2c3d.cr2", "_preview.old-0a1b2c3d.jpg", ".part-0a1b2c3d.jpg", ".part-0a1b2c3d.cr2",
+                 ".part-0a1b2c3d_preview.jpg", ".part-0a1b2c3d.raw"):
+        assert shot_set_number("xx-card-1", name + tail) == 7
+    assert shot_set_number("xx-card-1", shot_stem("xx-card-1", 123, 0) + ".jpg") == 123
+    for other in ("xx-card-1-cal_7_c1.jpg", "xx-card-2-cal_07_c1.jpg", "xx-card-1-cal_07_c.jpg",
+                  "xx-card-1-cal_07_c1x.jpg", "notes.txt", "xx-card-1-cal_0a_c1.jpg",
+                  name, name + "_notes.txt", name + ".txt", name + ".jpg.bak", name + "_preview.png",
+                  name + ".old-0a1b2c3d", name + ".old-xyz.jpg", name + ".part-0a1b2c3d",
+                  "xx-card-1-cal_007_c1.jpg", "xx-card-1-cal_07_c01.jpg"):
+        assert shot_set_number("xx-card-1", other) is None
+
+
+@pytest.mark.unit
+def test_a_three_digit_set_number_is_read_back():
+    from app.core.colour_card import shot_set_number, shot_stem
+    for number in (99, 100, 101, 1000):
+        for tail in (".jpg", "_preview.jpg", ".old-0a1b2c3d.jpg"):
+            assert shot_set_number("xx-card-1", shot_stem("xx-card-1", number, 0) + tail) == number
+
+
+@pytest.mark.unit
+def test_a_set_number_the_column_cannot_hold_is_not_read_back():
+    from app.core.colour_card import shot_set_number, shot_stem
+    assert shot_set_number("tomo", "tomo-cal_202612051530_c0_notes.txt") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 202612051530, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 2 ** 31 - 2, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 10000, 0) + ".jpg") is None
+    assert shot_set_number("tomo", shot_stem("tomo", 9999, 0) + ".jpg") == 9999
+
+
+def _calibration_folder(card, v):
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("route", ["open", "skip"])
+def test_a_note_in_the_calibration_folder_does_not_number_a_set(card, route):
+    """A file whose name begins like a shot but is not one Captua writes is ignored (a note, a long number)."""
+    v = _volume(card)
+    folder = _calibration_folder(card, v)
+    (folder / "xx-card-1-cal_202612051530_c0_notes.txt").write_bytes(b"notes")
+    (folder / "xx-card-1-cal_2147483647_c0.jpg").write_bytes(b"not a shot of ours")
+    (folder / "xx-card-1-cal_09_c0.txt").write_bytes(b"notes")
+    resp = (_open(card, v.id) if route == "open"
+            else card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    assert _ok(resp)["number"] == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("tail", [".old-0a1b2c3d.jpg", "_preview.old-0a1b2c3d.jpg"])
+def test_a_kept_file_still_numbers_the_next_set(card, tail):
+    v = _volume(card)
+    (_calibration_folder(card, v) / f"xx-card-1-cal_04_c0{tail}").write_bytes(b"kept")
+    assert _ok(_open(card, v.id))["number"] == 5
+
+
+@pytest.mark.unit
+def test_a_three_digit_set_on_disk_numbers_the_next_set(card):
+    v = _volume(card)
+    (_calibration_folder(card, v) / "xx-card-1-cal_100_c0.jpg").write_bytes(b"shot")
+    assert _ok(_open(card, v.id))["number"] == 101
+
+
+@pytest.mark.unit
+def test_a_manifest_set_number_out_of_range_or_not_an_integer_is_ignored(card):
+    v = _volume(card)
+    metadata = card.root / v.filename_stem / "metadata"
+    metadata.mkdir(parents=True, exist_ok=True)
+    lines = [{"record_type": "calibration", "set_number": n}
+             for n in (2 ** 31 - 1, 202612051530, -5, "6", 6.0, True, None)]
+    lines.append({"record_type": "calibration", "set_number": 3})
+    (metadata / "manifest.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    assert _ok(_open(card, v.id))["number"] == 4
+
+
+@pytest.mark.unit
+def test_the_next_set_follows_the_last_one_as_before(card):
+    v = _volume(card)
+    assert _take_set(card, v.id)["number"] == 1
+    assert _take_set(card, v.id)["number"] == 2
+    assert _ok(_open(card, v.id))["number"] == 3
+
+
+@pytest.mark.unit
+def test_a_calibration_folder_that_cannot_be_read_refuses_a_new_set(card):
+    import os
+    from app.models.colour_card import ColourCardSet
+    v = _volume(card)
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True)
+    os.chmod(folder, 0)
+    try:
+        _code(_open(card, v.id), 503, "colour_card_folder_unreadable")
+        _code(card.post("operator", f"/volumes/{v.id}/colour-card/skip"), 503, "colour_card_folder_unreadable")
+    finally:
+        os.chmod(folder, 0o755)
+    card.db.expire_all()
+    assert card.db.query(ColourCardSet).count() == 0
+
+
+@pytest.mark.unit
+def test_a_projects_drive_that_is_absent_refuses_a_new_set(card, monkeypatch):
+    import capture.project_manager
+    from app.core.storage_override import StorageUnavailableError
+    from app.models.colour_card import ColourCardSet
+    v = _volume(card)
+
+    def absent():
+        raise StorageUnavailableError("The projects drive is not mounted.")
+    monkeypatch.setattr(capture.project_manager, "projects_root", absent)
+    assert _open(card, v.id).status_code == 503
+    card.db.expire_all()
+    assert card.db.query(ColourCardSet).count() == 0
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("raw", [False, True])
+def test_a_shot_keeps_a_file_at_its_name_that_no_row_holds(card, raw):
+    card.backend.raw = raw
+    v = _volume(card)
+    s = _ok(_open(card, v.id))
+    folder = card.root / v.filename_stem / "calibration"
+    folder.mkdir(parents=True, exist_ok=True)
+    names = ["xx-card-1-cal_01_c0.cr2", "xx-card-1-cal_01_c0_preview.jpg"] if raw else ["xx-card-1-cal_01_c0.jpg"]
+    for name in names:
+        (folder / name).write_bytes(b"earlier " + name.encode())
+    shot = _ok(_shot(card, v.id, s["id"], 0))
+    files = _files(card, v)
+    for name in names:
+        assert files[name] != b"earlier " + name.encode()
+        stem, suffix = name.rsplit(".", 1)
+        kept = [n for n in files if re.fullmatch(re.escape(stem) + r"\.old-[0-9a-f]{8}\." + suffix, n)]
+        assert len(kept) == 1 and files[kept[0]] == b"earlier " + name.encode()
+    assert shot["filename"] == names[0]
+    # A retake replaces the shot and leaves the kept files alone.
+    _ok(_shot(card, v.id, s["id"], 0))
+    assert len(_files(card, v)) == 2 * len(names)
+
+
+# ---------------------------------------------------------------------------
 # The volume list touches no volume's files; it reads the adoption journal once
 # ---------------------------------------------------------------------------
 
@@ -590,7 +872,7 @@ def _list_queries(card, monkeypatch):
         m.setattr(colour_card, "summaries", counted)
         m.setattr(pathlib.Path, "exists", no_file)
         m.setattr(pathlib.Path, "is_file", no_file)
-        resp = card.get("operator", "/collections/")
+        resp = card.get("operator", "/volumes/")
     event.remove(engine, "before_cursor_execute", count)
     assert resp.status_code == 200, resp.text
     assert statements, "the list's colour_card objects were not built through colour_card.summaries"
@@ -604,7 +886,7 @@ def test_the_list_takes_as_many_queries_for_fifty_volumes_as_for_one_and_reads_n
     one, _ = _list_queries(card, monkeypatch)
     for n in range(49):
         w = _volume(card, f"xx-card-n{n}", f"Tomo {n}")
-        _take_set(card, w.id) if n % 2 else card.post("operator", f"/collections/{w.id}/colour-card/skip")
+        _take_set(card, w.id) if n % 2 else card.post("operator", f"/volumes/{w.id}/colour-card/skip")
     fifty, body = _list_queries(card, monkeypatch)
     assert one == fifty
     assert {c["colour_card"]["status"] for c in body if c["colour_card"].get("enabled")} >= {"present", "skipped"}

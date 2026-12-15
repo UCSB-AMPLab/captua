@@ -1,0 +1,79 @@
+{
+ "contract": "fisqua-captua-exchange",
+ "version": "1.12",
+ "kind": "capture-manifest",
+ "id": "11111111-2222-4333-8444-555555555555",
+ "generatedAt": "2026-12-01T12:30:45Z",
+ "generatedBy": {
+  "system": "captua",
+  "instance": "captua-test",
+  "systemVersion": "0.0.0-golden"
+ },
+ "inReplyTo": null,
+ "project": {
+  "captuaProjectId": 1,
+  "name": "Fondo Concejo"
+ },
+ "transfer": {
+  "channel": "upload",
+  "root": "captua-test/"
+ },
+ "volumes": [
+  {
+   "externalId": "xx-test-001",
+   "captuaCollectionId": 1,
+   "stem": "xx-test-001",
+   "title": "Tomo 55",
+   "records": [
+    {
+     "captuaRecordId": 1,
+     "sequence": 1,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000002",
+       "pairId": "xx-test-001-img_0002",
+       "filename": "xx-test-001-img_0002_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0002_c0.jpg",
+       "sha256": "7da20c8df60972b832bff383871d74dad1b0f6d80520c9925266e3f6ed3616eb"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000002",
+       "pairId": "xx-test-001-img_0002",
+       "filename": "xx-test-001-img_0002_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0002_c1.jpg",
+       "sha256": "2306acf36e0e1772d6615bd52266b59cc5375c7c35353e23c4830f87d0927c3a"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 2,
+     "sequence": 2,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000004",
+       "pairId": "xx-test-001-img_0004",
+       "filename": "xx-test-001-img_0004_c0.jpg",
+       "role": "single",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0004_c0.jpg",
+       "sha256": "08e3fa0fa43bedadd8711f0acb27789d532da3693b7b936f7e7f9adb501ad01f"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 3,
+     "sequence": 3,
+     "status": "rejected",
+     "rejectionNote": "x",
+     "images": []
+    }
+   ],
+   "calibrationStatus": "skipped"
+  }
+ ]
+}

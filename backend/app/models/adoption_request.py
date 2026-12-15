@@ -1,6 +1,6 @@
 """The adoptions a client named with its own id, and how each ended.
 
-POST /collections/{source}/adopt-into/{target} may carry
+POST /volumes/{source}/adopt-into/{target} may carry
 `client_request_id`, a UUID the client mints for one adoption. A row is
 written when the adoption takes ADOPTION_LOCK and completed when the
 request ends (app.core.adoption_requests).

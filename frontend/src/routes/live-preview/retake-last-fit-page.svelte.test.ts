@@ -43,7 +43,7 @@ function serve() {
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 		const path = new URL(String(input), 'http://localhost').pathname;
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
-		if (path.endsWith('/collections/9'))
+		if (path.endsWith('/volumes/9'))
 			return json({
 				id: 9,
 				name: 'Tomo 6',
@@ -64,7 +64,7 @@ function serve() {
 				status: 'captured',
 				sequence: records.length + 1,
 				capture_mode: 'dual',
-				collection_id: 9,
+				volume_id: 9,
 				images: [id * 10, id * 10 + 1].map((imageId, i) => ({
 					id: imageId,
 					record_id: id,
@@ -82,7 +82,7 @@ function serve() {
 }
 
 beforeEach(() => {
-	current.url = 'http://localhost/live-preview?projectId=2&collectionId=9';
+	current.url = 'http://localhost/live-preview?projectId=2&volumeId=9';
 	records.length = 0;
 	authStore.setSession({ id: 1, username: 'admin', email: null, role: 'admin', is_active: true });
 	recordFocusActivity(1, Date.now() + 60 * 60 * 1000);

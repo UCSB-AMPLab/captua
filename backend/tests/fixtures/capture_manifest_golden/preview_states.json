@@ -1,0 +1,61 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: The previews of 2 RAW image(s) are not yet verified in the offsite bucket (records 3, 4). Wait for the offsite upload to verify them, then export again. 2 RAW image(s) have no preview, offsite or on disk (records 5, 7): xx-test-001-img_0005_c0.cr2; xx-test-001-img_0007_c0.jpg. Fisqua cannot read a RAW file, so those records have to be captured again. The offsite upload refused 1 object(s) (records 2): captua-test/xx-test-001/previews/xx-test-001-img_0002_c0_preview.jpg (remote_differs). Resolve each refusal shown in the volume's offsite state, then export again. 1 object(s) are stored offsite under keys other than captua-test/xx-test-001/captures/<file> and captua-test/xx-test-001/previews/<file>_preview.jpg (records 6): captua-test/xx-test-001/previews/xx-test-001-img_0001_c0_preview.jpg. Offsite keys never change, so those records have to be captured again. No sha256 is recorded for the previews of 2 RAW image(s) (records 8), and Fisqua's pipeline reads the preview. They were captured before capture recorded it. Run `python -m app.core.image_upload backfill-preview-digests xx-test-001 --apply` on the unit, resolve anything it reports, then export again.",
+ "problems": [
+  {
+   "rule": "preview_not_uploaded",
+   "message": "The previews of 2 RAW image(s) are not yet verified in the offsite bucket (records 3, 4). Wait for the offsite upload to verify them, then export again.",
+   "record_ids": [
+    3,
+    4
+   ],
+   "image_ids": [
+    4,
+    5
+   ]
+  },
+  {
+   "rule": "raw_without_preview",
+   "message": "2 RAW image(s) have no preview, offsite or on disk (records 5, 7): xx-test-001-img_0005_c0.cr2; xx-test-001-img_0007_c0.jpg. Fisqua cannot read a RAW file, so those records have to be captured again.",
+   "record_ids": [
+    5,
+    7
+   ],
+   "image_ids": [
+    6,
+    8
+   ]
+  },
+  {
+   "rule": "upload_refused",
+   "message": "The offsite upload refused 1 object(s) (records 2): captua-test/xx-test-001/previews/xx-test-001-img_0002_c0_preview.jpg (remote_differs). Resolve each refusal shown in the volume's offsite state, then export again.",
+   "record_ids": [
+    2
+   ],
+   "image_ids": [
+    3
+   ]
+  },
+  {
+   "rule": "key_outside",
+   "message": "1 object(s) are stored offsite under keys other than captua-test/xx-test-001/captures/<file> and captua-test/xx-test-001/previews/<file>_preview.jpg (records 6): captua-test/xx-test-001/previews/xx-test-001-img_0001_c0_preview.jpg. Offsite keys never change, so those records have to be captured again.",
+   "record_ids": [
+    6
+   ],
+   "image_ids": [
+    7
+   ]
+  },
+  {
+   "rule": "preview_sha256_missing",
+   "message": "No sha256 is recorded for the previews of 2 RAW image(s) (records 8), and Fisqua's pipeline reads the preview. They were captured before capture recorded it. Run `python -m app.core.image_upload backfill-preview-digests xx-test-001 --apply` on the unit, resolve anything it reports, then export again.",
+   "record_ids": [
+    8
+   ],
+   "image_ids": [
+    9,
+    10
+   ]
+  }
+ ]
+}

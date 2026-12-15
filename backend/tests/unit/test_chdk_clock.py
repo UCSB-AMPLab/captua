@@ -18,7 +18,7 @@ import logging
 
 import pytest
 
-import capture.backends.chdk_backend as cb
+from capture.backends import chdk_record_mode, chdk_wire
 from capture.backends.errors import CaptureTimeoutError
 from capture.camera import CameraConfig
 
@@ -82,7 +82,7 @@ def test_the_clock_is_read_after_record_mode_and_zoom(monkeypatch, tmp_path):
 
     calls = body.lua_calls
     read = next(i for i, c in enumerate(calls) if "os.date" in c)
-    assert read > calls.index(cb._MODE_LUA)
+    assert read > calls.index(chdk_record_mode._MODE_LUA)
     assert read > calls.index("return get_zoom()")
 
 
@@ -245,7 +245,7 @@ def test_both_scripts_go_through_send_lua(monkeypatch, tmp_path):
     sent = []
     real = backend._send_lua
 
-    def spy(held, code, timeout=cb._LUA_TIMEOUT_S):
+    def spy(held, code, timeout=chdk_wire._LUA_TIMEOUT_S):
         sent.append(code)
         return real(held, code, timeout)
 
@@ -283,7 +283,7 @@ def test_the_set_time_is_the_units_time_taken_just_before_sending(
         datetime.datetime(2026, 11, 12, 15, 30, 1),   # just before set_clock
         datetime.datetime(2026, 11, 12, 15, 30, 2),   # after the read-back
     ])
-    monkeypatch.setattr(cb, "_now", lambda: next(times))
+    monkeypatch.setattr(chdk_wire, "_now", lambda: next(times))
 
     backend.capture_image(tmp_path / "one.jpg", _config())
 

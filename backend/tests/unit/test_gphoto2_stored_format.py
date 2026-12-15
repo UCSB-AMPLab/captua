@@ -18,7 +18,7 @@ widgets it changed. The shutter is not fired: _PTPSession.capture is replaced
 by a stub that writes a `.cr2` when the body's imageformat widget is "RAW" or
 "RAW + L" and a `.jpg` otherwise, so a test sees the file type produced.
 
-Version: 0.3.0
+Version: 0.5.0
 """
 
 import logging
@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ptp_session
 from capture.camera_registry import CameraRegistry
 
 
@@ -65,6 +66,8 @@ class _Rig:
         self.unreadable = set()
         # (port, widget): reads raise once a write of the widget has been made
         self.unreadable_after_write = set()
+        # ports whose body cannot be opened: Camera.init raises
+        self.unopenable = set()
 
     def add(self, port, serial, imageformat="L"):
         widgets = {
@@ -149,7 +152,8 @@ def _fake_gp(rig):
             return 1, None
 
         def init(self):
-            pass
+            if self.port in rig.unopenable:
+                raise _GPhoto2Error("[-53] Could not claim the USB device")
 
         def exit(self):
             pass
@@ -221,9 +225,9 @@ def rig(monkeypatch, tmp_path):
             actual.write_bytes(b"jpeg")
         return 0.0, actual
 
-    monkeypatch.setattr(gb, "gp", _fake_gp(rig))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb._PTPSession, "capture", stub_capture)
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp(rig))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session._PTPSession, "capture", stub_capture)
     return rig
 
 
@@ -261,7 +265,7 @@ def _stored(hardware_id, registry_path):
 def _record_config(monkeypatch, backend, index):
     """The configuration a record capture builds, through the route's helper."""
     import capture.service as capture_service
-    from app.api.cameras import _put_stored_image_format
+    from app.api.cameras_capture_records import _put_stored_image_format
 
     monkeypatch.setattr(capture_service, "_backend", backend)
     config = {"camera_index": index}
@@ -548,6 +552,22 @@ def test_the_route_answers_502_when_the_camera_refuses_the_format(
     assert resp.status_code == 502
     assert "set back" in resp.json()["detail"]
     assert api.get("/cameras/dslr/0/settings").json()["image_format"] == "JPEG"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method, body", [("get", None), ("put", {"iso": "400"})])
+def test_the_route_answers_502_when_the_body_cannot_be_opened(
+    client, monkeypatch, rig, backend, registry, method, body
+):
+    rig.add(PORT_A, SERIAL_A, imageformat="L")
+    rig.unopenable.add(PORT_A)
+    api = _installed(client, monkeypatch, backend)
+
+    kwargs = {} if body is None else {"json": body}
+    resp = getattr(api, method)("/cameras/dslr/0/settings", **kwargs)
+
+    assert resp.status_code == 502
+    assert "Could not claim the USB device" in resp.json()["detail"]
 
 
 # --- a record capture applies the stored format under the camera lock --------
@@ -1297,9 +1317,9 @@ def _installed(client, monkeypatch, backend):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
 
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-fmt")
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-fmt")
     db_session.add(v)
     db_session.commit()
     return v
@@ -1323,12 +1343,12 @@ def test_a_dual_capture_through_the_route_gives_each_body_its_own_format(
             {"camera_index": camera_index, "rotate_deg": 0}, "hw"),
     )
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     api = _installed(client, monkeypatch, backend)
 
     resp = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     })
 
     assert resp.status_code == 200, resp.text

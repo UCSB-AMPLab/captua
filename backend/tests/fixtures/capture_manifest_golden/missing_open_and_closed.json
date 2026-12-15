@@ -1,0 +1,179 @@
+{
+ "contract": "fisqua-captua-exchange",
+ "version": "1.12",
+ "kind": "capture-manifest",
+ "id": "11111111-2222-4333-8444-555555555555",
+ "generatedAt": "2026-12-01T12:30:45Z",
+ "generatedBy": {
+  "system": "captua",
+  "instance": "captua-test",
+  "systemVersion": "0.0.0-golden"
+ },
+ "inReplyTo": null,
+ "project": {
+  "captuaProjectId": 1,
+  "name": "Fondo Concejo"
+ },
+ "transfer": {
+  "channel": "upload",
+  "root": "captua-test/"
+ },
+ "volumes": [
+  {
+   "externalId": "xx-test-001",
+   "captuaCollectionId": 1,
+   "stem": "xx-test-001",
+   "title": "Tomo 55",
+   "records": [
+    {
+     "captuaRecordId": 1,
+     "sequence": 1,
+     "status": "approved",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000001",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c0.jpg",
+       "sha256": "6d00d3a6d6369eb207e28e1be37a24655e55ef2a5f1df23acdf05419afe14089"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000001",
+       "pairId": "xx-test-001-img_0001",
+       "filename": "xx-test-001-img_0001_c1.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0001_c1.jpg",
+       "sha256": "d43aef1c85e0a11b17bc93c4e507939844dc57cf48495ada7c6ebf8a84165997"
+      }
+     ]
+    },
+    {
+     "captuaRecordId": 2,
+     "sequence": 2,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000002",
+       "pairId": "xx-test-001-img_0002",
+       "filename": "xx-test-001-img_0002_c0.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0002_c0.jpg",
+       "sha256": "7da20c8df60972b832bff383871d74dad1b0f6d80520c9925266e3f6ed3616eb"
+      }
+     ],
+     "missingSide": "left"
+    },
+    {
+     "captuaRecordId": 3,
+     "sequence": 3,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000003",
+       "pairId": "xx-test-001-img_0003",
+       "filename": "xx-test-001-img_0003_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0003_c0.jpg",
+       "sha256": "20de0e00c58a003b248b1b33798d03fadadab8ba8aa08895a7fb58c43b815257"
+      }
+     ],
+     "missingSide": "right",
+     "closedReason": "other",
+     "closedNote": "torn out"
+    },
+    {
+     "captuaRecordId": 4,
+     "sequence": 4,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000004",
+       "pairId": "xx-test-001-img_0004",
+       "filename": "xx-test-001-img_0004_c0.jpg",
+       "role": "right",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0004_c0.jpg",
+       "sha256": "08e3fa0fa43bedadd8711f0acb27789d532da3693b7b936f7e7f9adb501ad01f"
+      }
+     ],
+     "missingSide": "left",
+     "closedReason": "foliation_skip"
+    },
+    {
+     "captuaRecordId": 5,
+     "sequence": 5,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [],
+     "missingSide": "both",
+     "requestId": "req-1"
+    },
+    {
+     "captuaRecordId": 6,
+     "sequence": 6,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [],
+     "missingSide": "both",
+     "closedReason": "captured_elsewhere",
+     "closedNote": "gone"
+    },
+    {
+     "captuaRecordId": 7,
+     "sequence": 7,
+     "status": "missing",
+     "rejectionNote": null,
+     "images": [],
+     "missingSide": "both",
+     "closedReason": "leaf_missing_from_volume"
+    },
+    {
+     "captuaRecordId": 8,
+     "sequence": 8,
+     "status": "excluded",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000005",
+       "pairId": "xx-test-001-img_0005",
+       "filename": "xx-test-001-img_0005_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0005_c0.jpg",
+       "sha256": "566036a63e52574580539d9c6fbc214f88fd70f1bb459b588eb9c1585ea59384"
+      }
+     ],
+     "missingSide": "right"
+    },
+    {
+     "captuaRecordId": 9,
+     "sequence": 9,
+     "status": "excluded",
+     "rejectionNote": null,
+     "images": [
+      {
+       "captureId": "00000000-0000-4000-8000-000000000006",
+       "pairId": "xx-test-001-img_0006",
+       "filename": "xx-test-001-img_0006_c0.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0006_c0.jpg",
+       "sha256": "6614312c0ef202e6b1650a6cafb0f24674ae67d4fd8abc409452b9e0169d49d9"
+      },
+      {
+       "captureId": "00000000-0000-4000-8000-000000000006",
+       "pairId": "xx-test-001-img_0006",
+       "filename": "xx-test-001-img_0006_c1.jpg",
+       "role": "left",
+       "objectKey": "xx-test-001/captures/xx-test-001-img_0006_c1.jpg",
+       "sha256": "1b849803cc0f80259eeb4c02b7f379e9751722e618b52251e2f50fb4c8992d11"
+      }
+     ]
+    }
+   ],
+   "calibrationStatus": "skipped"
+  }
+ ]
+}

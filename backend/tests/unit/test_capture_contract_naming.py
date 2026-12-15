@@ -16,7 +16,7 @@ does).
 
 Run with: python -m pytest tests/unit/test_capture_contract_naming.py
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 
 import json
@@ -26,6 +26,7 @@ import pytest
 
 import capture.project_manager as project_manager_module
 import capture.service as capture_service
+import capture.service_files as service_files
 
 
 STEM = "co-test-naming"
@@ -86,15 +87,15 @@ def backend(monkeypatch):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="Tomo 55", project_id=test_project.id, filename_stem=STEM)
+    from app.models.volume import Volume
+    v = Volume(name="Tomo 55", project_id=test_project.id, filename_stem=STEM)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _single(api, project, volume, **extra):
-    payload = {"project_name": project.name, "camera_index": 0, "collection_id": volume.id}
+    payload = {"project_name": project.name, "camera_index": 0, "volume_id": volume.id}
     payload.update(extra)
     resp = api.post("/cameras/capture", json=payload)
     assert resp.status_code == 200, resp.text
@@ -103,7 +104,7 @@ def _single(api, project, volume, **extra):
 
 
 def _dual(api, project, volume, **extra):
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     payload.update(extra)
     resp = api.post("/cameras/capture/dual", json=payload)
     assert resp.status_code == 200, resp.text
@@ -112,9 +113,9 @@ def _dual(api, project, volume, **extra):
 
 
 def _counter(db_session, volume):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     db_session.expire_all()
-    return db_session.get(Collection, volume.id).capture_counter
+    return db_session.get(Volume, volume.id).capture_counter
 
 
 def _images(db_session, record_id):
@@ -153,7 +154,7 @@ def test_the_filename_index_refuses_a_missing_stem_or_a_non_number(stem, number)
 @pytest.mark.unit
 def test_there_is_no_timestamp_fallback():
     with pytest.raises(ValueError):
-        capture_service.image_filename(camera_index=0, index=None)
+        service_files.image_filename(camera_index=0, index=None)
     with pytest.raises(ValueError):
         capture_service.single_capture_image("P", object(), check_camera=False, stem=STEM)
     with pytest.raises(ValueError):
@@ -181,6 +182,21 @@ def test_a_name_is_taken_under_any_suffix_case_or_as_a_sidecar(tmp_path):
     assert taken(captures, f"{STEM}-img_0002")
     assert taken(captures, f"{STEM}-img_0002_c0")
     assert not taken(captures, f"{STEM}-img_00021")
+
+
+def test_a_name_carrying_its_resolution_is_carried_with_its_sidecar(tmp_path):
+    captures = tmp_path / STEM / "captures"
+    previews = tmp_path / STEM / "previews"
+    captures.mkdir(parents=True)
+    previews.mkdir()
+    (captures / f"{STEM}-img_0003_c1_4624x3472.cr2").write_bytes(b"x")
+    (previews / f"{STEM}-img_0003_c1_4624x3472_preview.jpg").write_bytes(b"x")
+
+    names = sorted(p.name for p in capture_service.files_carrying(captures, f"{STEM}-img_0003_c1"))
+
+    assert names == [f"{STEM}-img_0003_c1_4624x3472.cr2", f"{STEM}-img_0003_c1_4624x3472_preview.jpg"]
+    assert capture_service.files_carrying(captures, f"{STEM}-img_0003_c0") == []
+    assert capture_service.files_carrying(captures, f"{STEM}-img_0003_c1_4624") == []
 
 
 # ---------------------------------------------------------------------------
@@ -226,13 +242,13 @@ def test_a_dual_capture_shares_one_number_and_differs_in_the_c_suffix(
 @pytest.mark.unit
 def test_a_27_character_stem_makes_a_36_character_pair_id(
         client, db_session, test_project, backend, override_projects_root):
-    from app.models.collection import Collection, FILENAME_STEM_MAX_LENGTH, PAIR_ID_MAX_LENGTH
+    from app.models.volume import Volume, FILENAME_STEM_MAX_LENGTH, PAIR_ID_MAX_LENGTH
     from app.models.record import RecordImage
 
     stem = "co-ahr-con-caj001-car001-xy"
     assert len(stem) == FILENAME_STEM_MAX_LENGTH == 27
     assert RecordImage.__table__.columns["pair_id"].type.length == PAIR_ID_MAX_LENGTH == 36
-    v = Collection(name="Long", project_id=test_project.id, filename_stem=stem)
+    v = Volume(name="Long", project_id=test_project.id, filename_stem=stem)
     db_session.add(v)
     db_session.commit()
 
@@ -341,7 +357,7 @@ def test_a_retake_of_a_rejected_record_ends_captured_and_its_history_row_says_so
 
     db_session.expire_all()
     assert db_session.get(Record, rec.id).status == "captured"
-    rows = [(c.from_status, c.to_status, c.changed_by, c.collection_id)
+    rows = [(c.from_status, c.to_status, c.changed_by, c.volume_id)
             for c in db_session.query(RecordStatusChange).filter(RecordStatusChange.record_id == rec.id)]
     assert rows == [("rejected", "captured", "op", volume.id)]
 
@@ -378,7 +394,7 @@ def test_existing_files_keep_their_names(
     captures.mkdir(parents=True)
     old = captures / "20260104_035632_123_c0.jpg"
     old.write_bytes(b"old")
-    rec = Record(title="old", collection_id=volume.id, capture_mode="single")
+    rec = Record(title="old", volume_id=volume.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=old.name, file_path=str(old),
@@ -418,15 +434,15 @@ STEM_26 = "co-ahr-con-caj001-car001-x"
 
 
 def _volume_at(db_session, project, stem, counter):
-    from app.models.collection import Collection
-    v = Collection(name=stem, project_id=project.id, filename_stem=stem, capture_counter=counter)
+    from app.models.volume import Volume
+    v = Volume(name=stem, project_id=project.id, filename_stem=stem, capture_counter=counter)
     db_session.add(v)
     db_session.commit()
     return v
 
 
 def _post(api, project, volume, dual=False, **extra):
-    payload = {"project_name": project.name, "collection_id": volume.id}
+    payload = {"project_name": project.name, "volume_id": volume.id}
     if not dual:
         payload["camera_index"] = 0
     payload.update(extra)
@@ -459,7 +475,7 @@ def test_a_retake_past_the_limit_is_refused_and_the_record_is_left_as_it_was(
     from app.models.record import Record, RecordImage
 
     v = _volume_at(db_session, test_project, STEM_27, 9999)
-    rec = Record(title="r", collection_id=v.id, status="rejected", capture_mode="dual" if dual else "single")
+    rec = Record(title="r", volume_id=v.id, status="rejected", capture_mode="dual" if dual else "single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename="old.jpg", file_path="/old.jpg",
@@ -613,8 +629,8 @@ def test_no_resolution_in_the_file_name_is_accepted(
 
 @pytest.fixture
 def upload_data(monkeypatch, tmp_path):
-    import app.api.records as records_api
-    monkeypatch.setattr(records_api.settings, "DATA_DIR", str(tmp_path / "data"))
+    import app.api.records_images as records_images
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(tmp_path / "data"))
 
 
 def _upload(api, record_id, name="page.jpg", content_type="image/jpeg"):
@@ -623,7 +639,7 @@ def _upload(api, record_id, name="page.jpg", content_type="image/jpeg"):
 
 def _record_in(db_session, volume):
     from app.models.record import Record
-    rec = Record(title="r", collection_id=volume.id, capture_mode="single")
+    rec = Record(title="r", volume_id=volume.id, capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     return rec
@@ -718,7 +734,7 @@ def test_a_restored_catalogue_does_not_reuse_a_number_whose_file_was_deleted(
     img2 = db_session.query(RecordImage).filter(RecordImage.filename == f"{STEM}-img_0002_c0.jpg").one()
     assert api.delete(f"/records/images/{img2.id}").status_code == 200
     assert f"{STEM}-img_0002_c0.jpg" not in _captures(override_projects_root)
-    db_session.execute(text("UPDATE collections SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
+    db_session.execute(text("UPDATE volumes SET capture_counter = 1 WHERE id = :i"), {"i": volume.id})
     db_session.commit()
 
     body = _single(api, test_project, volume)

@@ -16,7 +16,7 @@
 	// current section's tab is on screen, also when the URL names one at the
 	// end of the row.
 	//
-	// Version: 0.3.0
+	// Version: 0.5.0
 
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -73,20 +73,26 @@
 	}
 </script>
 
-<div class="page">
-	<div class="page-header">
-		<div>
-			<h1 class="page-title">{$m.nav_settings}</h1>
-			<p class="page-subtitle">{isAdmin ? $m.config_subtitle : $m.config_subtitle_personal}</p>
+<div class="page s-routes-dashboard-config-page">
+	<div class="page-header s-routes-dashboard-config-page">
+		<div class="s-routes-dashboard-config-page">
+			<h1 class="page-title s-routes-dashboard-config-page">{$m.nav_settings}</h1>
+			<p class="page-subtitle s-routes-dashboard-config-page">
+				{isAdmin ? $m.config_subtitle : $m.config_subtitle_personal}
+			</p>
 		</div>
 	</div>
 
-	<div class="settings-layout">
-		<nav class="settings-nav" aria-label={$m.config_sections_label} bind:this={nav}>
+	<div class="settings-layout s-routes-dashboard-config-page">
+		<nav
+			class="settings-nav s-routes-dashboard-config-page"
+			aria-label={$m.config_sections_label}
+			bind:this={nav}
+		>
 			{#each general as s (s.id)}
 				<button
 					type="button"
-					class="settings-item"
+					class="settings-item s-routes-dashboard-config-page"
 					class:active={current.id === s.id}
 					aria-current={current.id === s.id ? 'page' : undefined}
 					data-settings-section={s.id}
@@ -94,12 +100,12 @@
 				>
 			{/each}
 			{#if unitSections.length > 0}
-				<div class="settings-sep" aria-hidden="true"></div>
-				<p class="settings-group">{$m.config_group_unit}</p>
+				<div class="settings-sep s-routes-dashboard-config-page" aria-hidden="true"></div>
+				<p class="settings-group s-routes-dashboard-config-page">{$m.config_group_unit}</p>
 				{#each unitSections as s (s.id)}
 					<button
 						type="button"
-						class="settings-item"
+						class="settings-item s-routes-dashboard-config-page"
 						class:active={current.id === s.id}
 						aria-current={current.id === s.id ? 'page' : undefined}
 						data-settings-section={s.id}
@@ -109,7 +115,7 @@
 			{/if}
 		</nav>
 
-		<div class="settings-body">
+		<div class="settings-body s-routes-dashboard-config-page">
 			{#if current.id === 'network'}
 				<NetworkSection {role} />
 			{:else if current.id === 'language'}
@@ -125,160 +131,3 @@
 		</div>
 	</div>
 </div>
-
-<style>
-	.page {
-		padding: 32px;
-		max-width: 1180px;
-	}
-
-	/* Header */
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		margin-bottom: 28px;
-	}
-
-	.page-title {
-		font-size: var(--text-h2);
-		font-weight: var(--fw-black);
-		color: var(--color-light);
-		margin: 0 0 4px;
-	}
-	.page-subtitle {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		margin: 0;
-	}
-
-	/* Sections: a column beside the body from 1000 px, a row of tabs below. */
-	.settings-layout {
-		display: grid;
-		grid-template-columns: 200px minmax(0, 1fr);
-		gap: 28px;
-		align-items: start;
-	}
-
-	.settings-nav {
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		position: sticky;
-		top: 0;
-	}
-
-	/* The sidebar's .s-item look. */
-	.settings-item {
-		position: relative;
-		display: flex;
-		align-items: center;
-		padding: 10px 10px;
-		min-height: var(--touch-target-min);
-		border: none;
-		border-radius: var(--radius-md);
-		background: none;
-		color: var(--color-light-grey);
-		font-family: var(--font-family);
-		font-size: 13px;
-		font-weight: var(--fw-semibold);
-		text-align: left;
-		white-space: nowrap;
-		cursor: pointer;
-		transition: all var(--transition-fast);
-	}
-	.settings-item:hover {
-		color: var(--color-light);
-		background-color: rgba(255, 255, 255, 0.04);
-	}
-	.settings-item.active {
-		color: var(--color-light);
-		background-color: rgba(90, 140, 98, 0.15);
-	}
-	.settings-item.active::before {
-		content: '';
-		position: absolute;
-		left: 0;
-		top: 50%;
-		transform: translateY(-50%);
-		width: 3px;
-		height: 60%;
-		background-color: var(--color-primary);
-		border-radius: 0 3px 3px 0;
-	}
-
-	.settings-sep {
-		height: 1px;
-		background: var(--border-color);
-		margin: 8px 10px;
-	}
-	.settings-group {
-		font-size: 10px;
-		font-weight: var(--fw-bold);
-		color: var(--color-light-grey);
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		padding: 6px 10px 4px;
-		margin: 0;
-		opacity: 0.7;
-	}
-
-	.settings-body {
-		min-width: 0;
-		max-width: 900px;
-	}
-
-	/* Below 1000 px: app.css .nav-underline, scrolled sideways. */
-	@media (max-width: 999px) {
-		.page {
-			padding: 20px;
-		}
-		.settings-layout {
-			grid-template-columns: minmax(0, 1fr);
-			gap: 20px;
-		}
-		.settings-nav {
-			position: static;
-			flex-direction: row;
-			gap: 0;
-			border-bottom: var(--border-width) solid var(--border-color);
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-		.settings-nav::-webkit-scrollbar {
-			height: 0;
-		}
-		.settings-item {
-			flex-shrink: 0;
-			padding: 10px 16px;
-			border-radius: 0;
-			border-bottom: 2px solid transparent;
-			margin-bottom: -1px;
-			font-size: var(--text-sm);
-			font-weight: var(--fw-medium);
-		}
-		.settings-item:hover {
-			background: none;
-		}
-		.settings-item.active {
-			background: none;
-			border-bottom-color: var(--color-primary);
-		}
-		.settings-item.active::before {
-			display: none;
-		}
-		.settings-sep,
-		.settings-group {
-			display: none;
-		}
-	}
-
-	@media (max-height: 520px) {
-		.page {
-			padding: 16px 20px;
-		}
-		.page-header {
-			margin-bottom: 14px;
-		}
-	}
-</style>

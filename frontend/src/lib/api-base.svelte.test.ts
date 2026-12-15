@@ -9,7 +9,7 @@ const env = vi.hoisted(() => ({ PUBLIC_API_BASE: '/api' }) as Record<string, str
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$env/dynamic/public', () => ({ env }));
 
-import { getApiBase, recordsApi, collectionsApi } from './api';
+import { getApiBase, recordsApi, volumesApi } from './api';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -24,7 +24,7 @@ describe('relative API base in the browser', () => {
 		expect(recordsApi.getImageThumbnailUrl(7)).toBe('/api/records/images/7/thumbnail');
 		expect(recordsApi.getImageFileUrl(7)).toBe('/api/records/images/7/file');
 		expect(recordsApi.getImagePreviewUrl(7)).toBe('/api/records/images/7/preview');
-		expect(collectionsApi.getExportDownloadUrl(3)).toBe('/api/collections/3/export/download');
+		expect(volumesApi.getExportDownloadUrl(3)).toBe('/api/volumes/3/export/download');
 	});
 
 	it('starts every request', async () => {

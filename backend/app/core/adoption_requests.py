@@ -1,7 +1,7 @@
 """A client's id per adoption: the request recorded, its outcome, and what a repeat or a lookup answers.
 
-POST /collections/{source}/adopt-into/{target} may carry `client_request_id`
-(app.api.collections), a UUID in its canonical 36-character form, in either
+POST /volumes/{source}/adopt-into/{target} may carry `client_request_id`
+(app.api.volumes), a UUID in its canonical 36-character form, in either
 case, stored lowercase: the form and validation of a capture's
 `client_capture_id` (app.core.capture_requests). Adoptions are an
 administrator's and real work only, so ids have no space.

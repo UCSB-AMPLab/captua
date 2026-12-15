@@ -1,6 +1,6 @@
 """The admin routes of an adoption: GET is the plan, POST applies it.
 
-GET /collections/{source_id}/adopt-into/{target_id} returns the plan
+GET /volumes/{source_id}/adopt-into/{target_id} returns the plan
 (app.core.adopt_captures.plan_adopt_captures) and changes nothing; POST
 applies it (app.core.adopt_apply.adopt_captures) and returns its summary,
 409 with the refusal codes and details, or 503 when the bucket listing
@@ -28,7 +28,7 @@ def empty_bucket(monkeypatch):
 
 
 def _url(src, tgt):
-    return f"/collections/{src.id}/adopt-into/{tgt.id}"
+    return f"/volumes/{src.id}/adopt-into/{tgt.id}"
 
 
 @pytest.mark.unit
@@ -90,7 +90,7 @@ def test_the_dry_run_of_a_refused_adoption_lists_its_refusals(client, db_session
 
     assert r.status_code == 200, r.text
     assert r.json()["may_adopt"] is False and r.json()["refusals"] == ["target_has_records"]
-    assert client.get(f"/collections/{src.id}/adopt-into/999999").json()["refusals"] == ["target_not_found"]
+    assert client.get(f"/volumes/{src.id}/adopt-into/999999").json()["refusals"] == ["target_not_found"]
 
 
 @pytest.mark.unit

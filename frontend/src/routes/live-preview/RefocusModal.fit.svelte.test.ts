@@ -162,8 +162,8 @@ for (const [lang, msgs] of [
 
 			const frames = [box('[data-pane="left"] .rf-frame'), box('[data-pane="right"] .rf-frame')];
 			for (const name of [
-				msgs.col_fit_screen_aria,
-				msgs.col_zoom_actual_aria,
+				msgs.vol_fit_screen_aria,
+				msgs.vol_zoom_actual_aria,
 				msgs.lv_zoom_out,
 				msgs.lv_zoom_in
 			]) {

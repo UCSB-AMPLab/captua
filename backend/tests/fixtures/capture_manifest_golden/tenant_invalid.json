@@ -1,0 +1,12 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: CAPTUA_OFFSITE_TENANT='Captua Test' is not a tenant prefix (lowercase letters, digits and single hyphens, starting with a letter). Correct it and restart the backend.",
+ "problems": [
+  {
+   "rule": "tenant_invalid",
+   "message": "CAPTUA_OFFSITE_TENANT='Captua Test' is not a tenant prefix (lowercase letters, digits and single hyphens, starting with a letter). Correct it and restart the backend.",
+   "record_ids": [],
+   "image_ids": []
+  }
+ ]
+}

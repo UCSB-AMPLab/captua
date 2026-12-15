@@ -25,13 +25,17 @@
 # patterns that no one holds a private key for. The "secret key" is a string
 # of the right shape that is not a key.
 #
-# Version: 0.3.0
+# Version: 0.5.0
 
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$(dirname "$HERE")/provision-rclone.sh"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/provision-rclone-test.XXXXXX")"
+# TMPDIR without the trailing slash it has on macOS, so the paths built
+# under WORK are the paths the scripts under test print.
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK="$(mktemp -d "$TMP_ROOT/provision-rclone-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 PASS=0

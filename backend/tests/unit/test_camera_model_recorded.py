@@ -99,12 +99,13 @@ def test_the_subprocess_backend_holds_no_model(monkeypatch):
 def gphoto2_backend(monkeypatch, tmp_path):
     from app.core.config import settings
     import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init
 
     root = tmp_path / "projects"
     root.mkdir()
     monkeypatch.setattr(settings, "PROJECTS_ROOT", str(root))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "gp", _NoDeviceCalls("gp"))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_init, "gp", _NoDeviceCalls("gp"))
     return gb.GPhoto2Backend(logging.getLogger("test-gphoto2-model"))
 
 
@@ -236,10 +237,10 @@ _ABSENT = object()
 
 
 def _open_session(monkeypatch, widgets, fetches=None):
-    import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init, gphoto2_ptp_session
 
-    monkeypatch.setattr(gb, "gp", _fake_gp_for_session(_base_widgets(widgets), fetches))
-    return gb._PTPSession("usb:001,004", "Canon EOS 1500D", logging.getLogger("t"))
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp_for_session(_base_widgets(widgets), fetches))
+    return gphoto2_ptp_session._PTPSession("usb:001,004", "Canon EOS 1500D", logging.getLogger("t"))
 
 
 # Fetches of the whole config tree at session open before NEH-329b, on the
@@ -287,9 +288,9 @@ _ABILITIES = "Canon EOS 1500D"
 
 def _open_and_close(monkeypatch, backend, widgets, index=0):
     """Open a session through the backend's identity path, then close it."""
-    import capture.backends.gphoto2_backend as gb
+    from capture.backends import gphoto2_init
 
-    monkeypatch.setattr(gb, "gp", _fake_gp_for_session(_base_widgets(widgets)))
+    monkeypatch.setattr(gphoto2_init, "gp", _fake_gp_for_session(_base_widgets(widgets)))
     backend._port_map = {index: (_ABILITIES, _PORT)}
     session = backend._open_identified_session(index, _ABILITIES, _PORT)
     backend._sessions[index] = session
@@ -297,7 +298,7 @@ def _open_and_close(monkeypatch, backend, widgets, index=0):
     backend._close_session(index)
     assert index not in backend._sessions
     # From here any use of the library fails the test.
-    monkeypatch.setattr(gb, "gp", _NoDeviceCalls("gp"))
+    monkeypatch.setattr(gphoto2_init, "gp", _NoDeviceCalls("gp"))
     return session
 
 
@@ -424,7 +425,7 @@ def _chdk_backend_with(monkeypatch, *bodies):
 
 @pytest.mark.unit
 def test_chdk_answers_from_the_open_body_without_talking_to_it(monkeypatch):
-    import capture.backends.chdk_backend as cb
+    from capture.backends import chdk_wire
     from .chdk_fakes import Body
 
     body = Body(product="Canon PowerShot A2500", card=b"ODD\nid=bbbbbbbbbbbb\n")
@@ -433,7 +434,7 @@ def test_chdk_answers_from_the_open_body_without_talking_to_it(monkeypatch):
     list_calls, opens, versions = fake.list_calls, body.opens, body.version_calls
 
     # Any library or device use from here on fails the test.
-    monkeypatch.setattr(cb, "pychdk", _NoDeviceCalls("pychdk"))
+    monkeypatch.setattr(chdk_wire, "pychdk", _NoDeviceCalls("pychdk"))
     held = backend._body_at(index)
     held.device = _NoDeviceCalls("device")
 
@@ -542,12 +543,12 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
         return {"camera_index": camera_index, "rotate_deg": 0}, "hw"
 
     def fake_single(project_name, camera_config, check_camera=False,
-                    include_resolution=False, collection_name=None, stem=None,
+                    include_resolution=False, volume_name=None, stem=None,
                     filename_index=None, root=None):
         return str(tmp_path / f"cap_c{camera_config.camera_index}.jpg"), "cap-1", None
 
     def fake_dual(project_name, cam1_config, cam2_config, check_camera=False,
-                  include_resolution=False, stagger_ms=0, collection_name=None, stem=None,
+                  include_resolution=False, stagger_ms=0, volume_name=None, stem=None,
                   filename_index=None, root=None, roles=None):
         return (str(tmp_path / f"cap_c{cam1_config.camera_index}.jpg"),
                 str(tmp_path / f"cap_c{cam2_config.camera_index}.jpg"),
@@ -557,7 +558,7 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
     monkeypatch.setattr(capture_service, "single_capture_image", fake_single)
     monkeypatch.setattr(capture_service, "dual_capture_image", fake_dual)
     # The cameras' pages are taken as set: test_capture_refusals_set_up.py covers that refusal.
-    from app.api import cameras as cameras_api
+    from app.api import cameras_capture as cameras_api
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_camera_setup_is_needed", lambda: None)
     # No lens reads AF: test_capture_refusal_lens_af.py covers that refusal.
     monkeypatch.setattr(cameras_api, "_refuse_a_capture_while_a_lens_reads_af", lambda indices, allowed: None)
@@ -569,8 +570,8 @@ def _install_capture_fakes(monkeypatch, tmp_path, backend):
 
 @pytest.fixture
 def volume(db_session, test_project):
-    from app.models.collection import Collection
-    v = Collection(name="V", project_id=test_project.id, filename_stem="co-test-v")
+    from app.models.volume import Volume
+    v = Volume(name="V", project_id=test_project.id, filename_stem="co-test-v")
     db_session.add(v)
     db_session.commit()
     return v
@@ -598,7 +599,7 @@ def test_a_single_capture_stores_the_backends_model(client, db_session, test_pro
 
     resp = api.post("/cameras/capture", json={
         "project_name": test_project.name, "camera_index": camera_index,
-        "collection_id": volume.id,
+        "volume_id": volume.id,
     })
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -619,7 +620,7 @@ def test_a_dual_capture_stores_each_cameras_model_on_its_own_image(
     api = _client_as(client, "op", "operator")
 
     resp = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
         "left_camera_index": left_camera_index,
     })
     assert resp.status_code == 200, resp.text
@@ -651,7 +652,7 @@ def test_an_unknown_or_failing_lookup_stores_null_and_the_capture_succeeds(
     api = _client_as(client, "op", "operator")
 
     single = api.post("/cameras/capture", json={
-        "project_name": test_project.name, "camera_index": 0, "collection_id": volume.id,
+        "project_name": test_project.name, "camera_index": 0, "volume_id": volume.id,
     })
     assert single.status_code == 200, single.text
     assert single.json()["success"], single.json()
@@ -660,7 +661,7 @@ def test_an_unknown_or_failing_lookup_stores_null_and_the_capture_succeeds(
     }
 
     dual = api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     })
     assert dual.status_code == 200, dual.text
     assert dual.json()["success"], dual.json()
@@ -679,10 +680,10 @@ def test_no_capture_stores_the_config_class_name(client, db_session, test_projec
     api = _client_as(client, "op", "operator")
 
     assert api.post("/cameras/capture", json={
-        "project_name": test_project.name, "camera_index": 0, "collection_id": volume.id,
+        "project_name": test_project.name, "camera_index": 0, "volume_id": volume.id,
     }).json()["success"]
     assert api.post("/cameras/capture/dual", json={
-        "project_name": test_project.name, "collection_id": volume.id,
+        "project_name": test_project.name, "volume_id": volume.id,
     }).json()["success"]
 
     models = [cs.camera_model for cs in db_session.query(CameraSettings).all()]

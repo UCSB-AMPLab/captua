@@ -1,0 +1,921 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-config-camera-fisqua
+   Scoped component sections, dashboard config page through the Fisqua link card.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/+page.svelte, scoped by .s-routes-dashboard-config-page
+   ============================================================================ */
+.page.s-routes-dashboard-config-page {
+	padding: 32px;
+	max-width: 1180px;
+}
+
+/* Header */
+.page-header.s-routes-dashboard-config-page {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	margin-bottom: 28px;
+}
+
+.page-title.s-routes-dashboard-config-page {
+	font-size: var(--text-h2);
+	font-weight: var(--fw-black);
+	color: var(--color-light);
+	margin: 0 0 4px;
+}
+.page-subtitle.s-routes-dashboard-config-page {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	margin: 0;
+}
+
+/* Sections: a column beside the body from 1000 px, a row of tabs below. */
+.settings-layout.s-routes-dashboard-config-page {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	gap: 28px;
+	align-items: start;
+}
+
+.settings-nav.s-routes-dashboard-config-page {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	position: sticky;
+	top: 0;
+}
+
+/* The sidebar's .s-item look. */
+.settings-item.s-routes-dashboard-config-page {
+	position: relative;
+	display: flex;
+	align-items: center;
+	padding: 10px 10px;
+	min-height: var(--touch-target-min);
+	border: none;
+	border-radius: var(--radius-md);
+	background: none;
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: 13px;
+	font-weight: var(--fw-semibold);
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.settings-item.s-routes-dashboard-config-page:hover {
+	color: var(--color-light);
+	background-color: rgba(255, 255, 255, 0.04);
+}
+.settings-item.active.s-routes-dashboard-config-page {
+	color: var(--color-light);
+	background-color: rgba(90, 140, 98, 0.15);
+}
+.settings-item.active.s-routes-dashboard-config-page::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 3px;
+	height: 60%;
+	background-color: var(--color-primary);
+	border-radius: 0 3px 3px 0;
+}
+
+.settings-sep.s-routes-dashboard-config-page {
+	height: 1px;
+	background: var(--border-color);
+	margin: 8px 10px;
+}
+.settings-group.s-routes-dashboard-config-page {
+	font-size: 10px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	padding: 6px 10px 4px;
+	margin: 0;
+	opacity: 0.7;
+}
+
+.settings-body.s-routes-dashboard-config-page {
+	min-width: 0;
+	max-width: 900px;
+}
+
+/* Below 1000 px: app.css .nav-underline, scrolled sideways. */
+@media (max-width: 999px) {
+	.page.s-routes-dashboard-config-page {
+		padding: 20px;
+	}
+	.settings-layout.s-routes-dashboard-config-page {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 20px;
+	}
+	.settings-nav.s-routes-dashboard-config-page {
+		position: static;
+		flex-direction: row;
+		gap: 0;
+		border-bottom: var(--border-width) solid var(--border-color);
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.settings-nav.s-routes-dashboard-config-page::-webkit-scrollbar {
+		height: 0;
+	}
+	.settings-item.s-routes-dashboard-config-page {
+		flex-shrink: 0;
+		padding: 10px 16px;
+		border-radius: 0;
+		border-bottom: 2px solid transparent;
+		margin-bottom: -1px;
+		font-size: var(--text-sm);
+		font-weight: var(--fw-medium);
+	}
+	.settings-item.s-routes-dashboard-config-page:hover {
+		background: none;
+	}
+	.settings-item.active.s-routes-dashboard-config-page {
+		background: none;
+		border-bottom-color: var(--color-primary);
+	}
+	.settings-item.active.s-routes-dashboard-config-page::before {
+		display: none;
+	}
+	.settings-sep.s-routes-dashboard-config-page,
+	.settings-group.s-routes-dashboard-config-page {
+		display: none;
+	}
+}
+
+@media (max-height: 520px) {
+	.page.s-routes-dashboard-config-page {
+		padding: 16px 20px;
+	}
+	.page-header.s-routes-dashboard-config-page {
+		margin-bottom: 14px;
+	}
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/CameraKindCard.svelte, scoped by .s-routes-dashboard-config-camera-kind-card
+   ============================================================================ */
+.kind.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 860px;
+	min-width: 0;
+}
+.kind-desc.s-routes-dashboard-config-camera-kind-card {
+	margin: -6px 0 2px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+.kind-error.s-routes-dashboard-config-camera-kind-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+
+.kind-card.s-routes-dashboard-config-camera-kind-card {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 16px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.kind-row.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.kind-label.s-routes-dashboard-config-camera-kind-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.kind-value.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.kind-note.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.kind-counts.s-routes-dashboard-config-camera-kind-card {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 20px;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+}
+.kind-counts.s-routes-dashboard-config-camera-kind-card
+	li:where(.s-routes-dashboard-config-camera-kind-card) {
+	display: flex;
+	gap: 8px;
+}
+.kind-count.s-routes-dashboard-config-camera-kind-card {
+	font-weight: var(--fw-bold);
+}
+
+.kind-pending.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+.kind-pending.s-routes-dashboard-config-camera-kind-card
+	span:where(.s-routes-dashboard-config-camera-kind-card) {
+	flex: 1 1 240px;
+	min-width: 0;
+}
+
+.kind-options.s-routes-dashboard-config-camera-kind-card {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+.kind-legend.s-routes-dashboard-config-camera-kind-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	padding-bottom: 6px;
+}
+.kind-option.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	padding: 8px 14px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background-color: var(--color-surface-alt-2);
+	cursor: pointer;
+	box-sizing: border-box;
+}
+.kind-option.is-selected.s-routes-dashboard-config-camera-kind-card {
+	border-color: var(--color-selected);
+	box-shadow: var(--selected-ring);
+}
+.kind-option.is-disabled.s-routes-dashboard-config-camera-kind-card {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.kind-option.s-routes-dashboard-config-camera-kind-card
+	input:where(.s-routes-dashboard-config-camera-kind-card) {
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	accent-color: var(--color-selected);
+	cursor: inherit;
+}
+.kind-option-text.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.kind-option-name.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-base);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.kind-option-desc.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+
+.kind-actions.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	justify-content: flex-end;
+}
+.kind-btn-save.s-routes-dashboard-config-camera-kind-card {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+}
+.kind-btn-save.s-routes-dashboard-config-camera-kind-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.kind-btn-save.s-routes-dashboard-config-camera-kind-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.kind-btn-ghost.s-routes-dashboard-config-camera-kind-card {
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+.kind-btn-ghost.s-routes-dashboard-config-camera-kind-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* The confirmation, as PowerControl's. */
+.modal-backdrop.s-routes-dashboard-config-camera-kind-card {
+	position: fixed;
+	inset: 0;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 100;
+	padding: 24px;
+}
+.modal-card.s-routes-dashboard-config-camera-kind-card {
+	background-color: var(--color-surface-alt);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 28px;
+	width: 100%;
+	max-width: 440px;
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.confirm-title.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0;
+}
+.confirm-desc.s-routes-dashboard-config-camera-kind-card {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.6;
+	margin: 0;
+}
+.modal-actions.s-routes-dashboard-config-camera-kind-card {
+	display: flex;
+	gap: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--border-color);
+}
+.modal-actions.s-routes-dashboard-config-camera-kind-card
+	button:where(.s-routes-dashboard-config-camera-kind-card) {
+	flex: 1;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/CameraKindDiagnostics.svelte, scoped by .s-routes-dashboard-config-camera-kind-diagnostics
+   ============================================================================ */
+.diag.s-routes-dashboard-config-camera-kind-diagnostics {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px 20px;
+	min-width: 0;
+}
+.diag-row.s-routes-dashboard-config-camera-kind-diagnostics {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.diag-label.s-routes-dashboard-config-camera-kind-diagnostics {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+}
+.diag-value.s-routes-dashboard-config-camera-kind-diagnostics,
+.diag-list.s-routes-dashboard-config-camera-kind-diagnostics {
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.diag-list.s-routes-dashboard-config-camera-kind-diagnostics {
+	margin: 0;
+	padding-left: 18px;
+}
+code.s-routes-dashboard-config-camera-kind-diagnostics {
+	font-family: var(--font-mono, monospace);
+	font-size: 12px;
+	color: var(--color-light-grey);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/CaptureKeySection.svelte, scoped by .s-routes-dashboard-config-capture-key-section
+   ============================================================================ */
+.config-section.s-routes-dashboard-config-capture-key-section {
+	margin-bottom: 32px;
+}
+
+.section-title.s-routes-dashboard-config-capture-key-section {
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+	margin: 0 0 14px;
+}
+
+.config-card.s-routes-dashboard-config-capture-key-section {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+
+/* The buttons wrap under the text when the body is narrow. */
+.config-row.s-routes-dashboard-config-capture-key-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	padding: 18px 20px;
+	gap: 12px 20px;
+}
+
+.config-row.s-routes-dashboard-config-capture-key-section
+	+ .config-row:where(.s-routes-dashboard-config-capture-key-section) {
+	border-top: 1px solid var(--border-color);
+}
+
+.status-row.s-routes-dashboard-config-capture-key-section {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+}
+
+.row-info.s-routes-dashboard-config-capture-key-section {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1 1 240px;
+	min-width: 0;
+}
+
+.row-label.s-routes-dashboard-config-capture-key-section {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+
+.row-desc.s-routes-dashboard-config-capture-key-section {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.4;
+}
+
+.key-buttons.s-routes-dashboard-config-capture-key-section {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+
+.key-btn.s-routes-dashboard-config-capture-key-section {
+	padding: 8px 14px;
+	min-height: var(--touch-target-min);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background-color: var(--color-surface-alt);
+	color: var(--color-light);
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+
+.key-btn.s-routes-dashboard-config-capture-key-section:hover:not(:disabled) {
+	background-color: rgba(255, 255, 255, 0.05);
+}
+
+.key-btn.s-routes-dashboard-config-capture-key-section:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.status.s-routes-dashboard-config-capture-key-section {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-primary);
+}
+
+.status-error.s-routes-dashboard-config-capture-key-section {
+	color: var(--color-error);
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/CatalogueBackupCard.svelte, scoped by .s-routes-dashboard-config-catalogue-backup-card
+   ============================================================================ */
+.backup-card.s-routes-dashboard-config-catalogue-backup-card {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px;
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+}
+
+.desc.s-routes-dashboard-config-catalogue-backup-card {
+	margin: 0;
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	max-width: 68ch;
+}
+
+.muted.s-routes-dashboard-config-catalogue-backup-card {
+	margin: 0;
+	color: var(--color-light-grey);
+}
+
+.state.s-routes-dashboard-config-catalogue-backup-card {
+	display: flex;
+	gap: 12px;
+	padding: 14px 16px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--state-border);
+	background-color: var(--state-bg);
+}
+
+.state-icon.s-routes-dashboard-config-catalogue-backup-card {
+	flex-shrink: 0;
+	margin-top: 1px;
+	color: var(--state-icon);
+}
+
+.state-body.s-routes-dashboard-config-catalogue-backup-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.state-body.s-routes-dashboard-config-catalogue-backup-card
+	p:where(.s-routes-dashboard-config-catalogue-backup-card) {
+	margin: 0;
+}
+
+.headline.s-routes-dashboard-config-catalogue-backup-card {
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+
+.retry.s-routes-dashboard-config-catalogue-backup-card {
+	line-height: 1.5;
+	color: var(--color-light);
+}
+
+.fact.s-routes-dashboard-config-catalogue-backup-card {
+	color: var(--color-light-grey);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+.fact-label.s-routes-dashboard-config-catalogue-backup-card {
+	font-weight: var(--fw-bold);
+}
+
+.level-current.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: var(--color-success-bg);
+	--state-border: var(--color-success);
+	--state-icon: var(--color-success);
+}
+.level-late.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: var(--color-warning-bg);
+	--state-border: var(--color-warning);
+	--state-icon: var(--color-warning);
+}
+.level-overdue.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: var(--color-error-bg);
+	--state-border: var(--color-error);
+	--state-icon: var(--color-error);
+}
+/* Not configured: the design's grey. The border has no token. */
+.level-off.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: var(--color-surface-alt-2);
+	--state-border: rgba(171, 183, 183, 0.35);
+	--state-icon: var(--color-light-grey);
+}
+/* The mode takes no dump (NEH-319): the page's ordinary text and border
+   colours, without the grey of "not configured". */
+.level-local.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: transparent;
+	--state-border: var(--border-color);
+	--state-icon: var(--color-light);
+}
+/* Could not check: no fill, so it reads as neither a level nor "not
+   configured". */
+.level-unknown.s-routes-dashboard-config-catalogue-backup-card {
+	--state-bg: transparent;
+	--state-border: var(--border-color);
+	--state-icon: var(--color-light-grey);
+}
+
+.locked.s-routes-dashboard-config-catalogue-backup-card {
+	margin: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--color-light-grey);
+	font-size: 13px;
+}
+.locked.s-routes-dashboard-config-catalogue-backup-card
+	svg:where(.s-routes-dashboard-config-catalogue-backup-card) {
+	flex-shrink: 0;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/ColourCardSetting.svelte, scoped by .s-routes-dashboard-config-colour-card-setting
+   ============================================================================ */
+/* The card and row of the other Settings sections (LanguageSection). */
+.config-card.s-routes-dashboard-config-colour-card-setting {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	overflow: hidden;
+}
+.cc-setting.s-routes-dashboard-config-colour-card-setting {
+	margin-top: 16px;
+}
+.config-row.s-routes-dashboard-config-colour-card-setting {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 18px 20px;
+	gap: 12px 20px;
+}
+.row-info.s-routes-dashboard-config-colour-card-setting {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1 1 240px;
+	min-width: 0;
+}
+.row-label.s-routes-dashboard-config-colour-card-setting {
+	font-size: var(--text-base);
+	color: var(--color-light);
+	font-weight: var(--fw-medium);
+}
+.row-desc.s-routes-dashboard-config-colour-card-setting {
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.row-error.s-routes-dashboard-config-colour-card-setting {
+	font-size: var(--text-sm);
+	color: var(--color-error);
+}
+/* The switch of app.css (.toggle), inside a 44px touch target; the
+   checkbox covers the target, unseen, so the whole target takes the tap. */
+.cc-switch.s-routes-dashboard-config-colour-card-setting {
+	position: relative;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 60px;
+	min-height: var(--touch-target-min);
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting) {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	z-index: 1;
+	cursor: pointer;
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting):disabled {
+	cursor: not-allowed;
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting):checked
+	+ .toggle:where(.s-routes-dashboard-config-colour-card-setting)
+	.toggle-slider {
+	background-color: var(--color-primary);
+	border-color: var(--color-primary);
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting):checked
+	+ .toggle:where(.s-routes-dashboard-config-colour-card-setting)
+	.toggle-slider::before {
+	transform: translate(20px, -50%);
+	background-color: var(--color-light);
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting):focus-visible
+	+ .toggle:where(.s-routes-dashboard-config-colour-card-setting)
+	.toggle-slider {
+	outline: 2px solid var(--color-light);
+	outline-offset: 2px;
+}
+.cc-switch.s-routes-dashboard-config-colour-card-setting
+	input:where(.s-routes-dashboard-config-colour-card-setting):disabled
+	+ .toggle:where(.s-routes-dashboard-config-colour-card-setting) {
+	opacity: 0.5;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/config/FisquaLinkCard.svelte, scoped by .s-routes-dashboard-config-fisqua-link-card
+   ============================================================================ */
+/* The tokens and shapes of UnitModeCard, beside it on the same page. */
+.link-desc.s-routes-dashboard-config-fisqua-link-card {
+	margin: -6px 0 14px;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.5;
+	max-width: 760px;
+}
+
+.link-card.s-routes-dashboard-config-fisqua-link-card {
+	background-color: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	padding: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 860px;
+}
+
+.link-line.s-routes-dashboard-config-fisqua-link-card {
+	margin: 0;
+	font-size: var(--text-base);
+	color: var(--color-light);
+	line-height: 1.45;
+}
+.link-ok.s-routes-dashboard-config-fisqua-link-card {
+	font-weight: var(--fw-bold);
+}
+.link-muted.s-routes-dashboard-config-fisqua-link-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-light-grey);
+	line-height: 1.45;
+}
+.link-error.s-routes-dashboard-config-fisqua-link-card {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-error);
+	line-height: 1.45;
+}
+
+.link-notice.s-routes-dashboard-config-fisqua-link-card {
+	padding: 14px 16px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-error-bg);
+	border: 1px solid rgba(214, 103, 74, 0.45);
+	color: var(--color-light);
+	font-size: var(--text-sm);
+	line-height: 1.45;
+}
+
+.link-notice-line.s-routes-dashboard-config-fisqua-link-card {
+	margin: 0;
+}
+.link-notice-line.s-routes-dashboard-config-fisqua-link-card
+	+ .link-notice-line:where(.s-routes-dashboard-config-fisqua-link-card) {
+	margin-top: 6px;
+}
+
+.link-code-row.s-routes-dashboard-config-fisqua-link-card {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 24px;
+	align-items: flex-end;
+}
+.link-fact.s-routes-dashboard-config-fisqua-link-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.link-label.s-routes-dashboard-config-fisqua-link-card {
+	font-size: 11px;
+	font-weight: var(--fw-bold);
+	color: var(--color-light-grey);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+.link-code.s-routes-dashboard-config-fisqua-link-card {
+	font-family: monospace;
+	font-size: var(--text-h1);
+	font-weight: var(--fw-bold);
+	letter-spacing: 0.08em;
+	color: var(--color-light);
+}
+.link-device.s-routes-dashboard-config-fisqua-link-card {
+	font-family: monospace;
+	font-size: var(--text-lead);
+	color: var(--color-light);
+}
+
+.link-field.s-routes-dashboard-config-fisqua-link-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 420px;
+}
+.link-input.s-routes-dashboard-config-fisqua-link-card {
+	min-height: var(--touch-target-min);
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-alt-2);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-base);
+}
+
+.link-actions.s-routes-dashboard-config-fisqua-link-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-top: 4px;
+}
+
+.link-btn-save.s-routes-dashboard-config-fisqua-link-card {
+	min-height: var(--touch-target-min);
+	padding: 0 22px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background-color: var(--color-primary);
+	color: white;
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	transition: background-color var(--transition-base);
+}
+.link-btn-save.s-routes-dashboard-config-fisqua-link-card:hover:not(:disabled) {
+	background-color: var(--color-primary-hover);
+}
+.link-btn-save.s-routes-dashboard-config-fisqua-link-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.link-btn-ghost.s-routes-dashboard-config-fisqua-link-card {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--touch-target-min);
+	padding: 0 18px;
+	background: none;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	color: var(--color-light-grey);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	text-decoration: none;
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+.link-btn-ghost.s-routes-dashboard-config-fisqua-link-card:hover:not(:disabled) {
+	color: var(--color-light);
+	border-color: rgba(255, 255, 255, 0.2);
+}
+.link-btn-ghost.s-routes-dashboard-config-fisqua-link-card:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}

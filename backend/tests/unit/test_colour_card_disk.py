@@ -86,7 +86,7 @@ def test_shots_take_no_place_among_the_captured_ids_and_the_bag_lines(card):
 
 @pytest.mark.unit
 def test_a_rebuild_from_disk_reads_no_shot_as_a_capture(card):
-    from app.core.rebuild_volume import _manifest_captures
+    from app.core.rebuild_volume_state import _manifest_captures
     v = _volume(card)
     _take_set(card, v.id)
     lines = [json.loads(line) for line in
@@ -97,7 +97,7 @@ def test_a_rebuild_from_disk_reads_no_shot_as_a_capture(card):
 
 @pytest.mark.unit
 def test_the_layout_migration_owns_the_volumes_shots(card):
-    from app.core.volume_layout import _foreign_entries
+    from app.core.volume_layout_plan import _foreign_entries
     v = _volume(card)
     card.backend.raw = True
     _take_set(card, v.id)

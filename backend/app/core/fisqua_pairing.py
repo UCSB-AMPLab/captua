@@ -83,7 +83,7 @@ daemon, so it never holds the process.
 **One session per process** (PairingRegistry), the same single-process
 assumption as catalogue_backup's scheduler.
 
-Version: 0.4.0
+Version: 0.5.0
 """
 
 import logging
@@ -251,29 +251,37 @@ class PairingSession:
             code, secret = self._code, self._secret
 
         if state == REQUESTING:
-            if self._before_code is not None:
-                reason = self._before_code()
-                if reason is not None:
-                    with self._lock:
-                        if generation == self._generation:
-                            self._finish("not_eligible", reason)
-                    return None
-            answer = self._client.request_code(self.unit_name, self.device_id, self.current_tenant)
-            with self._lock:
-                if generation != self._generation:
-                    return None
-                return self._after_codes(answer)
+            return self._step_requesting(generation)
         if state == SHOWING:
-            answer = self._client.collect(code, secret)
-            with self._lock:
-                if generation != self._generation:
-                    return None
-                wait = self._after_collect(answer)
-                if wait is not None or self._state != APPLYING:
-                    return wait
-                payload, generation = self._payload, self._generation
-            return self._run_apply(payload, generation)
+            return self._step_showing(code, secret, generation)
         return None
+
+    def _step_requesting(self, generation: int) -> Optional[float]:
+        """Ask for a code, unless the unit is not eligible; lock not held."""
+        if self._before_code is not None:
+            reason = self._before_code()
+            if reason is not None:
+                with self._lock:
+                    if generation == self._generation:
+                        self._finish("not_eligible", reason)
+                return None
+        answer = self._client.request_code(self.unit_name, self.device_id, self.current_tenant)
+        with self._lock:
+            if generation != self._generation:
+                return None
+            return self._after_codes(answer)
+
+    def _step_showing(self, code, secret, generation: int) -> Optional[float]:
+        """Poll for the code's answer, and apply a payload that came with it; lock not held."""
+        answer = self._client.collect(code, secret)
+        with self._lock:
+            if generation != self._generation:
+                return None
+            wait = self._after_collect(answer)
+            if wait is not None or self._state != APPLYING:
+                return wait
+            payload, generation = self._payload, self._generation
+        return self._run_apply(payload, generation)
 
     def _busy(self, now: float, retry_after: Optional[float]) -> float:
         self._trouble = "busy"

@@ -1,0 +1,55 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: 1 image(s) have no capture id, so the capture manifest holds no checksum for them (records 8). Retake those records. 4 image(s) are not yet verified in the offsite bucket (records 2, 3, 4). Wait for the offsite upload to verify them, then export again. The previews of 1 RAW image(s) are not yet verified in the offsite bucket (records 7). Wait for the offsite upload to verify them, then export again. The offsite upload refused 3 object(s) (records 5, 6, 7): captua-test/xx-test-001/captures/xx-test-001-img_0005_c0.jpg (remote_differs); captua-test/xx-test-001/captures/xx-test-001-img_0006_c0.jpg (fixity); captua-test/xx-test-001/captures/xx-test-001-img_0007_c0.cr2 (remote_differs). Resolve each refusal shown in the volume's offsite state, then export again.",
+ "problems": [
+  {
+   "rule": "capture_id_missing",
+   "message": "1 image(s) have no capture id, so the capture manifest holds no checksum for them (records 8). Retake those records.",
+   "record_ids": [
+    8
+   ],
+   "image_ids": [
+    10
+   ]
+  },
+  {
+   "rule": "not_uploaded",
+   "message": "4 image(s) are not yet verified in the offsite bucket (records 2, 3, 4). Wait for the offsite upload to verify them, then export again.",
+   "record_ids": [
+    2,
+    3,
+    4
+   ],
+   "image_ids": [
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "rule": "preview_not_uploaded",
+   "message": "The previews of 1 RAW image(s) are not yet verified in the offsite bucket (records 7). Wait for the offsite upload to verify them, then export again.",
+   "record_ids": [
+    7
+   ],
+   "image_ids": [
+    9
+   ]
+  },
+  {
+   "rule": "upload_refused",
+   "message": "The offsite upload refused 3 object(s) (records 5, 6, 7): captua-test/xx-test-001/captures/xx-test-001-img_0005_c0.jpg (remote_differs); captua-test/xx-test-001/captures/xx-test-001-img_0006_c0.jpg (fixity); captua-test/xx-test-001/captures/xx-test-001-img_0007_c0.cr2 (remote_differs). Resolve each refusal shown in the volume's offsite state, then export again.",
+   "record_ids": [
+    5,
+    6,
+    7
+   ],
+   "image_ids": [
+    7,
+    8,
+    9
+   ]
+  }
+ ]
+}

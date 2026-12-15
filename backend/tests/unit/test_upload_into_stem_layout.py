@@ -26,16 +26,16 @@ def _jpeg() -> bytes:
 
 @pytest.fixture(autouse=True)
 def _records_data_dir(data_dir, monkeypatch):
-    """app.api.records binds settings at its import; point its data directory at this test's too."""
-    from app.api import records
+    """app.api.records_images binds settings at its import; point its data directory at this test's too."""
+    from app.api import records_images
 
-    monkeypatch.setattr(records.settings, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(records_images.settings, "DATA_DIR", str(data_dir))
 
 
 def _uploads_dir() -> Path:
-    from app.api import records
+    from app.api import records_images
 
-    return records.settings.data_dir / "uploads"
+    return records_images.settings.data_dir / "uploads"
 
 
 def _record(db, **parent):
@@ -50,17 +50,17 @@ def _record(db, **parent):
 @pytest.mark.unit
 def test_an_upload_into_a_stemmed_volume_goes_into_its_captures(client, db_session, capture_settings, data_dir,
                                                                override_projects_root):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import RecordImage
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    vol = Collection(name="Tomo", project_id=p.id, filename_stem="xx-test-001")
+    vol = Volume(name="Tomo", project_id=p.id, filename_stem="xx-test-001")
     db_session.add(vol)
     db_session.commit()
-    rec = _record(db_session, collection_id=vol.id)
+    rec = _record(db_session, volume_id=vol.id)
 
     resp = _as_admin(client).post(f"/records/{rec.id}/images",
                                   files={"file": ("page.jpg", _jpeg(), "image/jpeg")})
@@ -107,17 +107,17 @@ def test_the_projects_root_is_read_from_the_live_settings(client, db_session, ov
     from the object bound when capture.project_manager was imported, which a
     test that reloads the config leaves behind.
     """
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import RecordImage
 
     p = Project(name="P")
     db_session.add(p)
     db_session.commit()
-    vol = Collection(name="Tomo", project_id=p.id, filename_stem="xx-test-live")
+    vol = Volume(name="Tomo", project_id=p.id, filename_stem="xx-test-live")
     db_session.add(vol)
     db_session.commit()
-    rec = _record(db_session, collection_id=vol.id)
+    rec = _record(db_session, volume_id=vol.id)
 
     resp = _as_admin(client).post(f"/records/{rec.id}/images",
                                   files={"file": ("page.jpg", _jpeg(), "image/jpeg")})
@@ -145,17 +145,17 @@ def _as(client, role):
 
 
 def _stemmed_record(db, status):
-    from app.models.collection import Collection
+    from app.models.volume import Volume
     from app.models.project import Project
     from app.models.record import Record
 
     p = Project(name="P")
     db.add(p)
     db.commit()
-    vol = Collection(name="Tomo", project_id=p.id, filename_stem="xx-test-001")
+    vol = Volume(name="Tomo", project_id=p.id, filename_stem="xx-test-001")
     db.add(vol)
     db.commit()
-    rec = Record(title="r", status=status, capture_mode="single", collection_id=vol.id)
+    rec = Record(title="r", status=status, capture_mode="single", volume_id=vol.id)
     db.add(rec)
     db.commit()
     return rec

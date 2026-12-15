@@ -48,7 +48,7 @@ function item(position: number, over: Partial<QueueItem> = {}): QueueItem {
 		title: `Tomo ${position}`,
 		notes: null,
 		action: null,
-		collectionId: 100 + position,
+		volumeId: 100 + position,
 		projectId: 7,
 		status: counts(),
 		doneMark: null,
@@ -75,7 +75,7 @@ const rionegro: QueueList = {
 			status: counts({ captured: 2, in_review: 3 }),
 			doneMark: { by: 'revisora', at: '2026-10-26T15:00:00' }
 		}),
-		item(3, { title: 'Tomo sin volumen', collectionId: null, projectId: null, status: null }),
+		item(3, { title: 'Tomo sin volumen', volumeId: null, projectId: null, status: null }),
 		// Next: the first not done with a volume. In its own project.
 		item(4, { action: 'complete', notes: 'Desde el folio 49r hasta el final', projectId: 8 }),
 		// A full rescan of a volume whose old records are all approved: to do.
@@ -109,7 +109,7 @@ function turnSummary(state: 'recaptures' | 'new'): RetakeSummary {
 		pendingRecords: 33,
 		volumes: [
 			{
-				collectionId: 105,
+				volumeId: 105,
 				projectId: 7,
 				name: 'Tomo 5',
 				filenameStem: 'co-ahr-aht-5',
@@ -120,7 +120,7 @@ function turnSummary(state: 'recaptures' | 'new'): RetakeSummary {
 				pendingRecordIds: Array.from({ length: 31 }, (_, i) => 905 + i)
 			},
 			{
-				collectionId: 104,
+				volumeId: 104,
 				projectId: 8,
 				name: 'Tomo 4',
 				filenameStem: 'co-ahr-aht-4',
@@ -131,7 +131,7 @@ function turnSummary(state: 'recaptures' | 'new'): RetakeSummary {
 				pendingRecordIds: [904, 906]
 			}
 		],
-		turn: { state, unlockedBy: state === 'new' ? { collectionId: 77, name: 'Tomo 002' } : null }
+		turn: { state, unlockedBy: state === 'new' ? { volumeId: 77, name: 'Tomo 002' } : null }
 	};
 }
 
@@ -252,12 +252,12 @@ describe('Cola', () => {
 	});
 
 	describe('records to retake', () => {
-		function rejected(recordId: number, collectionId: number | null): RecordToRetake {
+		function rejected(recordId: number, volumeId: number | null): RecordToRetake {
 			return {
 				recordId,
 				title: `r${recordId}`,
 				sequence: null,
-				collectionId,
+				volumeId,
 				projectId: 7,
 				name: null,
 				filenameStem: null,
@@ -285,10 +285,10 @@ describe('Cola', () => {
 				name: '4 registros por recapturar'
 			});
 			await expect.element(link).toBeVisible();
-			await expect.element(link).toHaveAttribute('href', '/dashboard/retakes?collectionId=104');
+			await expect.element(link).toHaveAttribute('href', '/dashboard/retakes?volumeId=104');
 			await expect
 				.element(rowOf(screen, 'Tomo 2').getByRole('link', { name: '1 registro por recapturar' }))
-				.toHaveAttribute('href', '/dashboard/retakes?collectionId=102');
+				.toHaveAttribute('href', '/dashboard/retakes?volumeId=102');
 			expect(screen.getByRole('link', { name: /por recapturar$/ }).elements()).toHaveLength(2);
 		});
 
@@ -368,7 +368,7 @@ describe('Cola', () => {
 			await expect.element(row4.getByText('2 de 3 pendientes')).toBeVisible();
 			await expect
 				.element(row4.getByRole('link', { name: 'Recapturar' }))
-				.toHaveAttribute('href', '/live-preview?projectId=8&collectionId=104&recordId=904');
+				.toHaveAttribute('href', '/live-preview?projectId=8&volumeId=104&recordId=904');
 			expect(first.element().querySelector('.q-locked')).toBeNull();
 
 			const second = screen.getByRole('region', { name: 'Segundo: nuevos materiales' });
@@ -433,7 +433,7 @@ describe('Cola', () => {
 		it('makes Siguiente the first item whose volume has retakes when nothing is in progress', async () => {
 			// Without the summary item 4 is next; make item 5 (given a project) the only one with retakes.
 			const summary = turnSummary('recaptures');
-			summary.volumes = summary.volumes.filter((v) => v.collectionId === 105);
+			summary.volumes = summary.volumes.filter((v) => v.volumeId === 105);
 			const withProject = {
 				...rionegro,
 				items: rionegro.items.map((i) => (i.position === 5 ? { ...i, projectId: 7 } : i))
@@ -659,7 +659,7 @@ describe('Cola', () => {
 		vi.spyOn(importsApi, 'lists').mockResolvedValue([rionegro]);
 		const screen = render(Queue);
 		await rowOf(screen, 'Tomo 4').getByRole('button', { name: 'Capturar' }).click();
-		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=8&collectionId=104');
+		expect(gotoMock).toHaveBeenCalledWith('/live-preview?projectId=8&volumeId=104');
 		await expect
 			.element(rowOf(screen, 'Tomo 5').getByRole('button', { name: 'Capturar' }))
 			.not.toBeInTheDocument();
@@ -1174,7 +1174,7 @@ describe('Cola: the Fisqua queue (contract 1.7)', () => {
 			recordId,
 			title,
 			sequence,
-			collectionId: 106,
+			volumeId: 106,
 			projectId: 7,
 			name: 'Tomo F',
 			filenameStem: 'co-ahr-aht-6',
@@ -1245,7 +1245,7 @@ describe('Cola: the Fisqua queue (contract 1.7)', () => {
 			pendingRecords: 4,
 			volumes: [
 				{
-					collectionId: 106,
+					volumeId: 106,
 					projectId: 7,
 					name: 'Tomo F',
 					filenameStem: 'co-ahr-aht-6',
@@ -1256,7 +1256,7 @@ describe('Cola: the Fisqua queue (contract 1.7)', () => {
 					pendingRecordIds: [905, 906, 907]
 				},
 				{
-					collectionId: 102,
+					volumeId: 102,
 					projectId: 7,
 					name: 'Tomo B',
 					filenameStem: 'co-ahr-aht-2',

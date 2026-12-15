@@ -4,7 +4,7 @@ Camera calibration module for finding optimal settings.
 This module provides calibration functions to determine optimal camera settings
 for specific setups. Calibration profiles can be saved and loaded for reuse.
 
-Version: 0.1.0-beta
+Version: 0.5.0
 """
 import json
 import sys
@@ -86,49 +86,51 @@ class CameraCalibration:
             print(f"Resolution: {img_size[0]}x{img_size[1]}")
 
         picam2 = Picamera2(self.camera_index)
-        config = picam2.create_still_configuration(main={"size": img_size})
-        picam2.configure(config)
-        picam2.start()
+        started = False
+        try:
+            config = picam2.create_still_configuration(main={"size": img_size})
+            picam2.configure(config)
+            picam2.start()
+            started = True
         
-        # Set autofocus to Auto mode
-        picam2.set_controls({"AfMode": 1})
+            # Set autofocus to Auto mode
+            picam2.set_controls({"AfMode": 1})
         
-        if verbose:
-            print("\n[INFO] Running autofocus...")
-        
-        af_start = time.time()
-        success = picam2.autofocus_cycle()
-        af_time = time.time() - af_start
-        
-        result = {
-            "success": success,
-            "af_time": af_time,
-            "lens_position": None,
-            "distance_meters": None
-        }
-        
-        if success:
-            metadata = picam2.capture_metadata()
-            lens_position = metadata.get("LensPosition")
-            
-            if lens_position:
-                distance_meters = 1 / lens_position if lens_position > 0 else float('inf')
-                
-                result["lens_position"] = lens_position
-                result["distance_meters"] = distance_meters
-                
-                if verbose:
-                    print(f"[OK] Autofocus succeeded in {af_time:.2f}s")
-                    print(f"[INFO] Optimal LensPosition: {lens_position:.2f} dioptres")
-                    print(f"[INFO] Approximate distance: {distance_meters:.2f} meters ({distance_meters*100:.0f} cm)")
-                    print(f"[INFO] Using manual focus will be ~100x faster than AF")
-        else:
             if verbose:
-                print(f"[ERROR] Autofocus failed after {af_time:.2f}s")
+                print("\n[INFO] Running autofocus...")
         
-        picam2.stop()
-        picam2.close()
+            af_start = time.time()
+            success = picam2.autofocus_cycle()
+            af_time = time.time() - af_start
         
+            result = {
+                "success": success,
+                "af_time": af_time,
+                "lens_position": None,
+                "distance_meters": None
+            }
+        
+            if success:
+                metadata = picam2.capture_metadata()
+                lens_position = metadata.get("LensPosition")
+            
+                if lens_position:
+                    distance_meters = 1 / lens_position if lens_position > 0 else float('inf')
+                
+                    result["lens_position"] = lens_position
+                    result["distance_meters"] = distance_meters
+                
+                    if verbose:
+                        print(f"[OK] Autofocus succeeded in {af_time:.2f}s")
+                        print(f"[INFO] Optimal LensPosition: {lens_position:.2f} dioptres")
+                        print(f"[INFO] Approximate distance: {distance_meters:.2f} meters ({distance_meters*100:.0f} cm)")
+                        print(f"[INFO] Using manual focus will be ~100x faster than AF")
+            else:
+                if verbose:
+                    print(f"[ERROR] Autofocus failed after {af_time:.2f}s")
+        finally:
+            _release(picam2, started)
+
         self.calibration_data["focus"] = result
         self.calibration_data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
         
@@ -186,71 +188,15 @@ class CameraCalibration:
         }
         
         try:
-            picam2 = Picamera2(self.camera_index)
-            
-            # Use preview config for faster frame capture during calibration
-            config = picam2.create_preview_configuration(
-                main={"size": img_size}
+            history, final_gains, colour_temp = self._converge_awb(
+                img_size, stabilization_frames, verbose
             )
-            picam2.configure(config)
-            picam2.start()
-            
-            if verbose:
-                print("\n[INFO] Running AWB convergence...")
-            
-            # Enable auto white balance and let it converge
-            picam2.set_controls({"AwbEnable": True, "AwbMode": 0})  # 0 = Auto
-            
-            # Capture frames to allow AWB to stabilize
-            awb_gains_history = []
-            for i in range(stabilization_frames):
-                metadata = picam2.capture_metadata()
-                gains = metadata.get("ColourGains")
-                if gains:
-                    awb_gains_history.append(gains)
-                
-                if verbose and (i + 1) % 10 == 0:
-                    if gains:
-                        print(f"  Frame {i+1}/{stabilization_frames}: R={gains[0]:.3f}, B={gains[1]:.3f}")
-            
-            final_metadata = picam2.capture_metadata()
-            final_gains = final_metadata.get("ColourGains")
-            colour_temp = final_metadata.get("ColourTemperature")
-            
-            picam2.stop()
-            picam2.close()
-            
             if final_gains:
-                result["success"] = True
-                result["awb_gains"] = (float(final_gains[0]), float(final_gains[1]))
-                result["colour_temperature"] = int(colour_temp) if colour_temp else None
-                result["awb_mode_used"] = "auto"
-                
-                # Check convergence stability (variance of last 10 frames)
-                if len(awb_gains_history) >= 10:
-                    recent_r = [g[0] for g in awb_gains_history[-10:]]
-                    recent_b = [g[1] for g in awb_gains_history[-10:]]
-                    variance_r = max(recent_r) - min(recent_r)
-                    variance_b = max(recent_b) - min(recent_b)
-                    result["convergence_variance"] = {
-                        "red": float(variance_r),
-                        "blue": float(variance_b)
-                    }
-                    result["converged"] = variance_r < 0.05 and variance_b < 0.05
-                
+                _record_awb_result(result, history, final_gains, colour_temp)
                 if verbose:
-                    print(f"\n[OK] White balance calibration complete")
-                    print(f"[INFO] AWB Gains: Red={final_gains[0]:.3f}, Blue={final_gains[1]:.3f}")
-                    if colour_temp:
-                        print(f"[INFO] Colour temperature: ~{colour_temp}K")
-                    if result.get("converged"):
-                        print(f"[OK] AWB converged (stable)")
-                    else:
-                        print(f"[WARNING] AWB may not be fully converged, consider more frames")
-            else:
-                if verbose:
-                    print(f"\n[ERROR] Failed to get AWB gains from camera")
-                    
+                    _print_awb_result(result, final_gains, colour_temp)
+            elif verbose:
+                print(f"\n[ERROR] Failed to get AWB gains from camera")
         except Exception as e:
             result["error"] = str(e)
             if verbose:
@@ -260,7 +206,49 @@ class CameraCalibration:
         self.calibration_data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
         
         return result
-    
+
+    def _converge_awb(self, img_size, stabilization_frames: int, verbose: bool):
+        """Run auto white balance on the camera until it settles, then stop and close it.
+
+        Returns (the gains of every frame that reported them, the final
+        frame's gains, the final frame's colour temperature). A call to the
+        camera that raises is raised once the camera is released
+        (_release), so the next Picamera2(index) can open it.
+        """
+        picam2 = Picamera2(self.camera_index)
+        started = False
+        try:
+            # Use preview config for faster frame capture during calibration
+            config = picam2.create_preview_configuration(
+                main={"size": img_size}
+            )
+            picam2.configure(config)
+            picam2.start()
+            started = True
+
+            if verbose:
+                print("\n[INFO] Running AWB convergence...")
+
+            # Enable auto white balance and let it converge
+            picam2.set_controls({"AwbEnable": True, "AwbMode": 0})  # 0 = Auto
+
+            # Capture frames to allow AWB to stabilize
+            awb_gains_history = []
+            for i in range(stabilization_frames):
+                metadata = picam2.capture_metadata()
+                gains = metadata.get("ColourGains")
+                if gains:
+                    awb_gains_history.append(gains)
+                if verbose and gains and (i + 1) % 10 == 0:
+                    print(f"  Frame {i+1}/{stabilization_frames}: R={gains[0]:.3f}, B={gains[1]:.3f}")
+
+            final_metadata = picam2.capture_metadata()
+            final_gains = final_metadata.get("ColourGains")
+            colour_temp = final_metadata.get("ColourTemperature")
+        finally:
+            _release(picam2, started)
+        return awb_gains_history, final_gains, colour_temp
+
     def save_profile(self, filepath: str):
         """
         Save calibration profile to JSON file.
@@ -321,6 +309,55 @@ class CameraCalibration:
                 recommendations["_wb_note"] = f"Custom WB gains (R={awb_gains[0]:.3f}, B={awb_gains[1]:.3f})"
         
         return recommendations
+
+
+def _release(picam2, started: bool) -> None:
+    """Stop a calibration's camera if it was started, then close it.
+
+    Called in a finally, so a calibration that raises part-way still
+    releases the camera; close is called even when stop raises.
+    """
+    try:
+        if started:
+            picam2.stop()
+    finally:
+        picam2.close()
+
+
+def _record_awb_result(result: Dict[str, Any], history: list, final_gains, colour_temp) -> None:
+    """Fill a white balance result from converged gains.
+
+    The convergence check (variance of the last ten frames' gains) is added
+    only when at least ten frames reported gains.
+    """
+    result["success"] = True
+    result["awb_gains"] = (float(final_gains[0]), float(final_gains[1]))
+    result["colour_temperature"] = int(colour_temp) if colour_temp else None
+    result["awb_mode_used"] = "auto"
+
+    # Check convergence stability (variance of last 10 frames)
+    if len(history) >= 10:
+        recent_r = [g[0] for g in history[-10:]]
+        recent_b = [g[1] for g in history[-10:]]
+        variance_r = max(recent_r) - min(recent_r)
+        variance_b = max(recent_b) - min(recent_b)
+        result["convergence_variance"] = {
+            "red": float(variance_r),
+            "blue": float(variance_b)
+        }
+        result["converged"] = variance_r < 0.05 and variance_b < 0.05
+
+
+def _print_awb_result(result: Dict[str, Any], final_gains, colour_temp) -> None:
+    """Print a successful white balance calibration's gains, temperature and convergence."""
+    print(f"\n[OK] White balance calibration complete")
+    print(f"[INFO] AWB Gains: Red={final_gains[0]:.3f}, Blue={final_gains[1]:.3f}")
+    if colour_temp:
+        print(f"[INFO] Colour temperature: ~{colour_temp}K")
+    if result.get("converged"):
+        print(f"[OK] AWB converged (stable)")
+    else:
+        print(f"[WARNING] AWB may not be fully converged, consider more frames")
 
 
 def calibrate_camera_interactive(camera_index: int = 0, save_path: Optional[str] = None):

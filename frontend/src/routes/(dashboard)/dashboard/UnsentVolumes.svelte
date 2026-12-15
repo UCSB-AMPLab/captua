@@ -1,7 +1,7 @@
 <script lang="ts">
 	// ============================================================================
 	// The Overview's notice in "Needs attention" for the volumes with new
-	// records not sent to review (NEH-457), from GET /collections/to-send,
+	// records not sent to review (NEH-457), from GET /volumes/to-send,
 	// which the page loads for the roles that send to review: volumes sent
 	// to review before, holding captured records promote would send, with no
 	// retake left. Nothing is drawn while no volume is listed.
@@ -21,14 +21,15 @@
 	//
 	// The result is reported on a line of this entry's own, below the rows
 	// and outside the block, so it stays when the row or the whole block is
-	// removed: which volume's records were sent, or the volume page's message
+	// removed: which volume's records were sent, with how many records with
+	// no image Captua did not send (NEH-463), or the volume page's message
 	// for a refusal. Its two live regions (status, and alert for an error)
 	// are in the page whenever the list was read. When the row that was sent is gone, focus goes
 	// to the button of the row now in its place, or of the row before it,
 	// and to the line itself when no row is left.
 	// ============================================================================
 	//
-	// Version: 0.4.1
+	// Version: 0.5.0
 
 	import { tick } from 'svelte';
 	import type { VolumeToSend } from '$lib/api';
@@ -50,25 +51,30 @@
 	// The row a send was answered for, by its place in the list before the list was read again.
 	let answeredAt = -1;
 	// The volume whose row is to be checked for focus once its send is over.
-	let reported: { collectionId: number; kind: 'success' | 'error' } | null = null;
+	let reported: { volumeId: number; kind: 'success' | 'error' } | null = null;
 
-	async function answered(collectionId: number): Promise<boolean> {
-		answeredAt = volumes?.findIndex((v) => v.collectionId === collectionId) ?? -1;
+	async function answered(volumeId: number): Promise<boolean> {
+		answeredAt = volumes?.findIndex((v) => v.volumeId === volumeId) ?? -1;
 		return onChanged();
 	}
 
 	function report(
 		v: VolumeToSend,
-		notice: { kind: 'success' | 'error'; text: string; promoted?: number }
+		notice: {
+			kind: 'success' | 'error';
+			text: string;
+			promoted?: number;
+			leftWithoutImage?: number;
+		}
 	) {
-		result = {
-			kind: notice.kind,
-			text:
-				notice.kind === 'success' && notice.promoted
-					? $m.dash_unsent_sent(v.name, notice.promoted)
-					: notice.text
-		};
-		reported = { collectionId: v.collectionId, kind: notice.kind };
+		let text = notice.text;
+		if (notice.kind === 'success' && notice.promoted) {
+			text = $m.dash_unsent_sent(v.name, notice.promoted);
+			if (notice.leftWithoutImage)
+				text += ` ${$m.vol_handover_left_without_image(notice.leftWithoutImage)}`;
+		}
+		result = { kind: notice.kind, text };
+		reported = { volumeId: v.volumeId, kind: notice.kind };
 	}
 
 	async function sendingChanged(now: boolean) {
@@ -81,7 +87,13 @@
 		reported = null;
 		await tick();
 		if (!done || document.querySelector('[role="dialog"]')) return;
-		if (volumes?.some((row) => row.collectionId === done.collectionId)) return;
+		if (volumes?.some((row) => row.volumeId === done.volumeId)) return;
+		focusAfterRowGone(done.kind);
+	}
+
+	// The row that was answered has gone: the focus goes to the row now at its
+	// place in the list, or the last row, or else to the notice of the result.
+	function focusAfterRowGone(kind: 'success' | 'error') {
 		// The list element outlives the block for a moment when the last row goes: only a list still in the page counts.
 		const buttons = listEl?.isConnected
 			? listEl.querySelectorAll<HTMLButtonElement>('.us-row-cta')
@@ -89,7 +101,7 @@
 		if (buttons && buttons.length > 0 && answeredAt >= 0) {
 			buttons[Math.min(answeredAt, buttons.length - 1)].focus();
 		} else {
-			(done.kind === 'error' ? alertEl : statusEl)?.focus();
+			(kind === 'error' ? alertEl : statusEl)?.focus();
 		}
 	}
 </script>
@@ -103,16 +115,16 @@
 			<section class="us-vols" aria-labelledby="us-vols-title">
 				<h4 id="us-vols-title" class="us-vols-title">{$m.dash_unsent_list_title}</h4>
 				<ul class="us-list" bind:this={listEl}>
-					{#each volumes as v (v.collectionId)}
+					{#each volumes as v (v.volumeId)}
 						<li class="us-row">
 							<span class="us-name">{v.name}</span>
 							{#if v.filenameStem}<span class="us-stem">{v.filenameStem}</span>{/if}
 							<span class="us-count">{$m.dash_unsent_count(v.toSend)}</span>
 							<HandoverControls
 								records={[]}
-								collectionId={v.collectionId}
+								volumeId={v.volumeId}
 								toSend={v.toSend}
-								onChanged={() => answered(v.collectionId)}
+								onChanged={() => answered(v.volumeId)}
 								onNotice={(notice) => report(v, notice)}
 								onSending={sendingChanged}
 							>
@@ -122,7 +134,7 @@
 										class="btn btn-primary us-row-cta"
 										disabled={busy || sending}
 										aria-label={$m.dash_unsent_send_label(v.name)}
-										onclick={open}>{$m.col_handover_confirm_submit}</button
+										onclick={open}>{$m.vol_handover_confirm_submit}</button
 									>
 								{/snippet}
 							</HandoverControls>

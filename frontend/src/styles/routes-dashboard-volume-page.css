@@ -1,0 +1,363 @@
+/* ============================================================================
+   Captua styles — routes-dashboard-volume-page
+   Scoped component sections, the volume layout and page.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.0 */
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/+layout@.svelte, scoped by .s-routes-dashboard-projects-project-id-volumes-volume-id-layout
+   ============================================================================ */
+.gallery-shell.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	flex-direction: column;
+	width: 100vw;
+	/* Less the banner for a unit that is not answering, while it shows. */
+	height: calc(100vh - var(--banner-h, 0px));
+	background-color: var(--color-bg);
+	overflow: hidden;
+}
+
+/* ── TOPBAR ── */
+/* At least 72px; taller when the title column holds the breadcrumb and two
+   status lines (the offsite copy line and the Fisqua line), so neither is
+   clipped or drawn over what is under the bar. */
+.topbar.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 16px;
+	min-height: 72px;
+	flex-shrink: 0;
+	/* Same background and border as the Live Preview top bar. */
+	background-color: var(--color-surface-alt);
+	border-bottom: 2px solid var(--color-primary);
+}
+
+/* The title column is the only part of the bar that gives way (NEH-421):
+   every control keeps its width, and the project, then the volume title,
+   shorten on one line. */
+.topbar-left.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.topbar-left.s-routes-dashboard-projects-project-id-volumes-volume-id-layout > * {
+	flex-shrink: 0;
+}
+.topbar-left.s-routes-dashboard-projects-project-id-volumes-volume-id-layout
+	> .topbar-title:where(.s-routes-dashboard-projects-project-id-volumes-volume-id-layout) {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.testing-expiry.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	margin: 2px 0 0;
+	font-size: var(--text-xs);
+	color: var(--color-light-grey);
+}
+.testing-expiry.soon.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	color: var(--color-warning);
+}
+
+.topbar-right.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+/* Mirrored by `.btn-review` in live-preview/TopBar.svelte: keep the two
+     in step. Touch-target minimum height (44px). */
+.btn-camera.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 20px;
+	min-height: var(--touch-target-min);
+	border-radius: var(--radius-full);
+	border: none;
+	background-color: var(--color-primary);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: 13px;
+	font-weight: var(--fw-bold);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color var(--transition-base);
+}
+.btn-camera.s-routes-dashboard-projects-project-id-volumes-volume-id-layout:hover {
+	background-color: var(--color-primary-hover);
+}
+
+.btn-back.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border: none;
+	border-radius: 50%;
+	background: var(--color-bg);
+	color: var(--color-light);
+	cursor: pointer;
+}
+.btn-back.s-routes-dashboard-projects-project-id-volumes-volume-id-layout:hover {
+	background: var(--border-color);
+}
+
+.breadcrumb.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	align-items: center;
+	flex-wrap: nowrap;
+	gap: 6px;
+	min-width: 0;
+	font-size: 13px;
+}
+.breadcrumb.s-routes-dashboard-projects-project-id-volumes-volume-id-layout > * {
+	flex-shrink: 0;
+}
+.bc-item.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	color: var(--color-light-grey);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* The project gives way first, down to its ellipsis. */
+.breadcrumb.s-routes-dashboard-projects-project-id-volumes-volume-id-layout
+	> .bc-project:where(.s-routes-dashboard-projects-project-id-volumes-volume-id-layout) {
+	flex: 0 1000 auto;
+	min-width: 1.5em;
+}
+/* Then the volume title, down to a few characters and the ellipsis. */
+.breadcrumb.s-routes-dashboard-projects-project-id-volumes-volume-id-layout
+	> .bc-volume:where(.s-routes-dashboard-projects-project-id-volumes-volume-id-layout) {
+	flex: 0 1 auto;
+	min-width: 48px;
+}
+.bc-volume.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	color: var(--color-light);
+	font-weight: var(--fw-bold);
+}
+/* With keyboard focus the whole title shows, over what is beside it. */
+.bc-volume.s-routes-dashboard-projects-project-id-volumes-volume-id-layout:focus-visible {
+	position: relative;
+	z-index: 2;
+	overflow: visible;
+	text-overflow: clip;
+	background-color: var(--color-surface-alt);
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.bc-sep.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	color: var(--color-light-grey);
+}
+.bc-link.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	text-decoration: none;
+}
+.bc-link.s-routes-dashboard-projects-project-id-volumes-volume-id-layout:hover {
+	color: var(--color-light);
+	text-decoration: underline;
+}
+
+.volume-notices.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex-shrink: 0;
+	max-height: 40vh;
+	overflow-y: auto;
+}
+/* Its children come from AdoptionNotice and VolumeAdoptActions as well as
+   from this file, so the child selector is global: scoped, it would match
+   only this file's own elements. */
+.volume-notices.s-routes-dashboard-projects-project-id-volumes-volume-id-layout:has(> *) {
+	padding: 8px 16px;
+	border-bottom: var(--border-width) solid var(--border-color);
+}
+.volume-line.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-light);
+}
+
+.gallery-content.s-routes-dashboard-projects-project-id-volumes-volume-id-layout {
+	flex: 1;
+	overflow: hidden;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+/* ============================================================================
+   routes/(dashboard)/dashboard/projects/[projectId]/volumes/[volumeId]/+page.svelte, scoped by .s-routes-dashboard-projects-project-id-volumes-volume-id-page
+   ============================================================================ */
+@keyframes s-routes-dashboard-projects-project-id-volumes-volume-id-page-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.chooser-options.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+	margin: 6px 0 4px;
+}
+.chooser-option.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: flex;
+	gap: 14px;
+	text-align: left;
+	width: 100%;
+	padding: 14px;
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	background: var(--color-surface);
+	color: var(--color-light);
+	cursor: pointer;
+	font-family: var(--font-family);
+	transition:
+		background-color var(--transition-fast),
+		border-color var(--transition-fast);
+}
+.chooser-option.s-routes-dashboard-projects-project-id-volumes-volume-id-page:hover {
+	background: var(--color-surface-alt-2);
+	border-color: var(--color-primary);
+}
+.chooser-icon.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	flex-shrink: 0;
+	width: 42px;
+	height: 42px;
+	border-radius: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.chooser-icon.bagit.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	background: rgba(90, 140, 98, 0.16);
+	color: var(--color-primary);
+}
+.chooser-icon.images.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	background: rgba(150, 177, 240, 0.15);
+	color: var(--color-secondary);
+}
+.chooser-text.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.chooser-title.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	font-size: 15px;
+	font-weight: var(--fw-semibold);
+}
+.chooser-desc.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	font-size: 12.5px;
+	color: var(--color-light-grey);
+	line-height: 1.5;
+}
+.chooser-chip.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 6px;
+	font-size: 11px;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	width: fit-content;
+}
+.chooser-chip.s-routes-dashboard-projects-project-id-volumes-volume-id-page
+	.material-symbols-outlined:where(.s-routes-dashboard-projects-project-id-volumes-volume-id-page) {
+	font-size: 13px;
+}
+.chooser-chip.amber.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	color: var(--color-highlight);
+	background: rgba(225, 183, 120, 0.14);
+}
+.chooser-chip.green.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	color: var(--color-primary);
+	background: rgba(90, 140, 98, 0.14);
+}
+.blockers-list.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 240px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+}
+.blocker-item.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-light);
+	font-family: var(--font-family);
+	font-size: var(--text-sm);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+.blocker-item.s-routes-dashboard-projects-project-id-volumes-volume-id-page:hover {
+	background: var(--color-surface-alt-2);
+}
+.manifest-problems.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	margin: 0;
+	padding: 0 0 0 20px;
+	max-height: 280px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	text-align: left;
+	font-size: var(--text-sm);
+	color: var(--color-light);
+	line-height: 1.5;
+}
+.manifest-problems.s-routes-dashboard-projects-project-id-volumes-volume-id-page
+	li:where(.s-routes-dashboard-projects-project-id-volumes-volume-id-page) {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.manifest-problem-records.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	color: var(--color-light-grey);
+	font-size: 12.5px;
+}
+/* Rejected records waiting for a retake (0.2.0). */
+.retake-band.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	padding: 12px 24px;
+	background-color: rgba(225, 183, 120, 0.12);
+	border-bottom: 2px solid var(--color-highlight);
+	flex-shrink: 0;
+}
+.retake-band-icon.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	flex-shrink: 0;
+	color: var(--color-highlight);
+}
+.retake-band-title.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	flex: 1;
+	margin: 0;
+	font-size: var(--text-lead);
+	font-weight: var(--fw-extrabold);
+	color: var(--color-light);
+}
+.retake-band-cta.s-routes-dashboard-projects-project-id-volumes-volume-id-page {
+	flex-shrink: 0;
+}

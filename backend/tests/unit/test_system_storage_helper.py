@@ -27,8 +27,8 @@ def admin_client(client, db_session):
     from app.main import app
     # system.py binds its own allow_admin = RoleChecker(["admin"]) instance, so
     # override that exact object (not the one re-exported from app.api.auth).
-    import app.api.system as system
-    app.dependency_overrides[system.allow_admin] = lambda: _admin()
+    import app.api.system_access as system_access
+    app.dependency_overrides[system_access.allow_admin] = lambda: _admin()
     yield client
 
 
@@ -65,12 +65,12 @@ def _one_vfat_partition():
 
 @pytest.mark.unit
 def test_mount_uses_helper_and_does_not_mkdir(admin_client, monkeypatch, dir_op_recorder):
-    import app.api.system as system
+    import app.api.system_storage as system_storage
 
-    monkeypatch.setattr(system, "_parse_lsblk", _one_vfat_partition)
+    monkeypatch.setattr(system_storage, "_parse_lsblk", _one_vfat_partition)
 
     calls = []
-    monkeypatch.setattr(system.subprocess, "run",
+    monkeypatch.setattr(system_storage.subprocess, "run",
                         lambda cmd, **k: calls.append(cmd) or _Result(0))
     import app.core.audit as audit
     monkeypatch.setattr(audit, "log_event", lambda *a, **k: None)
@@ -80,7 +80,7 @@ def test_mount_uses_helper_and_does_not_mkdir(admin_client, monkeypatch, dir_op_
 
     cmd = calls[-1]
     # Routed through the helper; no raw `mount`, no -o uid/gid built here.
-    assert cmd[:3] == ["sudo", system.HELPER, "mount"]
+    assert cmd[:3] == ["sudo", system_storage.HELPER, "mount"]
     assert cmd[3] == "/dev/sda1"
     assert "-o" not in cmd
 
@@ -92,10 +92,10 @@ def test_mount_uses_helper_and_does_not_mkdir(admin_client, monkeypatch, dir_op_
 def test_mount_failure_returns_500_without_cleanup(admin_client, monkeypatch, dir_op_recorder):
     """When the helper fails, surface its stderr as a 500 and do NOT try to
     rmdir the mountpoint - the helper cleans up its own directory."""
-    import app.api.system as system
+    import app.api.system_storage as system_storage
 
-    monkeypatch.setattr(system, "_parse_lsblk", _one_vfat_partition)
-    monkeypatch.setattr(system.subprocess, "run",
+    monkeypatch.setattr(system_storage, "_parse_lsblk", _one_vfat_partition)
+    monkeypatch.setattr(system_storage.subprocess, "run",
                         lambda cmd, **k: _Result(32, stderr="mount: wrong fs type"))
     import app.core.audit as audit
     monkeypatch.setattr(audit, "log_event", lambda *a, **k: None)
@@ -108,16 +108,16 @@ def test_mount_failure_returns_500_without_cleanup(admin_client, monkeypatch, di
 
 @pytest.mark.unit
 def test_unmount_uses_helper_and_does_not_rmdir(admin_client, monkeypatch, dir_op_recorder):
-    import app.api.system as system
+    import app.api.system_storage as system_storage
     import app.core.storage_override as so
 
     # The endpoint imports these lazily from app.core.storage_override.
     monkeypatch.setattr(so, "get_storage_override", lambda: None)
 
-    target = str(system._MOUNT_BASE / "USB")
+    target = str(system_storage._MOUNT_BASE / "USB")
 
     calls = []
-    monkeypatch.setattr(system.subprocess, "run",
+    monkeypatch.setattr(system_storage.subprocess, "run",
                         lambda cmd, **k: calls.append(cmd) or _Result(0))
     import app.core.audit as audit
     monkeypatch.setattr(audit, "log_event", lambda *a, **k: None)
@@ -128,7 +128,7 @@ def test_unmount_uses_helper_and_does_not_rmdir(admin_client, monkeypatch, dir_o
 
     cmd = calls[-1]
     # Routed through the helper, not a bare `sudo umount`.
-    assert cmd == ["sudo", system.HELPER, "umount", target]
+    assert cmd == ["sudo", system_storage.HELPER, "umount", target]
 
     # Removing the mountpoint directory after umount is the helper's job.
     assert dir_op_recorder == []

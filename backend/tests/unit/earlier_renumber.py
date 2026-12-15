@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 from app.core.paths import preview_sidecar_of, resolve_within_storage
 
 
-def rename_as_an_earlier_renumber(db, collection, *, write_records: bool = True,
+def rename_as_an_earlier_renumber(db, volume, *, write_records: bool = True,
                                   prefix: Optional[str] = None) -> List[Tuple[int, Path, Path]]:
     """Rename the volume's image files as a file-renaming renumber does, and commit.
 
@@ -35,14 +35,14 @@ def rename_as_an_earlier_renumber(db, collection, *, write_records: bool = True,
     )
     from app.models.record import Record
 
-    records = (db.query(Record).filter(Record.collection_id == collection.id)
+    records = (db.query(Record).filter(Record.volume_id == volume.id)
                .order_by(Record.sequence.nullslast(), Record.created_at).all())
     role_priority = {"left": 0, "single": 0, "overview": 0, "right": 1}
     images = [img for rec in records
               for img in sorted(rec.images, key=lambda i: (role_priority.get(i.role, 0), i.id))]
     if prefix is None:
-        signatura = ((collection.archival_metadata or {}).get("signatura") or "").strip()
-        prefix = secure_project_filename(signatura or collection.name)
+        signatura = ((volume.archival_metadata or {}).get("signatura") or "").strip()
+        prefix = secure_project_filename(signatura or volume.name)
     width = max(4, len(str(len(images))))
 
     plan = []

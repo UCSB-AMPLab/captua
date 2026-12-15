@@ -21,12 +21,14 @@ Version: 0.3.0
 """
 
 import logging
+import os
 import threading
 import types
 
 import pytest
 
 import capture.backends.gphoto2_backend as gb
+from capture.backends import gphoto2_init, gphoto2_ports, gphoto2_ptp_session
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +43,7 @@ def isolated_projects_root(monkeypatch, tmp_path):
 
 
 # The real node check, kept before any test replaces it.
-_ORIGINAL_NODE_CHECK = getattr(gb, "_port_node_exists", lambda port: False)
+_ORIGINAL_NODE_CHECK = getattr(gphoto2_ports, "_port_node_exists", lambda port: False)
 
 
 MODEL = "Canon EOS Rebel T7"
@@ -183,17 +185,17 @@ def _backend(monkeypatch, results, live=None):
     detector = _Detector(results)
     nodes = _Nodes(live if live is not None else [p for _m, p in results])
     clock = _Clock()
-    monkeypatch.setattr(gb, "gp", _make_fake_gp(detector))
-    monkeypatch.setattr(gb, "_GP_AVAILABLE", True)
-    monkeypatch.setattr(gb, "_PTPSession", _FakeSession)
-    monkeypatch.setattr(gb, "_port_node_exists", nodes, raising=False)
-    monkeypatch.setattr(gb, "_monotonic", clock, raising=False)
+    monkeypatch.setattr(gphoto2_init, "gp", _make_fake_gp(detector))
+    monkeypatch.setattr(gphoto2_init, "_GP_AVAILABLE", True)
+    monkeypatch.setattr(gphoto2_ptp_session, "_PTPSession", _FakeSession)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", nodes, raising=False)
+    monkeypatch.setattr(gphoto2_init, "_monotonic", clock, raising=False)
     backend = gb.GPhoto2Backend(logging.getLogger("test-gphoto2-routine-scan"))
     return backend, detector, nodes, clock
 
 
 def _interval():
-    return getattr(gb, "_ROUTINE_SCAN_MIN_S", 10.0)
+    return getattr(gphoto2_ports, "_ROUTINE_SCAN_MIN_S", 10.0)
 
 
 TWO = [(MODEL, PORT_0), (MODEL, PORT_1)]
@@ -299,7 +301,7 @@ def test_non_usb_ports_always_scan(monkeypatch):
     backend, detector, _nodes, clock = _backend(
         monkeypatch, [(MODEL, "ptpip:192.168.1.10"), (MODEL, "usb:")]
     )
-    monkeypatch.setattr(gb, "_port_node_exists", _ORIGINAL_NODE_CHECK, raising=False)
+    monkeypatch.setattr(gphoto2_ports, "_port_node_exists", _ORIGINAL_NODE_CHECK, raising=False)
 
     for expected in range(1, 4):
         assert backend.is_camera_connected(0) is True
@@ -317,8 +319,8 @@ def test_the_node_check_refuses_ports_it_cannot_parse(port):
 
 def test_the_node_check_maps_a_usb_port_to_its_usbfs_path(monkeypatch):
     seen = []
-    monkeypatch.setattr(gb.os.path, "exists", lambda p: seen.append(p) or True)
-    assert gb._port_node_exists("usb:003,017") is True
+    monkeypatch.setattr(os.path, "exists", lambda p: seen.append(p) or True)
+    assert gphoto2_ports._port_node_exists("usb:003,017") is True
     assert seen == ["/dev/bus/usb/003/017"]
 
 

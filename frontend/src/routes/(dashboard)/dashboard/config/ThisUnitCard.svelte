@@ -160,7 +160,7 @@
 	//   without the route (absent) leaves the row out; a read not answered
 	//   yet or failed shows "Not available".
 	//
-	// Version: 0.4.0
+	// Version: 0.5.0
 
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -227,56 +227,80 @@
 	}
 </script>
 
-<div class="this-unit-card" data-this-unit>
-	<div class="tu-row" data-this-unit-row="version">
-		<span class="tu-label">{$m.this_unit_version}</span>
-		<span class="tu-value">{version ?? $m.this_unit_version_unknown}</span>
+<div class="this-unit-card s-routes-dashboard-config-this-unit-card" data-this-unit>
+	<div class="tu-row s-routes-dashboard-config-this-unit-card" data-this-unit-row="version">
+		<span class="tu-label s-routes-dashboard-config-this-unit-card">{$m.this_unit_version}</span>
+		<span class="tu-value s-routes-dashboard-config-this-unit-card"
+			>{version ?? $m.this_unit_version_unknown}</span
+		>
 	</div>
 
-	<div class="tu-row tu-row-tz" data-this-unit-row="timezone">
-		<div class="tu-info">
-			<label class="tu-label" for="this-unit-tz">{$m.this_unit_tz_label}</label>
-			<span class="tu-desc">{$m.this_unit_tz_desc}</span>
+	<div
+		class="tu-row tu-row-tz s-routes-dashboard-config-this-unit-card"
+		data-this-unit-row="timezone"
+	>
+		<div class="tu-info s-routes-dashboard-config-this-unit-card">
+			<label class="tu-label s-routes-dashboard-config-this-unit-card" for="this-unit-tz"
+				>{$m.this_unit_tz_label}</label
+			>
+			<span class="tu-desc s-routes-dashboard-config-this-unit-card">{$m.this_unit_tz_desc}</span>
 		</div>
 		{#if tzReady}
-			<div class="tu-tz-controls">
+			<div class="tu-tz-controls s-routes-dashboard-config-this-unit-card">
 				<select
 					id="this-unit-tz"
-					class="tu-select"
+					class="tu-select s-routes-dashboard-config-this-unit-card"
 					value={chosen}
 					disabled={!tzReady.canSet || saving}
 					onchange={(e) => pick((e.currentTarget as HTMLSelectElement).value)}
 				>
 					{#if keptZone === null}
-						<option value="" disabled>{$m.this_unit_tz_unknown}</option>
+						<option class="s-routes-dashboard-config-this-unit-card" value="" disabled
+							>{$m.this_unit_tz_unknown}</option
+						>
 					{/if}
 					{#each tzReady.zones as zone (zone)}
-						<option value={zone}>{zone}</option>
+						<option class="s-routes-dashboard-config-this-unit-card" value={zone}>{zone}</option>
 					{/each}
 				</select>
-				<button type="button" class="tu-btn-save" disabled={!canSave} onclick={save}
-					>{$m.this_unit_tz_save}</button
+				<button
+					type="button"
+					class="tu-btn-save s-routes-dashboard-config-this-unit-card"
+					disabled={!canSave}
+					onclick={save}>{$m.this_unit_tz_save}</button
 				>
 			</div>
 		{:else if tz !== null}
-			<span class="tu-value">{tz !== 'failed' && tz.zone ? tz.zone : $m.this_unit_tz_unknown}</span>
+			<span class="tu-value s-routes-dashboard-config-this-unit-card"
+				>{tz !== 'failed' && tz.zone ? tz.zone : $m.this_unit_tz_unknown}</span
+			>
 		{/if}
 	</div>
 	{#if tzReady && !tzReady.canSet}
-		<p class="tu-note tu-error">{$m.this_unit_tz_err_unavailable}</p>
+		<p class="tu-note tu-error s-routes-dashboard-config-this-unit-card">
+			{$m.this_unit_tz_err_unavailable}
+		</p>
 	{:else if saveError}
-		<p class="tu-note tu-error" role="alert">{saveError}</p>
+		<p class="tu-note tu-error s-routes-dashboard-config-this-unit-card" role="alert">
+			{saveError}
+		</p>
 	{:else if saved}
-		<p class="tu-note tu-saved" role="status">{$m.this_unit_tz_saved}</p>
+		<p class="tu-note tu-saved s-routes-dashboard-config-this-unit-card" role="status">
+			{$m.this_unit_tz_saved}
+		</p>
 	{/if}
 
 	{#if $cameraKind.status !== 'absent'}
-		<div class="tu-row" data-this-unit-row="camera-kind">
-			<div class="tu-info">
-				<span class="tu-label">{$m.this_unit_camera_kind}</span>
-				<a class="tu-link" href="?section=cameras">{$m.this_unit_camera_kind_link}</a>
+		<div class="tu-row s-routes-dashboard-config-this-unit-card" data-this-unit-row="camera-kind">
+			<div class="tu-info s-routes-dashboard-config-this-unit-card">
+				<span class="tu-label s-routes-dashboard-config-this-unit-card"
+					>{$m.this_unit_camera_kind}</span
+				>
+				<a class="tu-link s-routes-dashboard-config-this-unit-card" href="?section=cameras"
+					>{$m.this_unit_camera_kind_link}</a
+				>
 			</div>
-			<span class="tu-value"
+			<span class="tu-value s-routes-dashboard-config-this-unit-card"
 				>{$cameraKind.status === 'ready'
 					? kindName($cameraKind.report.configured, $m)
 					: $m.this_unit_camera_kind_unknown}</span
@@ -284,103 +308,3 @@
 		</div>
 	{/if}
 </div>
-
-<style>
-	.this-unit-card {
-		margin-top: 12px;
-		max-width: 860px;
-		background-color: var(--color-surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-	.tu-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 12px 20px;
-		padding: 18px 20px;
-	}
-	.tu-row + .tu-row,
-	.tu-note + .tu-row {
-		border-top: 1px solid var(--border-color);
-	}
-	.tu-info {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-		flex: 1 1 280px;
-	}
-	.tu-label {
-		font-size: var(--text-base);
-		color: var(--color-light);
-		font-weight: var(--fw-medium);
-	}
-	.tu-desc {
-		font-size: var(--text-sm);
-		color: var(--color-light-grey);
-		line-height: 1.5;
-	}
-	.tu-value {
-		font-size: var(--text-base);
-		color: var(--color-light-grey);
-	}
-	.tu-link {
-		font-size: var(--text-sm);
-		color: var(--color-primary);
-	}
-	.tu-tz-controls {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		align-items: center;
-	}
-	.tu-select {
-		min-height: var(--touch-target-min);
-		max-width: 100%;
-		padding: 0 12px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-alt-2);
-		color: var(--color-light);
-		font-family: var(--font-family);
-		font-size: var(--text-base);
-	}
-	.tu-select:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-	.tu-btn-save {
-		min-height: var(--touch-target-min);
-		padding: 0 22px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background-color: var(--color-primary);
-		color: white;
-		font-family: var(--font-family);
-		font-size: var(--text-sm);
-		font-weight: var(--fw-bold);
-		cursor: pointer;
-		transition: background-color var(--transition-base);
-	}
-	.tu-btn-save:hover:not(:disabled) {
-		background-color: var(--color-primary-hover);
-	}
-	.tu-btn-save:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.tu-note {
-		margin: 0;
-		padding: 0 20px 16px;
-		font-size: var(--text-sm);
-	}
-	.tu-error {
-		color: var(--color-error);
-	}
-	.tu-saved {
-		color: var(--color-light-grey);
-	}
-</style>

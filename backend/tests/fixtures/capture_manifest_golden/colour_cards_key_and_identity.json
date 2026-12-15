@@ -1,0 +1,18 @@
+{
+ "refused": "ManifestRefused",
+ "message": "The capture manifest cannot be exported, because Fisqua would refuse it: 1 colour card shot(s) are not named as one path segment of at most 200 bytes under xx-test-001/calibration/: 'a/b.jpg' holds / or \\. Fisqua refuses the volume for it; take the shots again. 1 colour card shot(s) share an identity with a page or another shot: captureId 00000000-0000-4000-8000-000000000003 is also a page's. Fisqua refuses the volume for it.",
+ "problems": [
+  {
+   "rule": "calibration_key",
+   "message": "1 colour card shot(s) are not named as one path segment of at most 200 bytes under xx-test-001/calibration/: 'a/b.jpg' holds / or \\. Fisqua refuses the volume for it; take the shots again.",
+   "record_ids": [],
+   "image_ids": []
+  },
+  {
+   "rule": "calibration_identity",
+   "message": "1 colour card shot(s) share an identity with a page or another shot: captureId 00000000-0000-4000-8000-000000000003 is also a page's. Fisqua refuses the volume for it.",
+   "record_ids": [],
+   "image_ids": []
+  }
+ ]
+}

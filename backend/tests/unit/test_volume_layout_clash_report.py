@@ -64,7 +64,7 @@ def test_a_clash_between_two_rows_reports_nothing(db_session, legacy):
 
     second = legacy["root"] / "proj" / "tomo_1" / "images" / "main" / "IMG_0002.jpg"
     second.write_bytes(b"a second IMG_0002 in another directory")
-    rec = Record(title="r", collection_id=legacy["a2"].id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=legacy["a2"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     db_session.add(RecordImage(record_id=rec.id, filename=second.name, file_path=str(second), format="jpg"))
@@ -185,7 +185,7 @@ def test_a_late_occupant_that_a_row_references_is_not_reported_as_unreferenced(d
     def plant(dst):
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(b"another row's master")
-        rec = Record(title="r", collection_id=legacy["a2"].id, status="captured", capture_mode="single")
+        rec = Record(title="r", volume_id=legacy["a2"].id, status="captured", capture_mode="single")
         db_session.add(rec)
         db_session.flush()
         db_session.add(RecordImage(record_id=rec.id, filename=dst.name, file_path=str(dst), format="jpg"))
@@ -272,7 +272,7 @@ def test_a_master_moved_earlier_in_the_batch_is_never_reported_as_unreferenced(d
     i2 = legacy["i2"].id
     other = legacy["root"] / "proj" / "tomo_1" / "images" / "main" / f"IMG_0002_img{i2}.jpg"
     other.write_bytes(b"a page whose name is a clash name")
-    rec = Record(title="r", collection_id=legacy["a2"].id, status="captured", capture_mode="single")
+    rec = Record(title="r", volume_id=legacy["a2"].id, status="captured", capture_mode="single")
     db_session.add(rec)
     db_session.commit()
     row = RecordImage(record_id=rec.id, filename=other.name, file_path=str(other), format="jpg", role="single")

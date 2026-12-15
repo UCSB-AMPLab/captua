@@ -269,7 +269,7 @@ def projects_root_usage(settings=None):
 # `storage_reserve`). Each caller is checked against exactly one rule: the
 # testing account early, with its other refusals; every other caller last,
 # just before the camera is triggered or the file written
-# (app.api.cameras._refuse_a_real_capture_below_the_storage_reserve, and the
+# (app.api.cameras_capture_checks._refuse_a_real_capture_below_the_storage_reserve, and the
 # image upload in app.api.records).
 
 STORAGE_RESERVE = "storage_reserve"

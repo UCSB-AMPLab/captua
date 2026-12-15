@@ -4,7 +4,20 @@ Camera registry and hardware identification system.
 Manages physical camera identification, calibration, and configuration
 at a global level (PROJECTS_ROOT/cameras.json).
 
-Version: 0.4.0
+This module holds CameraRegistry itself: loading and saving cameras.json
+under the process-wide write lock, the hardware ids and the detection of
+cameras, registration, calibration, each body's orientation, zoom step,
+focus and capture format, and the unit's exposure; and
+initialize_camera_system. CameraRegistry takes the page roles, the confirmed
+pair and each body's alignment from CameraRegistryRolesMixin in
+camera_registry_roles.
+
+Its tests are in backend/tests/unit (test_camera_roles_store.py,
+test_orientation_registry.py, test_rpicam_cameras.py, test_unit_exposure.py
+and others that import capture.camera_registry); run them with pytest from
+backend/.
+
+Version: 0.5.0
 """
 import json
 import logging
@@ -15,10 +28,11 @@ from typing import Callable, Dict, Optional, List, Tuple
 
 from .rpicam_cameras import libcamera_hardware_id
 from .utils import atomic_write
+from .camera_registry_roles import CameraRegistryRolesMixin
 
 # Serialises every registry mutation across the whole process. A
 # CameraRegistry instance is constructed fresh per request (see
-# _get_camera_registry in app/api/cameras.py) and loads its own snapshot of
+# _get_camera_registry in app/api/cameras_devices.py) and loads its own snapshot of
 # cameras.json at construction time; the file on disk is the only state two
 # such instances share. See CameraRegistry._mutate.
 _REGISTRY_WRITE_LOCK = threading.Lock()
@@ -48,7 +62,8 @@ DEFAULT_ORIENTATION_BY_ROLE = {"left": 270, "right": 90}
 # captures. The picamera2 path below reads libcamera's list directly.
 _DRIVERS_THAT_LIST = ("gphoto2", "chdk", "subprocess")
 
-class CameraRegistry:
+
+class CameraRegistry(CameraRegistryRolesMixin):
     """
     Manages global camera registry with hardware identification.
     
@@ -725,111 +740,52 @@ class CameraRegistry:
         detected = self.detect_cameras()
         return {idx: hw_id for idx, (hw_id, _) in detected.items()}
 
-    # The role a body has, and the pair last confirmed together, are read
-    # here and evaluated by capture.camera_roles. set_roles writes them; a
-    # record written before NEH-342 has none, so every key is optional and a
-    # missing one reads as None.
-    ROLE_RECORD_KEYS = ("role", "role_confirmed_at", "usb_port_at_confirmation")
+    # The unit's exposure (capture.exposure): one choice for every camera,
+    # under the top-level "exposure" key, beside the confirmed pair.
 
-    # Every key set_roles writes on a body's record, and clears from a record
-    # that loses its role.
-    ROLE_WRITE_KEYS = ("role", "role_confirmed_at", "role_confirmed_by", "usb_port_at_confirmation")
+    def get_exposure(self) -> Optional[Dict]:
+        """The unit's chosen exposure, or None when no administrator has chosen.
 
-    def set_roles(
-        self,
-        left_hardware_id: str,
-        right_hardware_id: str,
-        *,
-        ports: Dict[str, Optional[str]],
-        backend: str,
-        confirmed_by: str,
-    ) -> None:
-        """Store the roles the operator confirmed for a pair of bodies (NEH-342).
+        {"white_balance", "iso", "shutter_speed", "aperture"}: each the value
+        as the camera names it, or None for a setting left to the camera;
+        with "set_at" (ISO 8601 UTC) and "set_by" (a username).
+        """
+        from .exposure import chosen_values
 
-        One _mutate, so one replace of cameras.json, does all of this: it
-        writes role "left" on the first body's record and "right" on the
-        second's, each with the time of confirmation (UTC, ISO 8601), the
-        username that confirmed it and the body's USB socket at that time;
-        it removes the role keys from every other record that held "left"
-        or "right", so no two records hold the same role; and it stores the
-        pair under the top-level "confirmed_pair" key. An absent body keeps
-        the rest of its record. No other key of any record changes.
+        stored = self.cameras.get("exposure")
+        values = chosen_values(stored)
+        if values is None:
+            return None
+        return {**values, "set_at": stored.get("set_at"), "set_by": stored.get("set_by")}
 
-        Args:
-            left_hardware_id: The body that photographs the left page.
-            right_hardware_id: The body that photographs the right page.
-            ports: The USB socket of each body, keyed "left" and "right";
-                a missing or None value is stored as None.
-            backend: The name of the active camera backend.
-            confirmed_by: The username of the operator who confirmed.
+    def set_exposure(self, values: Dict, set_by: str) -> Dict:
+        """Store the unit's exposure, replacing any earlier choice; returns it as get_exposure does.
+
+        A key missing from `values`, or None, leaves that setting to the
+        camera. Every value is stored as given.
 
         Raises:
-            ValueError: an id is empty or not a string, or both are the same.
-            KeyError: an id is not a camera the registry knows about. The
-                caller registers a new body first.
+            ValueError: a value is not a string of 1 to
+                capture.exposure.MAX_VALUE_LENGTH characters.
         """
-        for hw_id in (left_hardware_id, right_hardware_id):
-            if not isinstance(hw_id, str) or not hw_id:
-                raise ValueError(f"a hardware id must be a non-empty string; got {hw_id!r}")
-        if left_hardware_id == right_hardware_id:
-            raise ValueError(f"one body cannot hold both roles: {left_hardware_id}")
+        from .exposure import KEYS, MAX_VALUE_LENGTH
 
-        chosen = {"left": left_hardware_id, "right": right_hardware_id}
-        socket = {role: (ports or {}).get(role) for role in chosen}
+        record: Dict = {}
+        for key in KEYS:
+            value = values.get(key)
+            if value is not None and (
+                not isinstance(value, str) or not value or len(value) > MAX_VALUE_LENGTH
+            ):
+                raise ValueError(f"{key} must be a camera's name for a choice; got {value!r}")
+            record[key] = value
+        record["set_at"] = datetime.now(timezone.utc).isoformat()
+        record["set_by"] = set_by
 
         def change(cameras: Dict) -> None:
-            records = cameras["cameras"]
-            for hw_id in chosen.values():
-                if hw_id not in records:
-                    raise KeyError(hw_id)
-            now = datetime.now(timezone.utc).isoformat()
-            for hw_id, record in records.items():
-                if hw_id not in chosen.values() and record.get("role") in chosen:
-                    for key in self.ROLE_WRITE_KEYS:
-                        record.pop(key, None)
-            for role, hw_id in chosen.items():
-                records[hw_id].update({
-                    "role": role,
-                    "role_confirmed_at": now,
-                    "role_confirmed_by": confirmed_by,
-                    "usb_port_at_confirmation": socket[role],
-                })
-            cameras["confirmed_pair"] = {
-                "left": left_hardware_id,
-                "right": right_hardware_id,
-                "ports": dict(socket),
-                "backend": backend,
-                "confirmed_at": now,
-                "confirmed_by": confirmed_by,
-            }
+            cameras["exposure"] = record
 
         self._mutate(change)
-
-    def get_role_record(self, hardware_id: str) -> Dict:
-        """The role fields stored for this body, each None when absent.
-
-        A body the registry does not know has a record of three Nones.
-        """
-        camera = self.cameras.get("cameras", {}).get(hardware_id) or {}
-        return {key: camera.get(key) for key in self.ROLE_RECORD_KEYS}
-
-    def get_role_records(self, hardware_ids) -> Dict[str, Dict]:
-        """get_role_record for each of these hardware ids, keyed by id."""
-        return {hw_id: self.get_role_record(hw_id) for hw_id in hardware_ids}
-
-    def get_confirmed_pair(self) -> Optional[Dict[str, str]]:
-        """The pair last confirmed together, {"left": hw_id, "right": hw_id}.
-
-        None when the file holds no pair, or holds one that is not two
-        non-empty hardware ids under "left" and "right".
-        """
-        pair = self.cameras.get("confirmed_pair")
-        if not isinstance(pair, dict):
-            return None
-        left, right = pair.get("left"), pair.get("right")
-        if not (isinstance(left, str) and left and isinstance(right, str) and right):
-            return None
-        return {"left": left, "right": right}
+        return self.get_exposure()
 
 
 def initialize_camera_system(run_calibration: bool = True) -> Dict:
