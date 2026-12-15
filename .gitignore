@@ -1,6 +1,6 @@
 # backend specific ignores
 backend/.venv/
-backend/__pycache__/
+__pycache__/
 backend/*.db
 backend/data/
 backend/.env
