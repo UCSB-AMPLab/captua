@@ -2,9 +2,9 @@
 	// Login page. Before it opens a session it validates the role that
 	// `/users/me` returns (NEH-117), and it tells bad credentials, a login
 	// lockout, a deactivated account and an unreachable backend apart, so each
-	// gets its own message, shown in the page's current language. The message
-	// that the backend is unreachable is cleared when the unit's status is
-	// answered.
+	// gets its own message, shown in the page's current language. An answer
+	// to the unit's status does not clear a sign-in failure: the status route
+	// can answer while sign-in still fails.
 	// The footer shows whether the backend answers: a health check on
 	// arrival, and any answer to the unit's status (NEH-511), set it.
 	// A saved user is sent on at once. With none, the page asks `/users/me`
@@ -67,12 +67,11 @@
 	let isLoading = $state(false);
 	// The message under the form, kept as a function of the catalogue so that
 	// it follows the page's language (the unit's language can be applied
-	// after a failed sign-in). `unavailable` marks the message that the
-	// backend did not answer, which an answer to the unit's status clears.
-	let shownError = $state<{ text: (msgs: Messages) => string; unavailable: boolean } | null>(null);
+	// after a failed sign-in).
+	let shownError = $state<{ text: (msgs: Messages) => string } | null>(null);
 	const errorMessage = $derived(shownError ? shownError.text($m) : ''); // empty = no error
-	function showError(text: (msgs: Messages) => string, unavailable = false) {
-		shownError = { text, unavailable };
+	function showError(text: (msgs: Messages) => string) {
+		shownError = { text };
 	}
 	let isConnected = $state(false);
 
@@ -129,9 +128,8 @@
 	// is asked again every UNIT_RETRY_MS, until an answer arrives, the page is
 	// left or a sign-in starts; handleLogin calls this again when a sign-in
 	// ends without a session. An answer also marks the backend as connected in
-	// the footer and clears a message that the backend is unavailable. Any
-	// other failure of the request, and an answer with nothing in it (an empty
-	// body, null), change nothing and end the asking.
+	// the footer. Any other failure of the request, and an answer with nothing
+	// in it (an empty body, null), change nothing and end the asking.
 	async function followUnit() {
 		const op = life.begin('unit');
 		let status: Awaited<ReturnType<typeof authApi.setupStatus>> | undefined;
@@ -150,7 +148,6 @@
 		// unanswered no longer decides it.
 		life.stop('health');
 		isConnected = true;
-		if (shownError?.unavailable) shownError = null;
 		if (typeof status !== 'object' || status === null) return;
 		if (status.needs_setup) {
 			goto('/setup');
@@ -263,7 +260,7 @@
 			// The right password of an account an administrator set to Inactive.
 			showError((msgs) => msgs.login_error_account_inactive);
 		} else {
-			showError((msgs) => msgs.login_error_backend_unavailable, true);
+			showError((msgs) => msgs.login_error_backend_unavailable);
 			// Keep the footer's connection dot consistent with the message.
 			await checkConnection();
 		}

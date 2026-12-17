@@ -269,7 +269,7 @@ describe('the unit status while the backend is not answering (NEH-511)', () => {
 		await userEvent.click(page.getByRole('button', { name: en.login_submit }));
 	}
 
-	it('clears the unavailable message once the unit answers', async () => {
+	it("keeps the unavailable message, in the unit's language, once the unit answers", async () => {
 		answers = [gateway(503)];
 		loginAnswer = gateway(503);
 		render(LoginPage);
@@ -280,8 +280,9 @@ describe('the unit status while the backend is not answering (NEH-511)', () => {
 		await wait(RETRY_WAIT);
 		await expect.poll(() => get(locale)).toBe('es');
 		await expect.element(page.getByRole('button', { name: es.login_submit })).toBeVisible();
+		// The status route answering does not show that sign-in works again.
+		await expect.element(page.getByText(es.login_error_backend_unavailable)).toBeVisible();
 		expect(document.body.textContent).not.toContain(en.login_error_backend_unavailable);
-		expect(document.body.textContent).not.toContain(es.login_error_backend_unavailable);
 	});
 
 	it("shows a sign-in failure in the unit's language once it is applied", async () => {
