@@ -249,6 +249,22 @@ describe('the colour card step', () => {
 		expect(take(1)?.textContent).toContain(en.cc_take_again);
 	});
 
+	it('resumes one saved photo and requires confirmation before skipping again', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(0)] }) as never);
+		const skip = vi
+			.spyOn(colourCardApi, 'skip')
+			.mockResolvedValue(openSet({ outcome: 'skipped' }) as never);
+		render(ColourCardStep, props({ recovering: true, previousSkip: true }));
+		await expect.poll(() => take(0)?.textContent).toContain(en.cc_take_again);
+		await expect.element(continueBtn()).toBeDisabled();
+		await skipBtn().click();
+		await expect.element(page.getByText(en.cc_skip_again)).toBeVisible();
+		expect(skip).not.toHaveBeenCalled();
+		await page.getByRole('button', { name: en.cc_skip_confirm }).click();
+		await expect.poll(() => lastEvidence()?.need).toBe(false);
+		expect(skip).toHaveBeenCalledTimes(1);
+	});
+
 	it('Skip asks once, says what it means, and records a skipped request', async () => {
 		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
 		const skip = vi
@@ -316,6 +332,28 @@ describe('the colour card step', () => {
 			await expect.poll(() => take(1)?.disabled).toBe(false);
 		});
 	}
+
+	it('a lost manual completion reply reconciles the closed set without opening another', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi
+			.spyOn(colourCardApi, 'openSet')
+			.mockResolvedValue(openSet({ shots: [shot(0), shot(1)] }) as never);
+		vi.spyOn(colourCardApi, 'complete').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [rawSet({ outcome: 'taken' })]
+			}) as never
+		);
+		render(ColourCardStep, props({ recovering: true }));
+		await expect.element(continueBtn()).toBeEnabled();
+		await continueBtn().click();
+		await expect.poll(() => lastEvidence()?.need).toBe(false);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
 
 	it('a shot that times out: the step reads what the unit holds and shows it', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});

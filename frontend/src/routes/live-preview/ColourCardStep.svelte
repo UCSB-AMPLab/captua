@@ -82,6 +82,8 @@
 		captureGate,
 		stamp,
 		onEvidence,
+		recovering = false,
+		previousSkip = false,
 		need,
 		onLeave,
 		onBusy,
@@ -111,6 +113,8 @@
 			need?: boolean;
 			outcome?: boolean;
 		}) => boolean;
+		recovering?: boolean;
+		previousSkip?: boolean;
 		need: () => boolean;
 		onLeave?: () => void;
 		// A shot is in flight: the capture screen asks the cameras for no
@@ -219,6 +223,12 @@
 			// The check decides whether the step stays; the step goes on with a
 			// set only from an answer the check applied, while it says needed.
 			if (!onEvidence({ at, state }) || !need()) return;
+			// A lost completion or skip reply may have closed this exact set.
+			// Never create a second one merely because the reply was lost.
+			if (recovering && set && state.sets.some((s) => s.id === set?.id && s.outcome !== null)) {
+				onEvidence({ at: stamp(), need: false, outcome: true });
+				return;
+			}
 			shownReason = state.reason;
 			const open = [...state.sets].reverse().find((s) => s.outcome === null);
 			if (open) {
@@ -365,7 +375,7 @@
 				<h2 class="cc-q s-routes-live-preview-colour-card-step" id="cc-heading">{$m.cc_heading}</h2>
 				{#if !gone}
 					<p class="sf-small s-routes-live-preview-colour-card-step">
-						{#if shownReason === 'start'}{$m.cc_reason_start}{:else if shownReason === 'begun_without'}{$m.cc_reason_begun_without}{:else if shownReason === 'settings_changed'}{$m.cc_reason_settings_changed}{/if}
+						{#if recovering && previousSkip}{$m.cc_recover_hint}{:else if shownReason === 'start'}{$m.cc_reason_start}{:else if shownReason === 'begun_without'}{$m.cc_reason_begun_without}{:else if shownReason === 'settings_changed'}{$m.cc_reason_settings_changed}{/if}
 						{$m.cc_how}
 					</p>
 				{/if}
@@ -488,7 +498,7 @@
 				{$m.cc_skip_title}
 			</h3>
 			<p class="cc-confirm-body s-routes-live-preview-colour-card-step" id="cc-skip-body">
-				{$m.cc_skip_body}
+				{recovering && previousSkip ? $m.cc_skip_again : $m.cc_skip_body}
 			</p>
 			<div class="cc-confirm-actions s-routes-live-preview-colour-card-step">
 				<button

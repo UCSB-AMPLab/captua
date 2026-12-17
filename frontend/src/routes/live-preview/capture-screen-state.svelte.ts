@@ -503,7 +503,7 @@ export class ScreenState extends ScreenInputsHolder {
 
 	colourCardHeld = $derived(
 		this.colourCardEligible &&
-			(this.colourCard.firstPending || (this.colourCardSettingOn && this.colourCard.need))
+			(this.colourCard.firstPending || (this.colourCardSettingOn && this.colourCard.requestedStep))
 	);
 
 	colourCardShown = $derived(
@@ -511,7 +511,7 @@ export class ScreenState extends ScreenInputsHolder {
 			this.colourCardEligible &&
 			!this.setupNeeded &&
 			((this.colourCardSettingOn &&
-				this.colourCard.need &&
+				this.colourCard.requestedStep &&
 				(!this.captureBusy || this.stepHoldsGate)) ||
 				this.colourCardStepBusy)
 	);

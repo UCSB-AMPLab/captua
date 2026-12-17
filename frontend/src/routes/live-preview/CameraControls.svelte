@@ -140,7 +140,7 @@
 	// storage (NEH-225); with nothing stored, or storage unavailable, the
 	// defaults hold. readStored and writeStored catch storage failures.
 	let sidebarOpen = $state(readStored(STORAGE_KEYS.cameraPanelOpen) === 'true');
-	function setSidebarOpen(open: boolean) {
+	export function setSidebarOpen(open: boolean) {
 		sidebarOpen = open;
 		writeStored(STORAGE_KEYS.cameraPanelOpen, String(open));
 	}

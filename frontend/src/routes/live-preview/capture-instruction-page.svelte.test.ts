@@ -253,9 +253,10 @@ describe('capture page instruction', () => {
 		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
 		expect(hit && capture.contains(hit)).toBe(true);
 
+		await screen.getByRole('button', { name: /Capturas/ }).click();
 		const thumbs = screen.container.querySelector('.thumbnail-area')!.getBoundingClientRect();
 		expect(thumbs.bottom).toBeLessThanOrEqual(480 + 0.5);
-		expect(thumbs.height).toBeGreaterThanOrEqual(139);
+		expect(thumbs.height).toBeGreaterThanOrEqual(106);
 
 		// The band, open, scrolls inside its cap rather than growing past it.
 		const band = screen.getByRole('note').element() as HTMLElement;

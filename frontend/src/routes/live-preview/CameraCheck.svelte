@@ -127,6 +127,7 @@
 		onRotateDegChange,
 		savingOrientation = {},
 		onClose,
+		onFocal,
 		onRefocusClosed,
 		onChangeRoles,
 		zoomControls = true,
@@ -143,6 +144,7 @@
 		onRotateDegChange?: (cam: number, deg: number) => void;
 		// A camera whose orientation save is in flight.
 		savingOrientation?: Record<number, boolean>;
+		onFocal?: (cam: number, mm: number | null) => void;
 		onClose: () => void;
 		// The Refocus dialog opened from here has closed, completed or skipped.
 		onRefocusClosed?: () => void;
@@ -285,6 +287,8 @@
 	}
 
 	async function testCaptures() {
+		onFocal?.(0, null);
+		onFocal?.(1, null);
 		revokeShots();
 		shots = { 0: { status: 'busy' }, 1: { status: 'busy' } };
 		stale = false;
@@ -294,6 +298,7 @@
 				try {
 					const result = await camerasApi.testCapture(cam);
 					if (destroyed) return;
+					onFocal?.(cam, result.focalLength ?? null);
 					shots = {
 						...shots,
 						[cam]: {
@@ -918,7 +923,7 @@
 </div>
 
 {#if refocusOpen}
-	<RefocusModal {leftIndex} onClose={closeRefocus} captureGate={gate} />
+	<RefocusModal {onFocal} {leftIndex} onClose={closeRefocus} captureGate={gate} />
 {/if}
 
 <!-- "Restart the unit" for a camera that is not answering (NEH-418). -->

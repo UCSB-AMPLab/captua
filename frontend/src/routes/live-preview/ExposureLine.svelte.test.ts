@@ -17,6 +17,7 @@ import type { CameraDevice } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import '../../app.css';
+import CameraReading from './CameraReading.svelte';
 import ExposureLine from './ExposureLine.svelte';
 import ExposureDetails from './ExposureDetails.svelte';
 import ExposureAutomaticNote from './ExposureAutomaticNote.svelte';
@@ -113,5 +114,43 @@ describe('the colour card step', () => {
 	it('says nothing for a camera on the unit exposure', async () => {
 		const view = render(ExposureAutomaticNote, { camera: 'Left camera', settings: [] });
 		expect(view.container.querySelector('[data-cc-automatic]')).toBeNull();
+	});
+});
+
+describe('capture readings', () => {
+	it('keeps optical steps and exposure attached to the camera while the display zoom changes', async () => {
+		const devices = [
+			{ ...device(0, { iso: '200' }), zoom_step: 0, zoom_steps: 64 },
+			{ ...device(1, { iso: '400' }), zoom_step: 13, zoom_steps: 32 }
+		];
+		const screen = render(CameraReading, {
+			devices,
+			index: 0,
+			second: false,
+
+			wide: true,
+			focals: {},
+			zoom: 1
+		});
+		expect(screen.container.textContent).toContain('ISO 200');
+		expect(screen.container.textContent).toMatch(/Zoom\s+0\s+of 63/);
+		await screen.rerender({ index: 1, zoom: 1.2 });
+		expect(screen.container.textContent).toContain('ISO 400');
+		expect(screen.container.textContent).toMatch(/Zoom\s+13\s+of 31/);
+		expect(screen.container.textContent).toContain('120%');
+	});
+	it('a replacement body never inherits the previous test picture’s focal length', async () => {
+		const screen = render(CameraReading, {
+			devices: [device(0, {})],
+			index: 0,
+			second: false,
+
+			wide: true,
+			focals: { canon_0: 35 },
+			zoom: 1
+		});
+		expect(screen.container.textContent).toMatch(/35\s*mm/);
+		await screen.rerender({ devices: [{ ...device(0, {}), hardware_id: 'new' }] });
+		expect(screen.container.textContent).not.toMatch(/35\s*mm/);
 	});
 });

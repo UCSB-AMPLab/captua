@@ -967,3 +967,31 @@ def test_a_raw_shot_without_a_preview_says_it_cannot_be_shown(card):
     t = _ok(_open(card, jpeg_volume.id))
     assert _ok(_shot(card, jpeg_volume.id, t["id"], 0))["preview"] is True
     assert _state(card, v.id)["sets"][0]["shots"][0]["preview"] is False
+
+
+@pytest.mark.unit
+def test_operator_can_resume_card_after_skipping_and_capturing_pages(card):
+    from app.models.colour_card import ColourCardSet
+    from app.models.record import RecordImage
+
+    v = _volume(card)
+    _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    result = _ok(card.post("operator", "/cameras/capture/dual",
+                           {"project_name": card.real_project.name, "volume_id": v.id}))
+    assert result["success"]
+    before = _records_and_images(card)
+    boundary = card.db.query(RecordImage).order_by(RecordImage.id.desc()).first().id
+    assert _state(card, v.id)["needed"] is False
+
+    sid = _ok(_open(card, v.id))["id"]
+    _ok(_shot(card, v.id, sid, 0))
+    resumed = _ok(_open(card, v.id))
+    assert resumed["id"] == sid and len(resumed["shots"]) == 1
+    _ok(_shot(card, v.id, sid, 1))
+    _ok(_complete(card, v.id, sid))
+
+    state = _state(card, v.id)
+    assert [s["outcome"] for s in state["sets"]] == ["skipped", "taken"]
+    assert state["status"] == "skipped"
+    assert _records_and_images(card) == before
+    assert card.db.get(ColourCardSet, sid).after_image_id == boundary

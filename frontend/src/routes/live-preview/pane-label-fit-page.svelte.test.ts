@@ -156,6 +156,8 @@ describe('pane labels fit their panes (confirmed pair, double mode)', () => {
 				expect(r.left - pane.left).toBeGreaterThanOrEqual(8);
 				expect(pane.right - r.right).toBeGreaterThanOrEqual(8);
 				expect(hit(r, sources[i].getBoundingClientRect())).toBe(false);
+				const rotate = panes[i].querySelector('.feed-rotate-overlay');
+				if (rotate) expect(hit(r, rotate.getBoundingClientRect())).toBe(false);
 			});
 			expect(hit(rects[0], rects[1])).toBe(false);
 			expect(text(labels[0])).toContain(`${t.badge_cam_right} · ${t.page_term_even}`);
@@ -192,6 +194,8 @@ describe('pane labels fit their panes (confirmed pair, double mode)', () => {
 				expect(r.left - pane.left).toBeGreaterThanOrEqual(8);
 				expect(pane.right - r.right).toBeGreaterThanOrEqual(8);
 				expect(hit(r, sources[i].getBoundingClientRect())).toBe(false);
+				const rotate = panes[i].querySelector('.feed-rotate-overlay');
+				if (rotate) expect(hit(r, rotate.getBoundingClientRect())).toBe(false);
 			});
 			expect(hit(rects[0], rects[1])).toBe(false);
 		});

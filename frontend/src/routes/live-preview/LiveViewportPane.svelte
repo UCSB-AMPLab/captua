@@ -234,9 +234,10 @@
 		</div>
 	{/if}
 	{#if paneRoles}
+		<!-- Reserve the rotation pill (138px) and its spacing. -->
 		<PageCameraLabel
 			role={pane}
-			width={feedW}
+			width={onRotateDegChange ? Math.max(0, feedW - 154) : feedW}
 			title={cameraName(idx)}
 			class={pane === 'right' ? 'feed-label right' : 'feed-label'}
 		/>

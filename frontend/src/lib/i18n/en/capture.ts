@@ -260,6 +260,17 @@ export const capture: typeof captureEs = {
 		'Captua captured nothing: the storage is nearly full and Captua needs what is left to keep working; free space in Settings › Storage',
 	lv_err_storage_reserve:
 		'Captua captured nothing: the storage is nearly full and Captua needs what is left to keep working; ask an administrator or an operator to free space',
+	cc_recover: 'Skipped · Take photos',
+	cc_recover_hint:
+		'The colour card was skipped. These photos will be recorded after the pages already captured.',
+	cc_skip_again: 'This discards the photos from this attempt. The previous skip stays on record.',
+	lv_guide: 'Guide',
+	lv_start_hint: 'Frame the pages and press the white button.',
+	lv_review_hint: 'Check that the pages are legible. When finished, press Review.',
+	lv_film: 'Captures',
+	lv_screen_zoom: 'Screen zoom',
+	lv_test_focal: 'Last test',
+	lv_optical: 'Zoom',
 	lv_capture_btn: 'Capture',
 	lv_zoom_in: 'Zoom in',
 	lv_zoom_out: 'Zoom out',

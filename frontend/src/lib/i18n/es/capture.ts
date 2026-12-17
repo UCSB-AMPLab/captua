@@ -280,6 +280,18 @@ export const capture = {
 		'Captua no hizo la captura: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando; libera espacio en Configuración › Almacenamiento',
 	lv_err_storage_reserve:
 		'Captua no hizo la captura: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando; pide a un administrador o a un operario que libere espacio',
+	cc_recover: 'Omitida · Tomar fotos',
+	cc_recover_hint:
+		'Se omitió la tarjeta de color. Las fotos que tomes ahora se guardarán después de las páginas ya capturadas.',
+	cc_skip_again:
+		'Se descartarán las fotos de este intento. La omisión anterior seguirá registrada.',
+	lv_guide: 'Guía',
+	lv_start_hint: 'Encuadra las páginas y pulsa el botón blanco.',
+	lv_review_hint: 'Comprueba que se lean las páginas. Al terminar, pulsa Revisar.',
+	lv_film: 'Capturas',
+	lv_screen_zoom: 'Zoom de pantalla',
+	lv_test_focal: 'Última prueba',
+	lv_optical: 'Zoom',
 	lv_capture_btn: 'Capturar',
 	lv_zoom_in: 'Acercar',
 	lv_zoom_out: 'Alejar',

@@ -183,3 +183,41 @@ describe('floating controls fit the viewport (NEH-323)', () => {
 		expect(buttons[0].r.bottom).toBeLessThanOrEqual(outer.bottom);
 	});
 });
+
+describe('capture layouts', () => {
+	for (const [width, height] of [
+		[800, 480],
+		[1280, 720],
+		[1920, 1080],
+		[3840, 2160]
+	]) {
+		it(`keeps the shutter centred above the full filmstrip at ${width} × ${height}`, async () => {
+			await browserPage.viewport(width, height);
+			const screen = render(LivePreview);
+			const rect = (selector: string) =>
+				screen.container.querySelector(selector)!.getBoundingClientRect();
+			await layoutSettled(['.capture-btn', '.mat-board', '.film-toggle']);
+			const closed = rect('.capture-btn');
+			expect(rect('.thumbnail-area').height).toBe(0);
+			expect(rect('.mat-board').height).toBeGreaterThan(height * 0.8);
+			if (width >= 1920) {
+				expect(rect('.capture-tools').left).toBeGreaterThanOrEqual(
+					rect('.camera-viewport').right - 1
+				);
+				expect(rect('.capture-helpers').right).toBeLessThanOrEqual(
+					rect('.camera-viewport').left + 1
+				);
+				await screen.getByRole('button', { name: 'Zoom in' }).click();
+				expect(document.querySelector('.magnification output')?.textContent).toBe('120%');
+			}
+			await screen.getByRole('button', { name: /Captures/ }).click();
+			await layoutSettled(['.capture-btn', '.thumbnail-area']);
+			const open = rect('.capture-btn'),
+				film = rect('.thumbnail-area');
+			expect(film.width).toBeCloseTo(width, 0);
+			expect(open.bottom).toBeLessThan(film.top);
+			expect(closed.top - open.top).toBeCloseTo(film.height, 0);
+			expect(open.left + open.width / 2).toBeCloseTo(width / 2, 0);
+		});
+	}
+});

@@ -17,6 +17,7 @@
 	import TestingBadge from '$lib/components/TestingBadge.svelte';
 
 	let {
+		hint,
 		onBack,
 		onGoToReview,
 		onCheckCameras,
@@ -25,6 +26,7 @@
 		volumeName = '',
 		testing = false
 	}: {
+		hint?: string;
 		onBack: () => void;
 		onGoToReview?: () => void;
 		// The signed-in account is the testing account.
@@ -58,6 +60,7 @@
 			</svg>
 		</button>
 
+		{#if hint}<span class="capture-hint">{hint}</span>{/if}
 		{#if projectName || volumeName}
 			<nav class="breadcrumb s-routes-live-preview-top-bar" aria-label={$m.tb_breadcrumb_nav}>
 				{#if projectName}

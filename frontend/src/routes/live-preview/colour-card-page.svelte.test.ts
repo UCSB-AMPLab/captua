@@ -9,8 +9,9 @@
 // check closes, when the camera panel is closed and when the tab comes back.
 //
 // Version: 0.3.0
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { page as browserPage } from 'vitest/browser';
 
 const current = vi.hoisted(() => ({ url: '' }));
 const nav = vi.hoisted(() => ({ goto: vi.fn() }));
@@ -291,6 +292,41 @@ describe('capture screen: colour card shots', () => {
 		await expect.poll(() => buttonIn(step(), en.cc_continue)?.disabled).toBe(false);
 		expect(captures.length).toBe(0);
 	});
+
+	it.each([
+		[800, 480],
+		[1920, 1080]
+	])(
+		'at %i × %i opens a skipped request manually and shows the later set even when the volume remains flagged',
+		async (width, height) => {
+			const original = [window.innerWidth, window.innerHeight] as const;
+			onTestFinished(() => browserPage.viewport(...original));
+			await browserPage.viewport(width, height);
+			const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+			const history = { needed: false, reason: null, status: 'skipped', sets: [skipped] };
+			cardAnswers = [
+				() => json(cardState(history)),
+				() => json(cardState({ ...history, sets: [skipped, { ...openSet, outcome: 'taken' }] }))
+			];
+			render(LivePreview);
+			const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+			await expect.poll(() => recover()?.disabled).toBe(false);
+			expect(step()).toBeNull();
+			await browserPage
+				.elementLocator(document.querySelector<HTMLButtonElement>('.film-toggle')!)
+				.click();
+			await browserPage.elementLocator(recover()!).click();
+			await expect.poll(() => buttonIn(step(), en.cc_continue)?.disabled).toBe(false);
+			expect(step()?.textContent).toContain(en.cc_recover_hint);
+			press(' ', 'Space');
+			expect(captureButton()?.disabled).toBe(true);
+			buttonIn(step(), en.cc_continue)!.click();
+			await expect.poll(() => document.querySelector('.capture-card')?.textContent).toContain('✓');
+			expect(step()).toBeNull();
+			expect(captures).toEqual([]);
+			expect(setBodies.length).toBe(1);
+		}
+	);
 
 	it('Continue answers the request: the step closes and the capture key captures', async () => {
 		// After the set is completed the unit is asked again, and says so.

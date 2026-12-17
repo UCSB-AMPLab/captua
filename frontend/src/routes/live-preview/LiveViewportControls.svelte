@@ -10,6 +10,7 @@
 
 	let {
 		boardH,
+		compact = false,
 		cameraMode,
 		swapLocked,
 		zoomIn,
@@ -19,6 +20,7 @@
 		swapped = $bindable()
 	}: {
 		boardH: number;
+		compact?: boolean;
 		cameraMode: 'single' | 'double';
 		swapLocked: boolean;
 		zoomIn: () => void;
@@ -50,6 +52,11 @@
 	);
 	let panelAvailH = $derived(boardH - PANEL_TOP);
 	let panelOneColumn = $derived(boardH === 0 || panelOneColumnH <= panelAvailH);
+	// Compact keeps a single scrollable column. Reserve enough room for
+	// all six controls plus separators before adding decorative spacing.
+	let dividers = $derived(
+		compact ? boardH - 110 >= 6 * BTN + 3 * (1 + 2 * BTN_GAP) + PANEL_FRAME + 16 : panelOneColumn
+	);
 	let panelRows = $derived(
 		Math.max(1, Math.floor((panelAvailH - PANEL_FRAME + BTN_GAP) / (BTN + BTN_GAP)))
 	);
@@ -87,7 +94,7 @@
 		</svg>
 	</button>
 	{#if controlsOpen}
-		{#if panelOneColumn}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
+		{#if dividers}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
 		<button
 			class="float-btn s-routes-live-preview-live-viewport"
 			onclick={zoomIn}
@@ -165,7 +172,7 @@
 				/>
 			</svg>
 		</button>
-		{#if panelOneColumn}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
+		{#if dividers}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
 		<button
 			class="float-btn s-routes-live-preview-live-viewport"
 			onclick={onGridSettings}
@@ -198,7 +205,7 @@
 			</svg>
 		</button>
 		{#if cameraMode === 'double' && !swapLocked}
-			{#if panelOneColumn}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
+			{#if dividers}<div class="float-divider s-routes-live-preview-live-viewport"></div>{/if}
 			<button
 				class="float-btn s-routes-live-preview-live-viewport"
 				class:float-btn-active={swapped}

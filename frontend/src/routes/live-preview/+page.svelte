@@ -110,6 +110,7 @@
 	import CameraKindNotice from '$lib/components/CameraKindNotice.svelte';
 	import { loadCameraKind } from '$lib/camera-kind';
 	import CloseMissingDialog from '$lib/components/CloseMissingDialog.svelte';
+	import VolumeColourCard from '$lib/components/VolumeColourCard.svelte';
 	import ColourCardStep from './ColourCardStep.svelte';
 	import LensAfDialog from './LensAfDialog.svelte';
 	import AlignmentRefusalDialog from './AlignmentRefusalDialog.svelte';
@@ -153,7 +154,36 @@
 	// `alignment=1` opens the alignment step on arrival, for an administrator (NEH-462).
 	let alignmentOnArrival = untrack(() => $page.url.searchParams.get('alignment') === '1');
 
+	let winW = $state(800);
+	let winH = $state(480);
+	let wide = $derived(winW >= 1920 && winH >= 1080);
+	let scale = $derived(
+		Math.max(1, Math.min(winW / (wide ? 1920 : 800), winH / (wide ? 1080 : 480)))
+	);
+	let film = $state(false);
+	let help = $state(true);
+	let hint = $derived(
+		screen.records.length && takesPartInWorkflow($userRole) ? $m.lv_review_hint : $m.lv_start_hint
+	);
+	let steppedZoom = $state(false);
+	let focals = $state<Record<string, number | null>>({});
+	function rememberFocal(index: number, mm: number | null) {
+		const id = screen.devices.find((d) => d.index === index)?.hardware_id;
+		if (id) focals[id] = mm;
+	}
+	// Invalidate test readings when a body leaves the unit.
+	$effect(() => {
+		const ids = new Set(screen.devices.map((d) => d.hardware_id));
+		untrack(() => {
+			for (const id of Object.keys(focals)) if (!ids.has(id)) delete focals[id];
+		});
+	});
 	let controls: CameraControls | undefined = $state();
+	function refreshReadings() {
+		void controls?.refreshDevices().catch(() => {
+			console.warn('[LivePreview] Could not refresh camera readings');
+		});
+	}
 
 	// Exposure values shown in the viewport's metadata bar; `CameraControls`
 	// reports changes to them.
@@ -224,6 +254,7 @@
 		const id = screen.volumeId;
 		if (id === seenVolumeId) return;
 		seenVolumeId = id;
+		film = false;
 		untrack(() => {
 			screen.visit++;
 			cap.closeLensAf();
@@ -236,6 +267,7 @@
 	});
 
 	$effect(() => {
+		if (!screen.colourCardAsks) screen.colourCard.recovering = false;
 		const may = screen.colourCardMayRead;
 		untrack(() => screen.colourCard.update(may));
 	});
@@ -410,6 +442,7 @@
 			.getCapabilities()
 			.then((caps) => {
 				screen.dslrUnit = caps?.dslr_settings === true;
+				steppedZoom = caps?.zoom_steps === true;
 			})
 			.catch((e) => console.error('[LivePreview] Error loading camera capabilities:', e));
 	}
@@ -450,9 +483,17 @@
 </script>
 
 <!-- Full screen, without the dashboard sidebar -->
-<div class="live-preview-wrapper s-routes-live-preview-page">
+<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
+<div
+	class="live-preview-wrapper s-routes-live-preview-page"
+	class:capturing-volume={screen.volumeChosen}
+	class:wide
+	class:film-open={film && screen.volumeChosen}
+	style:--capture-scale={scale}
+>
 	<!-- No project name while the unit hides projects (NEH-313). -->
 	<TopBar
+		hint={!wide && help && screen.volumeChosen ? hint : undefined}
 		projectName={projectsShownIn($unitState) ? screen.projectName : ''}
 		volumeName={screen.volumeName}
 		testing={inTestingSpace($userRole)}
@@ -460,7 +501,7 @@
 		onGoToReview={takesPartInWorkflow($userRole) && screen.volumeChosen
 			? handleGoToReview
 			: undefined}
-		onCheckCameras={openCameraCheck}
+		onCheckCameras={wide && screen.volumeChosen ? undefined : openCameraCheck}
 		checkCamerasDisabled={screen.pageCapturing || screen.viewportCapturing || screen.captureBusy}
 	/>
 
@@ -531,7 +572,67 @@
 			/>
 
 			<div class="center-column s-routes-live-preview-page">
+				{#if screen.volumeChosen}
+					<div class="capture-helpers">
+						<div class="capture-tip">
+							<button aria-expanded={help} onclick={() => (help = !help)}
+								>{$m.lv_guide}<span aria-hidden="true">{help ? '−' : '+'}</span></button
+							>
+							{#if help && wide}<p>{hint}</p>{/if}
+						</div>
+						{#if screen.colourCardAsks && screen.colourCard.state?.enabled && screen.colourCard.latest}
+							{@const latest = screen.colourCard.latest}
+							<div class="capture-card">
+								{#if latest.outcome === 'taken'}
+									{#key screen.volumeId}
+										<VolumeColourCard
+											volumeId={screen.volumeId}
+											canOpen
+											summary={{
+												enabled: true,
+												status: screen.colourCard.state.status,
+												sets: screen.colourCard.state.sets.filter((s) => s.outcome === 'taken')
+													.length
+											}}
+										>
+											{#snippet trigger()}<span>✓ {$m.cc_title}</span><small
+													>{$m.cc_outcome_taken} · {latest.shots.length}/{latest.cameras
+														.length}</small
+												>{/snippet}
+										</VolumeColourCard>
+									{/key}
+								{:else}
+									<button
+										class="btn btn-secondary"
+										data-recover-card
+										disabled={!screen.colourCardMayRead ||
+											screen.captureLocked ||
+											screen.focalHeld ||
+											screen.colourCardHeld ||
+											screen.refocusOpen ||
+											screen.inspectedRecord !== null}
+										onclick={() => {
+											screen.colourCard.recovering = true;
+										}}
+									>
+										<span>{$m.cc_title}</span><small
+											>{latest.outcome === 'skipped' ? $m.cc_recover : $m.cc_outcome_open}</small
+										>
+									</button>
+								{/if}
+							</div>
+						{/if}
+					</div>
+					<button class="film-toggle" aria-expanded={film} onclick={() => (film = !film)}
+						><strong>{screen.records.length}</strong>{$m.lv_film}</button
+					>
+				{/if}
 				<LiveViewport
+					layout={screen.volumeChosen ? (wide ? 'wide' : 'compact') : undefined}
+					focals={screen.dslrUnit ? focals : {}}
+					onZoomReady={steppedZoom ? refreshReadings : undefined}
+					onCameraSettings={() => controls?.setSidebarOpen(true)}
+					onCameraCheck={openCameraCheck}
 					cameraMode={screen.cameraMode}
 					projectId={screen.projectId}
 					projectName={screen.projectName}
@@ -624,7 +725,7 @@
 						{$m.lv_setup_no_volume}
 					</p>
 				{:else}
-					<div class="thumbnail-area s-routes-live-preview-page">
+					<div class="thumbnail-area s-routes-live-preview-page" hidden={!film}>
 						<ThumbnailStrip
 							records={screen.records}
 							selectedRecordId={screen.selectedRecordId}
@@ -731,6 +832,7 @@
 
 {#if screen.refocusOpen}
 	<RefocusModal
+		onFocal={rememberFocal}
 		leftIndex={screen.leftCameraIndex}
 		onClose={closeRefocus}
 		captureGate={screen.captureGate}
@@ -739,6 +841,7 @@
 
 {#if screen.cameraCheckOpen}
 	<CameraCheck
+		onFocal={rememberFocal}
 		leftIndex={screen.leftCameraIndex}
 		projectName={projectsShownIn($unitState) ? screen.projectName : ''}
 		volumeName={screen.volumeName}
@@ -747,6 +850,7 @@
 		savingOrientation={screen.savingOrientation}
 		onClose={() => {
 			screen.cameraCheckOpen = false;
+			refreshReadings();
 			screen.colourCard.request();
 		}}
 		onRefocusClosed={noteFocusActivity}
@@ -797,7 +901,9 @@
 			captureGate={stepGate}
 			stamp={() => screen.colourCard.stamp()}
 			onEvidence={(item) => screen.colourCard.evidence(item)}
-			need={() => screen.colourCard.need}
+			recovering={screen.colourCard.recovering}
+			previousSkip={screen.colourCard.state?.sets.some((s) => s.outcome === 'skipped') ?? false}
+			need={() => screen.colourCard.requestedStep}
 			onLeave={handleBack}
 			onBusy={(busy) => (screen.colourCardShooting = busy)}
 			onWorking={(busy) => (screen.colourCardStepBusy = busy)}

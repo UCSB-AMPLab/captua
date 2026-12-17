@@ -59,6 +59,11 @@ export class ColourCardCheck {
 	// The latest answer, for the step's reason.
 	state = $state<ColourCardState | null>(null);
 	need = $state(false);
+	// Manual recovery must not change the automatic verdict. A skip normally
+	// leaves needed false even when the operator has opened a later set.
+	recovering = $state(false);
+	requestedStep = $derived(this.need || this.recovering);
+	latest = $derived(this.state?.sets.at(-1));
 	firstPending = $state(true);
 
 	#requested = true;
@@ -122,11 +127,17 @@ export class ColourCardCheck {
 			return false;
 		}
 		const verdict = this.#verdictOf(item);
-		if (verdict === null) return false;
+		// Unknown camera settings say nothing about whether a new set is
+		// required. The list of stored sets is still authoritative after a
+		// write, or while reconciling a manual request with a lost reply.
+		if (verdict === null && (this.state || this.need) && !this.recovering) return false;
 		this.#applied = item.at;
 		this.#verdict = true;
-		this.need = verdict;
+		this.need = verdict ?? this.need;
 		if (item.state) this.state = item.state;
+		if (item.need === false || item.state?.enabled === false) this.recovering = false;
+		// The pre-write set list would offer the wrong action during the refresh.
+		if (item.outcome) this.state = null;
 		// A step outcome applied as "not needed" (set completed, skipped) is
 		// followed by one fresh read: the unit's state after it gets asked for.
 		if (item.outcome && !verdict) this.request();
@@ -149,6 +160,7 @@ export class ColourCardCheck {
 		this.#clearBound();
 		this.#reading = false;
 		this.state = null;
+		this.recovering = false;
 		this.need = false;
 		this.firstPending = true;
 		this.#requested = true;
