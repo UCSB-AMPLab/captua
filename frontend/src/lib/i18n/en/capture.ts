@@ -551,11 +551,14 @@ export const capture: typeof captureEs = {
 	align_aim_figure: (mm: number) =>
 		Math.abs(mm) < 0.05
 			? '0 mm'
-			: `${formatDecimal(Math.abs(mm), 'en', 1)} mm toward the ${mm > 0 ? 'back' : 'front'}`,
+			: `${formatDecimal(Math.abs(mm), 'en', 1)} mm ${mm > 0 ? 'farther away from you' : 'toward you'}`,
+	// The figure and the advice are worded from the front of the scanner,
+	// where the person stands: toward the front is toward you, toward the
+	// back away from you. The drawing and the meter keep front and back.
 	align_aim: (mm: number, direction: 'toward_front' | 'toward_back') =>
-		`Point the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) toward the ${direction === 'toward_front' ? 'front' : 'back'}: slide it, or turn it on its screw.`,
+		`Point the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) ${direction === 'toward_front' ? 'toward you' : 'away from you'}: slide it, or turn it on its screw.`,
 	align_live_turn: (direction: 'toward_front' | 'toward_back') =>
-		`Turn the camera on its screw so that it points more toward the ${direction === 'toward_front' ? 'front' : 'back'}.`,
+		`Turn the camera on its screw so that it points ${direction === 'toward_front' ? 'more toward you' : 'farther away from you'}.`,
 	align_live_front: 'front',
 	align_live_back: 'back',
 	align_live_centered: 'centered',

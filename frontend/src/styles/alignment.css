@@ -235,6 +235,16 @@
 	stroke: var(--color-light);
 	stroke-width: 3;
 }
+/* The swing of the lens around the screw (NEH-512). */
+.al-live-arrow path {
+	fill: none;
+	stroke: var(--color-light);
+	stroke-width: 5;
+	stroke-linecap: round;
+}
+.al-live-arrow polygon {
+	fill: var(--color-light);
+}
 .al-live-end {
 	fill: var(--color-light-grey);
 	font-family: var(--font-family);
@@ -315,6 +325,33 @@
 	background-color: var(--color-light);
 	border: 1px solid var(--color-bg);
 	border-radius: 3px;
+}
+/* From the marker to the centre, the tip of the head on the centre (NEH-512); left and width are set from the marker. */
+.al-live-meter-arrow {
+	position: absolute;
+	top: 50%;
+	height: 4px;
+	transform: translateY(-50%);
+	background-color: var(--color-light);
+	/* An outline round the shaft and the head, so the head shows on the good zone too. */
+	filter: drop-shadow(0 0 1px var(--color-bg)) drop-shadow(0 0 1px var(--color-bg));
+	pointer-events: none;
+}
+.al-live-meter-arrow::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	border-top: 7px solid transparent;
+	border-bottom: 7px solid transparent;
+}
+.al-live-meter-arrow-toward_front::after {
+	left: 0;
+	border-right: 10px solid var(--color-light);
+}
+.al-live-meter-arrow-toward_back::after {
+	right: 0;
+	border-left: 10px solid var(--color-light);
 }
 .al-live-meter-labels {
 	display: flex;
