@@ -219,7 +219,8 @@ export const common = {
 			? `Se envió a revisión 1 registro de ${name}.`
 			: `Se enviaron a revisión ${formatCount(n, 'es')} registros de ${name}.`,
 	// "Por resolver", administrators only (NEH-346): the unit's exposure is
-	// not chosen, or a camera did not take a chosen value.
+	// not chosen, a camera did not take a chosen value, or a camera chooses
+	// its own white balance or ISO (NEH-513).
 	dash_exposure_not_set_title: 'La exposición no está fijada',
 	dash_exposure_not_set_body:
 		'Cada cámara ajusta por su cuenta el balance de blancos, el ISO y la velocidad de obturación, así que las dos pueden dar colores distintos. Elige los valores en Configuración › Cámaras.',
@@ -227,6 +228,13 @@ export const common = {
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
 	dash_exposure_unconfirmed_body:
 		'Mientras tanto, las capturas se hacen con la configuración propia de cada cámara.',
+	// Once chosen, a camera that chooses its own white balance or ISO for
+	// every picture (NEH-513); `n` counts the settings named.
+	dash_exposure_automatic_title: 'Algunos ajustes de exposición están en automático',
+	dash_exposure_automatic_camera: (camera: string, settings: string, n: number) =>
+		`${camera}: ${settings} ${n === 1 ? 'está' : 'están'} en automático.`,
+	dash_exposure_automatic_body:
+		'Con estos ajustes en automático, la cámara elige el valor por su cuenta en cada foto, así que las dos páginas de un par, o un par y el siguiente, pueden salir con brillo y color distintos. Elige los valores en Configuración › Cámaras.',
 	dash_exposure_link: 'Abrir la configuración de las cámaras',
 	// Storage alert: fragments around the <strong> and the link to Settings
 	// (the link text reuses nav_settings).

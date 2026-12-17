@@ -326,6 +326,10 @@ export const network: typeof networkEs = {
 	exposure_camera_differs: (settings: string) => `Not the unit's choice: ${settings}.`,
 	exposure_camera_unconfirmed: (settings: string) =>
 		`Captua could not set these values: ${settings}.`,
+	// White balance or ISO left to cameras that read it as automatic (NEH-513);
+	// `n` counts the settings named.
+	exposure_stays_automatic: (settings: string, n: number) =>
+		`${n === 1 ? 'This stays' : 'These stay'} on automatic on the cameras: ${settings}. The cameras choose their own value for every picture, so the pages can differ in brightness and color.`,
 	exposure_names: (keys: string[]) => {
 		const names = keys.map(
 			(k) =>

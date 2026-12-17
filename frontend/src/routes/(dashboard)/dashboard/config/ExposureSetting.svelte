@@ -14,6 +14,12 @@
 	// - Under the lists, each open camera: the values read from it, the
 	//   settings that are not the unit's choice and those Captua could not
 	//   set.
+	// - Beside "Save", the white balance and ISO that stay automatic, so each
+	//   camera chooses its own for every picture (NEH-513): one chosen as
+	//   automatic ("Auto", a Canon "AWB" choice), and one left to the camera
+	//   while an open camera reads it as automatic. It follows the lists and
+	//   the report on screen, before and after saving, and saving stays
+	//   allowed. Shutter speed and aperture on automatic are not named.
 	// An answer acts on this card only while its operation is current
 	// ($lib/page-life).
 	//
@@ -29,6 +35,7 @@
 	import { pageLife } from '$lib/page-life';
 	import { opensUnitSettings } from '$lib/unit-mode';
 	import {
+		automaticLeft,
 		cameraName,
 		readExposureReport,
 		exposureChoiceBody,
@@ -94,6 +101,9 @@
 	let anyChoices = $derived(
 		!!report && report.settable.some((k) => (report?.choices[k] ?? []).length > 0)
 	);
+
+	// White balance and ISO that stay on automatic with the lists as they are.
+	let staysAutomatic = $derived(automaticLeft(report, chosen));
 
 	// The refusal's message when another person's quick scan holds the cameras.
 	let held = $state<string | null>(null);
@@ -168,6 +178,11 @@
 						>
 					{/if}
 				</div>
+				{#if staysAutomatic.length}
+					<p class="exposure-line exposure-mark" data-exposure-automatic>
+						{$m.exposure_stays_automatic(settingNames($m, staysAutomatic), staysAutomatic.length)}
+					</p>
+				{/if}
 			{/if}
 			{#if report.cameras.length}
 				<ul class="exposure-cameras">

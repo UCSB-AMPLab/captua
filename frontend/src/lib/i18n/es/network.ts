@@ -344,6 +344,10 @@ export const network = {
 		`No coincide con lo elegido para el equipo: ${settings}.`,
 	exposure_camera_unconfirmed: (settings: string) =>
 		`Captua no pudo fijar estos valores: ${settings}.`,
+	// White balance or ISO left to cameras that read it as automatic (NEH-513);
+	// `n` counts the settings named.
+	exposure_stays_automatic: (settings: string, n: number) =>
+		`Las cámaras seguirán con ${n === 1 ? 'este ajuste' : 'estos ajustes'} en automático: ${settings}. Cada cámara ajusta ${n === 1 ? 'ese valor' : 'esos valores'} por su cuenta en cada foto, así que las páginas pueden salir con brillo y color distintos.`,
 	exposure_names: (keys: string[]) => {
 		const names = keys.map(
 			(k) =>
@@ -354,8 +358,10 @@ export const network = {
 					aperture: 'apertura'
 				})[k] ?? k
 		);
-		return names.length <= 1
-			? (names[0] ?? '')
-			: `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+		if (names.length <= 1) return names[0] ?? '';
+		// "e" before an /i/ sound: "balance de blancos e ISO".
+		const last = names[names.length - 1];
+		const conj = /^(i|hi)(?![aeou])/i.test(last) ? 'e' : 'y';
+		return `${names.slice(0, -1).join(', ')} ${conj} ${last}`;
 	}
 };

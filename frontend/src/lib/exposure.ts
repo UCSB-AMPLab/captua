@@ -15,6 +15,18 @@
 //   (`unconfirmed`), those it reads with another value (`differs`) and those
 //   it reads as automatic that the unit did not choose so (`automatic`).
 //
+// A camera whose white balance or ISO is automatic chooses its own for every
+// picture, so the two pages of an opening, and one opening and the next, can
+// differ in brightness and color (NEH-513). That happens when the unit's
+// value is left to the camera and the camera reads it as automatic, and
+// when the unit's value is itself automatic ("Auto", a Canon "AWB" choice;
+// isAutomaticValue reads values as the backend's is_automatic does). Once an
+// administrator has chosen, "Needs attention" names those cameras, and
+// Settings names those settings beside "Save". A setting the unit chose with
+// another value is not named, even when a camera reads it as automatic:
+// Captua sets the unit's value back before the next picture. Shutter speed
+// and aperture on automatic are not named.
+//
 // Roles are pages, as in the backend: role 'left' is the camera that
 // photographs the left page, which the interface calls the right camera.
 // No import of api.ts, so the tests run in plain node.
@@ -159,22 +171,85 @@ export function settingNames(m: Messages, list: ExposureKey[]): string {
 	return m.exposure_names(list);
 }
 
+/** The settings named when they are automatic (NEH-513). */
+const WARNED_AUTOMATIC: readonly ExposureKey[] = ['white_balance', 'iso'];
+
+/**
+ * Whether a value means the camera chooses it, as the backend reads it
+ * (capture/exposure.py, is_automatic): "auto" as a whole word or the whole
+ * text, case and surrounding spaces aside, and for white balance a value
+ * that starts with "awb".
+ */
+export function isAutomaticValue(key: ExposureKey, value: unknown): boolean {
+	if (typeof value !== 'string') return false;
+	const text = value.trim().toLowerCase();
+	if (text.split(/\s+/).includes('auto') || text === 'auto') return true;
+	return key === 'white_balance' && text.startsWith('awb');
+}
+
+/** An open camera named in "Needs attention", with the white balance and ISO it chooses itself. */
+export interface AutomaticCamera extends ExposureCamera {
+	warned: ExposureKey[];
+}
+
+/**
+ * The white balance and ISO a camera chooses itself with the unit's values:
+ * a value left to the camera that it reads as automatic, and a value the
+ * unit chose as automatic.
+ */
+function warnedFor(values: ExposureValues | null, camera: ExposureCamera): ExposureKey[] {
+	return WARNED_AUTOMATIC.filter((k) => {
+		const value = values?.[k] ?? null;
+		if (value === null) return camera.automatic.includes(k);
+		return isAutomaticValue(k, value);
+	});
+}
+
 /**
  * What "Needs attention" says about the exposure, for an administrator, or
  * null for nothing: `not_set` while no administrator has chosen on a unit
  * whose cameras take a choice; `unconfirmed`, with the cameras that did not
- * take a chosen value.
+ * take a chosen value; otherwise `automatic`, with the cameras that choose
+ * their own white balance or ISO for every picture.
  */
 export type ExposureAttention =
 	| { kind: 'not_set' }
 	| { kind: 'unconfirmed'; cameras: ExposureCamera[] }
+	| { kind: 'automatic'; cameras: AutomaticCamera[] }
 	| null;
 
 export function exposureAttention(report: ExposureReport | null): ExposureAttention {
 	if (!report || report.state === 'unsupported') return null;
 	if (report.state === 'not_set') return { kind: 'not_set' };
-	const cameras = report.cameras.filter((c) => c.unconfirmed.length > 0);
-	return cameras.length ? { kind: 'unconfirmed', cameras } : null;
+	const unconfirmed = report.cameras.filter((c) => c.unconfirmed.length > 0);
+	if (unconfirmed.length) return { kind: 'unconfirmed', cameras: unconfirmed };
+	const automatic = report.cameras
+		.map((c) => ({ ...c, warned: warnedFor(report.values, c) }))
+		.filter((c) => c.warned.length > 0);
+	return automatic.length ? { kind: 'automatic', cameras: automatic } : null;
+}
+
+/**
+ * The white balance and ISO that stay automatic when the choice on screen
+ * is saved: one chosen as automatic, and one left to the cameras (blank in
+ * `chosen`) while an open camera reads it as automatic. The camera's own
+ * reading counts, not only `automatic`: that list leaves out a value the
+ * unit saved as automatic, which still stays so once the choice is
+ * cleared. Empty for a unit
+ * whose cameras take no choice.
+ */
+export function automaticLeft(
+	report: ExposureReport | null,
+	chosen: Record<ExposureKey, string>
+): ExposureKey[] {
+	if (!report || report.state === 'unsupported') return [];
+	return WARNED_AUTOMATIC.filter(
+		(k) =>
+			report.settable.includes(k) &&
+			(chosen[k]
+				? isAutomaticValue(k, chosen[k])
+				: report.cameras.some((c) => c.automatic.includes(k) || isAutomaticValue(k, c.read[k])))
+	);
 }
 
 /**

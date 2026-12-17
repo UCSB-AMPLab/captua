@@ -218,13 +218,21 @@ export const common: typeof commonEs = {
 			? `1 record of ${name} was sent to review.`
 			: `${formatCount(n, 'en')} records of ${name} were sent to review.`,
 	// "Needs attention", administrators only (NEH-346): the unit's exposure
-	// is not chosen, or a camera did not take a chosen value.
+	// is not chosen, a camera did not take a chosen value, or a camera
+	// chooses its own white balance or ISO (NEH-513).
 	dash_exposure_not_set_title: 'The exposure is not set',
 	dash_exposure_not_set_body:
 		'Each camera sets its own white balance, ISO and shutter speed, so the two cameras can give different colors. Choose the values in Settings › Cameras.',
 	dash_exposure_unconfirmed_title: 'The exposure could not be set',
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
 	dash_exposure_unconfirmed_body: "Until then, captures are made with each camera's own settings.",
+	// Once chosen, a camera that chooses its own white balance or ISO for
+	// every picture (NEH-513); `n` counts the settings named.
+	dash_exposure_automatic_title: 'Some exposure settings are on automatic',
+	dash_exposure_automatic_camera: (camera: string, settings: string, n: number) =>
+		`${camera}: ${settings} ${n === 1 ? 'is' : 'are'} on automatic.`,
+	dash_exposure_automatic_body:
+		'With these settings on automatic, the camera chooses its own value for every picture, so the two pages of an opening, or one opening and the next, can differ in brightness and color. Choose the values in Settings › Cameras.',
 	dash_exposure_link: 'Open the camera settings',
 	dash_storage_alert_p1: 'Storage is at ',
 	dash_storage_alert_p2: (used: string, total: string) => ` (${used} / ${total}). See `,
