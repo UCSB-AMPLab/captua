@@ -1,4 +1,5 @@
 [
+	"add",
 	"archive",
 	"arrow_back",
 	"block",
@@ -32,6 +33,7 @@
 	"rate_review",
 	"raw_on",
 	"refresh",
+	"remove",
 	"swap_horiz",
 	"sync",
 	"usb",

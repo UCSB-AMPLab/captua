@@ -110,6 +110,7 @@ function refused(status: number, code?: string) {
 type Evidence = {
 	at: number;
 	need?: boolean;
+	outcome?: boolean;
 	state?: { enabled: boolean; needed: boolean | null };
 };
 let onEvidence: Mock<(e: Evidence) => boolean>;
@@ -351,7 +352,11 @@ describe('the colour card step', () => {
 		render(ColourCardStep, props({ recovering: true }));
 		await expect.element(continueBtn()).toBeEnabled();
 		await continueBtn().click();
-		await expect.poll(() => lastEvidence()?.need).toBe(false);
+		// The read's verdict goes with the outcome; no need: false is forced.
+		await expect
+			.poll(() => lastEvidence())
+			.toMatchObject({ outcome: true, state: { needed: false } });
+		expect(lastEvidence()?.need).toBeUndefined();
 		expect(open).toHaveBeenCalledTimes(1);
 	});
 
@@ -594,5 +599,436 @@ describe('the colour card step: the keyboard focus', () => {
 		const confirm = page.getByRole('dialog', { name: en.cc_skip_title });
 		await expect.element(confirm).toBeVisible();
 		await expect.poll(() => confirm.element().contains(document.activeElement)).toBe(true);
+	});
+});
+
+// NEH-515: the operator takes the card's shots after a skip. The step knows
+// the sets the unit held when the operator asked (`recoveredFrom`).
+describe('the colour card step, recovering a skipped card', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const skippedBefore = rawSet({ id: 4, outcome: 'skipped', completed_at: '2026-11-22T09:00:00' });
+	const cancelBtn = () => page.getByRole('button', { name: en.common_cancel, exact: true });
+
+	it('a skip whose reply is lost, after the set could not be opened, opens no other set', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockRejectedValue(refused(500) as never);
+		vi.spyOn(colourCardApi, 'skip').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore, rawSet({ id: 6, number: 2, outcome: 'skipped' })]
+			}) as never
+		);
+		render(ColourCardStep, props({ recovering: true, previousSkip: true, recoveredFrom: earlier }));
+		await expect.poll(() => open.mock.calls.length).toBe(1);
+		await skipBtn().click();
+		await page.getByRole('button', { name: en.cc_skip_confirm }).click();
+		await expect
+			.poll(() => lastEvidence())
+			.toMatchObject({ outcome: true, state: { needed: false } });
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('a skip whose reply is lost, read back with needed null, ends the step with the outcome alone', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockRejectedValue(refused(500) as never);
+		vi.spyOn(colourCardApi, 'skip').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: null,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore, rawSet({ id: 6, number: 2, outcome: 'skipped' })]
+			}) as never
+		);
+		render(ColourCardStep, props({ recovering: true, previousSkip: true, recoveredFrom: earlier }));
+		await expect.poll(() => open.mock.calls.length).toBe(1);
+		await skipBtn().click();
+		await page.getByRole('button', { name: en.cc_skip_confirm }).click();
+		await expect.poll(() => lastEvidence()).toMatchObject({ need: false, outcome: true });
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('Cancel discards the open set and its photos, records no skip, and ends the recovery with no outcome', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(0)] }) as never);
+		const skip = vi.spyOn(colourCardApi, 'skip');
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(0)?.textContent).toContain(en.cc_take_again);
+		await cancelBtn().click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(onEvidence.mock.calls.some(([e]) => e.need === false || e.outcome)).toBe(false);
+		expect(discard).toHaveBeenCalledWith(9, 5, expect.anything());
+		expect(skip).not.toHaveBeenCalled();
+	});
+
+	it('offers no Cancel on the first request, or with no closed set before this attempt', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
+		const first = render(ColourCardStep, props());
+		await expect.poll(() => take(1)).not.toBeNull();
+		expect(document.querySelector('.sf-foot')?.textContent).not.toContain(en.common_cancel);
+		first.unmount();
+		render(ColourCardStep, props({ recovering: true, recoveredFrom: [{ id: 5, closed: false }] }));
+		await expect.poll(() => take(1)).not.toBeNull();
+		expect(document.querySelector('.sf-foot')?.textContent).not.toContain(en.common_cancel);
+	});
+
+	it('a Cancel whose reply is lost: the set gone from the unit ends the recovery, with no outcome and no other set', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
+		vi.spyOn(colourCardApi, 'discard').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore]
+			}) as never
+		);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(1)).not.toBeNull();
+		await cancelBtn().click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(onEvidence.mock.calls.some(([e]) => e.need === false || e.outcome)).toBe(false);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('Cancel with no set shown discards nothing and ends the recovery with no outcome', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(colourCardApi, 'openSet').mockRejectedValue(refused(500) as never);
+		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore, rawSet({ id: 7, number: 2 })]
+			}) as never
+		);
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.element(page.getByRole('button', { name: en.common_retry })).toBeVisible();
+		await cancelBtn().click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(discard).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
+		expect(onEvidence.mock.calls.some(([e]) => e.outcome)).toBe(false);
+	});
+});
+
+// A skip or a discard that fails with no answer (a network error) may still
+// have reached the unit: the step reads the unit's state, as after a timeout.
+describe('the colour card step, after a request that failed with no answer', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const skippedBefore = rawSet({ id: 4, outcome: 'skipped', completed_at: '2026-11-22T09:00:00' });
+
+	it('a skip that failed is read again, and the skipped set the unit holds ends the step', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		onEvidence = vi.fn<(e: Evidence) => boolean>((e) => {
+			if (e.state) needNow = e.state.needed === true;
+			return true;
+		});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
+		const skip = vi
+			.spyOn(colourCardApi, 'skip')
+			.mockRejectedValue(new TypeError('Failed to fetch'));
+		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [rawSet({ outcome: 'skipped', completed_at: '2026-11-22T10:00:00' })]
+			}) as never
+		);
+		render(ColourCardStep, props());
+		await expect.poll(() => take(1)).not.toBeNull();
+		await skipBtn().click();
+		await page.getByRole('button', { name: en.cc_skip_confirm }).click();
+		await expect.poll(() => read.mock.calls.length).toBe(1);
+		await expect.poll(() => lastEvidence()?.state?.needed).toBe(false);
+		expect(skip).toHaveBeenCalledTimes(1);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('a discard that failed is read again, and the set gone from the unit ends the recovery with no outcome', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
+		vi.spyOn(colourCardApi, 'discard').mockRejectedValue(new TypeError('Failed to fetch'));
+		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore]
+			}) as never
+		);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(1)).not.toBeNull();
+		await page.getByRole('button', { name: en.common_cancel, exact: true }).click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => read.mock.calls.length).toBe(1);
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(onEvidence.mock.calls.some(([e]) => e.need === false || e.outcome)).toBe(false);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it('a discard that timed out before it reached the unit: the open set is shown again, with Cancel', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet() as never);
+		const discard = vi
+			.spyOn(colourCardApi, 'discard')
+			.mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore, rawSet({ id: 5, number: 2, shots: [rawShot(1)] })]
+			}) as never
+		);
+		render(ColourCardStep, props({ recovering: true, previousSkip: true, recoveredFrom: earlier }));
+		await expect.poll(() => take(1)).not.toBeNull();
+		await page.getByRole('button', { name: en.common_cancel, exact: true }).click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => read.mock.calls.length).toBe(1);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		await expect
+			.element(page.getByRole('button', { name: en.common_cancel, exact: true }))
+			.toBeEnabled();
+		expect(onEvidence.mock.calls.some(([e]) => e.outcome)).toBe(false);
+		expect(discard).toHaveBeenCalledTimes(1);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Cancel deletes only a set this screen has shown (NEH-515): the set on
+// screen, or the one whose discard is in flight, matched by id.
+describe('the colour card step, Cancel and the sets this screen has shown', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const skippedBefore = rawSet({ id: 4, outcome: 'skipped', completed_at: '2026-11-22T09:00:00' });
+	const cancelBtn = () => page.getByRole('button', { name: en.common_cancel, exact: true });
+	const held = (sets: Record<string, unknown>[]) =>
+		state({ enabled: true, needed: false, reason: null, status: 'skipped', sets }) as never;
+
+	it("with no set shown and another operator's open set on the unit, Cancel discards nothing and ends the recovery", async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(colourCardApi, 'openSet').mockRejectedValue(refused(500) as never);
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			held([
+				skippedBefore,
+				rawSet({ id: 6, number: 2, outcome: 'taken', completed_at: '2026-11-22T10:05:00' }),
+				rawSet({ id: 7, number: 3, opened_by: 'vera' })
+			])
+		);
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.element(page.getByRole('button', { name: en.common_retry })).toBeVisible();
+		await cancelBtn().click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(discard).not.toHaveBeenCalled();
+		expect(onEvidence.mock.calls.some(([e]) => e.outcome)).toBe(false);
+	});
+
+	it('a resumed set, its number already recorded, whose discard timed out before it reached the unit, is shown again with Cancel', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi
+			.spyOn(colourCardApi, 'openSet')
+			.mockResolvedValue(openSet({ id: 5, number: 2, shots: [rawShot(1)] }) as never);
+		const discard = vi
+			.spyOn(colourCardApi, 'discard')
+			.mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		const read = vi
+			.spyOn(colourCardApi, 'state')
+			.mockResolvedValue(held([skippedBefore, rawSet({ id: 5, number: 2, shots: [rawShot(1)] })]));
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({
+				recovering: true,
+				previousSkip: true,
+				recoveredFrom: [...earlier, { id: 5, closed: false }],
+				onEndRecovery
+			})
+		);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		await cancelBtn().click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => read.mock.calls.length).toBe(1);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		await expect.element(cancelBtn()).toBeEnabled();
+		expect(discard).toHaveBeenCalledWith(9, 5, expect.anything());
+		expect(onEndRecovery).not.toHaveBeenCalled();
+		expect(onEvidence.mock.calls.some(([e]) => e.outcome)).toBe(false);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+});
+
+// While a set is shown, only that set's state on the unit decides the step.
+describe('the colour card step, recovering with a set shown', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const skippedBefore = rawSet({ id: 4, outcome: 'skipped', completed_at: '2026-11-22T09:00:00' });
+
+	it('a set another operator closed before this one opened is not the outcome: after a shot times out, the step stays on the set shown', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const open = vi
+			.spyOn(colourCardApi, 'openSet')
+			.mockResolvedValue(openSet({ id: 7, number: 3 }) as never);
+		vi.spyOn(colourCardApi, 'takeShot').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		const read = vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [
+					skippedBefore,
+					rawSet({ id: 6, number: 2, outcome: 'taken', completed_at: '2026-11-22T10:01:00' }),
+					rawSet({ id: 7, number: 3, shots: [rawShot(1)] })
+				]
+			}) as never
+		);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(1)?.disabled).toBe(false);
+		take(1)!.click();
+		await expect.poll(() => read.mock.calls.length).toBe(1);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		expect(onEvidence.mock.calls.some(([e]) => e.outcome)).toBe(false);
+		expect(onEndRecovery).not.toHaveBeenCalled();
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+});
+
+// A reconcile read the check finds older than what it holds is not acted on:
+// the check's current sets decide (NEH-515).
+describe('the colour card step, a reconcile read older than the check', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const skippedBefore = rawSet({ id: 4, outcome: 'skipped', completed_at: '2026-11-22T09:00:00' });
+
+	it('a newer read has shown the discarded set gone: the older reply showing it open does not show it again', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(1)] }) as never);
+		vi.spyOn(colourCardApi, 'discard').mockRejectedValue(new DOMException('x', 'TimeoutError'));
+		vi.spyOn(colourCardApi, 'state').mockResolvedValue(
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore, rawSet({ shots: [rawShot(1)] })]
+			}) as never
+		);
+		// The check holds a newer read, without the set: older state items are refused.
+		onEvidence = vi.fn<(e: Evidence) => boolean>((e) => !e.state);
+		const heldState = () =>
+			state({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [skippedBefore]
+			});
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({
+				recovering: true,
+				previousSkip: true,
+				recoveredFrom: earlier,
+				onEndRecovery,
+				heldState
+			})
+		);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		await page.getByRole('button', { name: en.common_cancel, exact: true }).click();
+		await page.getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(onEndRecovery).toHaveBeenCalledWith(5);
+		expect(take(1)).toBeNull();
+	});
+});
+
+// Cancel asks first (NEH-515): nothing is discarded until the operator
+// confirms, in the same dialog as the skip.
+describe('the colour card step, Cancel asks before it discards', () => {
+	const earlier = [{ id: 4, closed: true }];
+	const discardDialog = () => page.getByRole('dialog', { name: en.cc_discard_title });
+	const stepCancel = () =>
+		document.querySelector<HTMLButtonElement>('[data-cc-cancel]') as HTMLButtonElement;
+
+	it('Cancel opens the dialog and discards nothing', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(1)] }) as never);
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		render(ColourCardStep, props({ recovering: true, previousSkip: true, recoveredFrom: earlier }));
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		stepCancel().click();
+		await expect.element(discardDialog()).toBeVisible();
+		await expect.element(discardDialog().getByText(en.cc_discard_body)).toBeVisible();
+		expect(discard).not.toHaveBeenCalled();
+	});
+
+	it('confirming discards the set shown', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(1)] }) as never);
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		stepCancel().click();
+		await discardDialog().getByRole('button', { name: en.cc_discard_confirm }).click();
+		await expect.poll(() => onEndRecovery.mock.calls.length).toBe(1);
+		expect(discard).toHaveBeenCalledWith(9, 5, expect.anything());
+	});
+
+	it('dismissing leaves the set shown and discards nothing', async () => {
+		vi.spyOn(colourCardApi, 'openSet').mockResolvedValue(openSet({ shots: [shot(1)] }) as never);
+		const discard = vi.spyOn(colourCardApi, 'discard').mockResolvedValue(undefined as never);
+		const onEndRecovery = vi.fn();
+		render(
+			ColourCardStep,
+			props({ recovering: true, previousSkip: true, recoveredFrom: earlier, onEndRecovery })
+		);
+		await expect.poll(() => take(1)?.textContent).toContain(en.cc_take_again);
+		stepCancel().click();
+		await discardDialog().getByRole('button', { name: en.cc_discard_keep }).click();
+		await expect.element(discardDialog()).not.toBeInTheDocument();
+		expect(take(1)?.textContent).toContain(en.cc_take_again);
+		expect(discard).not.toHaveBeenCalled();
+		expect(onEndRecovery).not.toHaveBeenCalled();
 	});
 });

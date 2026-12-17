@@ -8,9 +8,10 @@
 // other page tests assert the rest of the operator's screen).
 //
 // Version: 0.3.0
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
+import { page as browserPage } from 'vitest/browser';
 
 const current = vi.hoisted(() => ({ url: '' }));
 const nav = vi.hoisted(() => ({ goto: vi.fn() }));
@@ -236,6 +237,20 @@ describe('capture screen, testing account', () => {
 		expect(button(en.camwhich_leave)).not.toBeNull();
 		await settle();
 		expect(rec.refusedList()).toEqual([]);
+	});
+
+	it('at 1920x1080, with the cameras needing set-up, the top bar still offers the camera check', async () => {
+		const original = [window.innerWidth, window.innerHeight] as const;
+		onTestFinished(() => browserPage.viewport(...original));
+		await browserPage.viewport(1920, 1080);
+		serve(NEEDED);
+		render(LivePreview);
+		await expect.poll(() => text()).toContain(en.testing_cameras_not_set_up);
+		expect(captureButton()).toBeNull();
+		expect(
+			document.querySelector('.topbar')?.querySelector(`[aria-label="${en.camcheck_open}"]`)
+		).not.toBeNull();
+		await settle();
 	});
 
 	it('the camera check takes test captures and offers no Turn, zoom or change of roles', async () => {

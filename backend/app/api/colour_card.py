@@ -2,9 +2,13 @@
 
 Administrator and operator for the writes; every role that reads a
 volume's images reads a shot's image. A testing volume answers as not
-enabled. Refusals carry {code, message}. The three POSTs that drive a
-camera are refused while another person's quick scan holds the cameras
-(app.core.camera_hold).
+enabled. Refusals carry {code, message}.
+
+The writes are four POSTs and the discard route: open a set, take a
+shot, complete a set, skip, and discard an open set that follows a closed
+one (NEH-515). The three that drive a camera (open, shot, skip) are
+refused while another person's quick scan holds the cameras
+(app.core.camera_hold); completing and discarding drive none.
 
 Version: 0.5.0
 """
@@ -125,6 +129,22 @@ def skip_colour_card(
     """Skip the request: the open set (its shots removed), or a new set recording the current settings."""
     body = body or SetRequest()
     return cc.set_dict(cc.skip(db, volume_id, current_user, body.capture_mode, body.camera_index))
+
+
+@router.post("/{volume_id}/colour-card/sets/{set_id}/discard")
+def discard_colour_card_set(
+    volume_id: int,
+    set_id: int,
+    current_user: User = Depends(allow_contributor),
+    db: Session = Depends(get_db_dependency),
+):
+    """Discard an open set and its shots, recording no outcome; refused for a closed set and for the volume's first set.
+
+    It drives no camera, so the camera hold does not refuse it. 409
+    `colour_card_set_closed` for a set taken or skipped, 409
+    `colour_card_first_set` while no earlier set of the volume is closed.
+    """
+    return cc.discard(db, volume_id, set_id, current_user)
 
 
 @router.get("/{volume_id}/colour-card/shots/{shot_id}/preview")

@@ -588,3 +588,36 @@ export class ScreenState extends ScreenInputsHolder {
 export function createScreenState(p: ScreenInputs): ScreenState {
 	return new ScreenState(p);
 }
+
+// NEH-514: the focal length each body's last camera test read, by hardware
+// id. The body is taken when the test starts, so a body swapped while the
+// test runs never gets the reading. A body with no serial of its own carries
+// its position's id (`<model>_idx<n>`, capture/backends/gphoto2_listing.py
+// and chdk_enumeration.py), which another body at that position would share:
+// no reading is kept for it.
+export const POSITION_ID = /_idx\d+$/;
+
+export class FocalReadings {
+	values = $state<Record<string, number | null>>({});
+	readonly #devices: () => CameraDevice[];
+
+	constructor(devices: () => CameraDevice[]) {
+		this.#devices = devices;
+	}
+
+	/** A test of the camera at `index` starts: its body's reading is cleared, and the function returned records the test's reading for that body. */
+	start(index: number): (mm: number | null) => void {
+		const id = this.#devices().find((d) => d.index === index)?.hardware_id;
+		if (!id || POSITION_ID.test(id)) return () => {};
+		delete this.values[id];
+		return (mm) => {
+			if (this.#devices().some((d) => d.hardware_id === id)) this.values[id] = mm;
+		};
+	}
+
+	/** Forget the readings of bodies no longer listed. */
+	prune(devices: CameraDevice[]): void {
+		const ids = new Set(devices.map((d) => d.hardware_id));
+		for (const id of Object.keys(this.values)) if (!ids.has(id)) delete this.values[id];
+	}
+}

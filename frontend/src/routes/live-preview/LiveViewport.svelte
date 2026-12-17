@@ -558,8 +558,7 @@
 			title={$m.lv_refresh_preview}
 		>
 			{#if layout === 'wide'}{$m.lv_refresh_preview}{:else}<span
-					class="material-symbols-outlined s-routes-live-preview-live-viewport"
-					style="font-size:22px"
+					class="material-symbols-outlined refresh-preview-icon s-routes-live-preview-live-viewport"
 					aria-hidden="true">refresh</span
 				>{/if}
 		</button>
@@ -665,6 +664,7 @@
 					{devices}
 					{rotateDeg}
 					{onRotateDegChange}
+					rotateBesideLabel={layout !== undefined}
 					onWbSample={(e) => handleWbSampleClick(leftIdx, e)}
 					onRestart={() => power?.ask('reboot')}
 					bind:feedW={feedW0}
@@ -692,6 +692,7 @@
 						{devices}
 						{rotateDeg}
 						{onRotateDegChange}
+						rotateBesideLabel={layout !== undefined}
 						onWbSample={(e) => handleWbSampleClick(rightIdx, e)}
 						onRestart={() => power?.ask('reboot')}
 						bind:feedW={feedW1}
@@ -762,36 +763,77 @@
 			{/each}
 		{/if}
 		{#if layout === 'wide'}
-			<div class="capture-last">{@render lastActions()}</div>
-			<div class="capture-tools">
-				<section>
-					<strong>{$m.lv_screen_zoom}</strong>
-					<div class="magnification">
-						<button onclick={zoomOut} aria-label={$m.lv_zoom_out} disabled={zoom <= 0.5}>−</button
-						><output>{Math.round(zoom * 100)}%</output><button
+			<div class="capture-last s-routes-live-preview-live-viewport">{@render lastActions()}</div>
+			<div class="capture-tools s-routes-live-preview-live-viewport">
+				<section class="capture-tools-group s-routes-live-preview-live-viewport">
+					<strong class="capture-tools-title s-routes-live-preview-live-viewport"
+						>{$m.lv_screen_zoom}</strong
+					>
+					<div class="magnification s-routes-live-preview-live-viewport">
+						<button
+							class="capture-tool magnification-step s-routes-live-preview-live-viewport"
+							onclick={zoomOut}
+							aria-label={$m.lv_zoom_out}
+							disabled={zoom <= 0.5}
+							><span
+								class="material-symbols-outlined s-routes-live-preview-live-viewport"
+								aria-hidden="true">remove</span
+							></button
+						><output class="magnification-value s-routes-live-preview-live-viewport"
+							>{Math.round(zoom * 100)}%</output
+						><button
+							class="capture-tool magnification-step s-routes-live-preview-live-viewport"
 							onclick={zoomIn}
 							aria-label={$m.lv_zoom_in}
-							disabled={zoom >= 3}>+</button
+							disabled={zoom >= 3}
+							><span
+								class="material-symbols-outlined s-routes-live-preview-live-viewport"
+								aria-hidden="true">add</span
+							></button
 						>
 					</div>
-					<button onclick={resetZoom}>{$m.vol_fit_screen_aria}</button>
-					<button aria-pressed={showGrid} onclick={() => (showGrid = !showGrid)}
-						>{$m.lv_grid}<span>{showGrid ? gridRows + ' × ' + gridCols : '—'}</span></button
+					<button class="capture-tool s-routes-live-preview-live-viewport" onclick={resetZoom}
+						>{$m.vol_fit_screen_aria}</button
 					>
-					<button aria-pressed={showGuides} onclick={() => (showGuides = !showGuides)}
-						>{$m.lv_guides}<span>{showGuides ? '✓' : '—'}</span></button
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						aria-pressed={showGrid}
+						onclick={() => (showGrid = !showGrid)}
+						>{$m.lv_grid}<span class="capture-tool-state s-routes-live-preview-live-viewport"
+							>{showGrid ? gridRows + ' × ' + gridCols : '—'}</span
+						></button
+					>
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						aria-pressed={showGuides}
+						onclick={() => (showGuides = !showGuides)}
+						>{$m.lv_guides}{#if showGuides}<span
+								class="material-symbols-outlined icon-sm capture-tool-state s-routes-live-preview-live-viewport"
+								aria-hidden="true">check</span
+							>{:else}<span class="capture-tool-state s-routes-live-preview-live-viewport">—</span
+							>{/if}</button
 					>
 					{#if cameraMode === 'double' && !swapLocked}<button
+							class="capture-tool s-routes-live-preview-live-viewport"
 							onclick={() => (swapped = !swapped)}
 							aria-pressed={swapped}>{$m.lv_swap_orientation}</button
 						>{/if}
 				</section>
-				<section>
-					<button onclick={onCameraCheck} disabled={camerasBusy}>{$m.camcheck_open}</button>
-					{#if onRefocus}<button onclick={onRefocus} disabled={camerasBusy}
-							>{$m.focus_refocus}</button
+				<section class="capture-tools-group s-routes-live-preview-live-viewport">
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						onclick={onCameraCheck}
+						disabled={camerasBusy}>{$m.camcheck_open}</button
+					>
+					{#if onRefocus}<button
+							class="capture-tool s-routes-live-preview-live-viewport"
+							onclick={onRefocus}
+							disabled={camerasBusy}>{$m.focus_refocus}</button
 						>{/if}
-					<button onclick={onCameraSettings}>{$m.cam_panel_expand_aria}</button>
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						onclick={onCameraSettings}>{$m.cam_panel_expand_aria}</button
+					>
 				</section>
 			</div>
 		{:else}

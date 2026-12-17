@@ -110,6 +110,14 @@ export const colourCardApi = {
 		return colourCardAnswer(readColourCardSet(raw));
 	},
 
+	/** Discard an open set and its shots, recording no outcome; refused for a closed set and for the volume's first set (NEH-515). */
+	async discard(volumeId: number, setId: number, signal?: AbortSignal): Promise<void> {
+		await apiRequest<unknown>(`/volumes/${volumeId}/colour-card/sets/${setId}/discard`, {
+			method: 'POST',
+			signal
+		});
+	},
+
 	/** The address of a shot's image as a browser shows it (GET .../shots/{id}/preview). */
 	shotImageUrl(_volumeId: number, shot: ColourCardShot): string {
 		return colourCardShotUrl(getApiBase(), shot);

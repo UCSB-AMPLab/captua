@@ -143,13 +143,6 @@ describe('pane labels fit their panes (confirmed pair, double mode)', () => {
 		it(`at 800x480 in ${lang}: one line, inside the pane, clear of the source label, in the badge form`, async () => {
 			const { t, panes, labels, sources } = await open(lang, 800, 480);
 			const rects = labels.map((l) => l.getBoundingClientRect());
-			console.log(
-				`${lang} 800x480 panes`,
-				panes.map((p) => p.clientWidth),
-				'labels',
-				rects.map((r) => Math.round(r.width)),
-				rects.map((r) => Math.round(r.height))
-			);
 			rects.forEach((r, i) => {
 				const pane = panes[i].getBoundingClientRect();
 				expect(r.height).toBeLessThan(40);
@@ -180,12 +173,6 @@ describe('pane labels fit their panes (confirmed pair, double mode)', () => {
 		it(`at 1920x1080 in ${lang}: the words on one line, nothing overlapping`, async () => {
 			const { t, panes, labels, sources } = await open(lang, 1920, 1080);
 			const rects = labels.map((l) => l.getBoundingClientRect());
-			console.log(
-				`${lang} 1920x1080 panes`,
-				panes.map((p) => p.clientWidth),
-				'labels',
-				rects.map((r) => Math.round(r.width))
-			);
 			expect(text(labels[0])).toBe(t.lv_camera_left_alt);
 			expect(text(labels[1])).toBe(t.lv_camera_right_alt);
 			rects.forEach((r, i) => {
@@ -200,4 +187,22 @@ describe('pane labels fit their panes (confirmed pair, double mode)', () => {
 			expect(hit(rects[0], rects[1])).toBe(false);
 		});
 	}
+
+	// The rotation pill sits beside the label only on the capture layout of
+	// a volume; elsewhere the label keeps the pane's whole width.
+	it('in the setup view, where the rotation pill is below, a pane wide enough for the words shows them', async () => {
+		current.url = 'http://localhost/live-preview';
+		locale.set('en');
+		await browserPage.viewport(1280, 720);
+		render(LivePreview);
+		await expect.poll(() => document.querySelectorAll('.camera-feed img').length).toBe(2);
+		await expect.poll(() => document.querySelectorAll('.feed-rotate-overlay').length).toBe(2);
+		await layoutSettled(['.camera-feed', '.feed-label']);
+		const panes = [...document.querySelectorAll<HTMLElement>('.camera-feed')];
+		expect(panes.some((p) => p.clientWidth >= 280 && p.clientWidth < 280 + 154)).toBe(true);
+		for (const pane of panes) {
+			const label = pane.querySelector<HTMLElement>('.feed-label')!;
+			if (pane.clientWidth >= 280) expect(label.getAttribute('role')).not.toBe('img');
+		}
+	});
 });

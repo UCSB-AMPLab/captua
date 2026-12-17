@@ -60,7 +60,7 @@
 			</svg>
 		</button>
 
-		{#if hint}<span class="capture-hint">{hint}</span>{/if}
+		{#if hint}<span class="capture-hint s-routes-live-preview-top-bar">{hint}</span>{/if}
 		{#if projectName || volumeName}
 			<nav class="breadcrumb s-routes-live-preview-top-bar" aria-label={$m.tb_breadcrumb_nav}>
 				{#if projectName}

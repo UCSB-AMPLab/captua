@@ -32,6 +32,42 @@
 	max-height: var(--ci-expanded-max);
 	overflow-y: auto;
 }
+/* On the capture layout of a volume (NEH-377) the screen is scaled with CSS
+     zoom, so viewport units would be scaled once more: both caps are taken
+     from the capture height in design pixels (--capture-h), less its top bar,
+     the filmstrip (--strip), open or not, and the least of the viewer that
+     keeps the shutter and the controls in view (--capture-min-preview, in
+     routes-live-preview-capture-layout.css). */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-instruction.s-routes-live-preview-capture-instruction {
+	max-height: calc(var(--capture-h) * 0.15);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-instruction.expanded.s-routes-live-preview-capture-instruction {
+	--ci-expanded-max: max(
+		calc(var(--capture-h) * 0.15),
+		calc(var(--capture-h) - var(--capture-topbar-h) - var(--strip) - var(--capture-min-preview))
+	);
+	max-height: var(--ci-expanded-max);
+}
+/* Wide: the band also leaves the left rail its least height
+   (--capture-rail-min) under the panels' offset, above the last capture's
+   actions as they stand with the filmstrip open. */
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page
+	.capture-instruction.expanded.s-routes-live-preview-capture-instruction {
+	--ci-expanded-max: max(
+		calc(var(--capture-h) * 0.15),
+		min(
+			calc(var(--capture-h) - var(--capture-topbar-h) - var(--strip) - var(--capture-min-preview)),
+			calc(
+				var(--capture-h) - var(--capture-topbar-h) - var(--capture-tools-top) -
+					var(--capture-rail-min) -
+					max(var(--capture-last-bottom), calc(var(--strip) + var(--capture-last-lift))) -
+					var(--capture-last-h)
+			)
+		)
+	);
+}
 
 .ci-body.s-routes-live-preview-capture-instruction {
 	flex: 1;

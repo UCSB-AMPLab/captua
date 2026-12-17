@@ -263,6 +263,11 @@ export const network = {
 	cc_skip_body:
 		'Captua le pondrá a este volumen una marca que indica que no tiene fotos de la tarjeta de color.',
 	cc_skip_confirm: 'Omitir las fotos',
+	cc_discard_title: '¿Descartar las fotos de este intento?',
+	cc_discard_body:
+		'Captua borrará las fotos que tomaste en este intento. Las fotos de la tarjeta de color seguirán registradas como omitidas.',
+	cc_discard_confirm: 'Descartar las fotos',
+	cc_discard_keep: 'Conservar las fotos',
 	cc_opening: 'Captua está preparando las fotos de la tarjeta de color…',
 	cc_needed: 'Toma u omite las fotos de la tarjeta de color antes de capturar.',
 	cc_err_camera_busy:
@@ -273,6 +278,8 @@ export const network = {
 		`No se tomó ninguna foto con ${camera}. Vuelve a intentarlo con esa cámara.`,
 	cc_err_set_gone:
 		'En otra pantalla ya se tomaron u omitieron estas fotos de la tarjeta de color. Esta pantalla muestra ahora lo que hay en el equipo.',
+	cc_err_first_set:
+		'Captua no puede cancelar, porque este volumen no tiene fotos anteriores de la tarjeta de color a las que volver. Toma las fotos u omítelas.',
 	cc_err_shots_missing: 'Antes de continuar, toma una foto con cada cámara.',
 	cc_err_volume_gone: 'Este volumen ya no está en el equipo.',
 	cc_err_timeout:

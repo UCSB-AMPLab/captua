@@ -15,8 +15,20 @@
 // - What an item says: an answer enabled with needed === true is needed;
 //   an answer not enabled, or needed false, is not; needed null (a camera
 //   could not be read) is not needed only while the visit has no verdict
-//   yet, and is dropped afterwards, as a failed read is. An outcome carries
-//   its verdict. No answer is stored to be applied later.
+//   yet. Afterwards it leaves `need` and the verdict as they were, and only
+//   its sets are kept, under their own stamp, so that older sets never
+//   replace them (`evidence` returns false, so a caller does not act
+//   on it), except while `recovering`: then it is applied for its sets and
+//   leaves `need` as it was. An outcome carries its verdict, and clears
+//   `state` until the fresh read that follows it; an outcome the step found
+//   by a read carries that read instead, whose state stays and whose needed
+//   is the verdict. No answer is stored to be applied later.
+// - `recovering` is the operator's own request to take the card's shots
+//   after a skip (NEH-515), apart from the verdict: the step is requested
+//   while `need || recovering` (`requestedStep`). An item that says not
+//   needed, or not enabled, ends it, and so do an outcome, `endRecovery`
+//   (which also drops a set the unit confirmed discarded from `state`,
+//   leaving `need` as it is) and `reset`.
 // - The check is asked again after anything that can change the answer has
 //   settled: a step outcome applied as "not needed" (set completed,
 //   skipped) requests one fresh read, and so does the screen when a write
@@ -62,6 +74,8 @@ export class ColourCardCheck {
 	// Manual recovery must not change the automatic verdict. A skip normally
 	// leaves needed false even when the operator has opened a later set.
 	recovering = $state(false);
+	// The sets the unit held when the operator asked, and whether each was closed.
+	recoveredFrom = $state<{ id: number; closed: boolean }[]>([]);
 	requestedStep = $derived(this.need || this.recovering);
 	latest = $derived(this.state?.sets.at(-1));
 	firstPending = $state(true);
@@ -70,6 +84,10 @@ export class ColourCardCheck {
 	// The check's clock, and the stamp of the latest item applied.
 	#clock = 0;
 	#applied = 0;
+	// The stamp of the latest sets kept in `state`, apart from the verdict:
+	// an answer with needed null keeps its sets, and older sets never
+	// replace them.
+	#setsAt = 0;
 	// Whether this visit has a verdict yet.
 	#verdict = false;
 	#reading = false;
@@ -127,30 +145,76 @@ export class ColourCardCheck {
 			return false;
 		}
 		const verdict = this.#verdictOf(item);
-		// Unknown camera settings say nothing about whether a new set is
-		// required. The list of stored sets is still authoritative after a
-		// write, or while reconciling a manual request with a lost reply.
-		if (verdict === null && (this.state || this.need) && !this.recovering) return false;
+		// Needed null after a verdict leaves need and the verdict as they are,
+		// and is not applied, so an earlier answer with a verdict still is;
+		// its sets are kept. While the operator recovers a skipped card the
+		// item is applied: the stored sets then still decide the step.
+		if (verdict === null && !this.recovering) {
+			this.#keepSets(item);
+			return false;
+		}
 		this.#applied = item.at;
 		this.#verdict = true;
 		this.need = verdict ?? this.need;
-		if (item.state) this.state = item.state;
-		if (item.need === false || item.state?.enabled === false) this.recovering = false;
-		// The pre-write set list would offer the wrong action during the refresh.
-		if (item.outcome) this.state = null;
+		this.#keepSets(item);
+		if (item.need === false || item.state?.enabled === false || item.outcome)
+			this.recovering = false;
+		// The pre-write set list would offer the wrong action during the
+		// refresh. An outcome found by a read carries the state after the
+		// write, which stays, and asks for no further read.
+		if (item.outcome && !item.state) {
+			this.state = null;
+			this.#setsAt = Math.max(this.#setsAt, item.at);
+		}
 		// A step outcome applied as "not needed" (set completed, skipped) is
 		// followed by one fresh read: the unit's state after it gets asked for.
-		if (item.outcome && !verdict) this.request();
+		if (item.outcome && !verdict && !item.state) this.request();
 		return true;
 	}
 
+	#keepSets(item: { at: number; state?: ColourCardState }): void {
+		if (!item.state || item.at < this.#setsAt) return;
+		this.state = item.state;
+		this.#setsAt = item.at;
+	}
+
 	// What an item says (module header); null for a state answer with needed
-	// null once the visit has a verdict, which is dropped.
+	// null once the visit has a verdict, which keeps only its sets.
 	#verdictOf(item: { state?: ColourCardState; need?: boolean }): boolean | null {
 		if (!item.state) return item.need === true;
 		const s = item.state;
 		if (s.enabled && s.needed === null && this.#verdict) return null;
 		return stepOpens(s);
+	}
+
+	/** The operator asks for the card's shots after a skip (NEH-515): the sets held now are kept. */
+	recover(): void {
+		if (this.#destroyed) return;
+		this.recoveredFrom = (this.state?.sets ?? []).map((s) => ({
+			id: s.id,
+			closed: s.outcome !== null
+		}));
+		this.recovering = true;
+	}
+
+	/**
+	 * Cancel found nothing of the attempt's to discard (NEH-515): the
+	 * recovery ends with no outcome, and the volume is read again.
+	 */
+	endRecovery(discarded?: number): void {
+		if (this.#destroyed) return;
+		this.recovering = false;
+		this.recoveredFrom = [];
+		// A set the unit confirmed discarded leaves the history at once, so a
+		// failed read after it does not offer it; `need` is left as it is.
+		// Its stamp moves too, so a read sent before the discard brings no
+		// sets back; the verdict keeps its own rule.
+		if (discarded !== undefined) {
+			if (this.state)
+				this.state = { ...this.state, sets: this.state.sets.filter((s) => s.id !== discarded) };
+			this.#setsAt = this.stamp();
+		}
+		this.request();
 	}
 
 	/** Another volume: forget this one and ask again for the new one. */
@@ -161,11 +225,13 @@ export class ColourCardCheck {
 		this.#reading = false;
 		this.state = null;
 		this.recovering = false;
+		this.recoveredFrom = [];
 		this.need = false;
 		this.firstPending = true;
 		this.#requested = true;
 		// Nothing stamped for the volume before counts for this one.
 		this.#applied = this.stamp();
+		this.#setsAt = this.#applied;
 		this.#verdict = false;
 		// The screen says again, for the new volume, when a read may start.
 		this.#may = false;

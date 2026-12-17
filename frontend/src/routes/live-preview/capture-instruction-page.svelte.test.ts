@@ -33,6 +33,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 import type { QueueItem, QueueList } from '$lib/api';
 import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
+import { layoutSettled } from '$lib/test-support/layout-settled';
 import '../../app.css';
 import LivePreview from './+page.svelte';
 
@@ -84,7 +85,12 @@ const rejectedRecord = {
 
 // The volume carries `attributes`; the lists endpoint answers `lists`,
 // fails when `lists` is null, and never answers when it is 'pending'.
-function serve(attributes: string | null, lists: QueueList[] | null | 'pending') {
+// With `recordsFail`, the records read fails and the screen shows its alert.
+function serve(
+	attributes: string | null,
+	lists: QueueList[] | null | 'pending',
+	{ recordsFail = false, card = false } = {}
+) {
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 		const path = new URL(String(input), 'http://localhost').pathname;
 		if (path.endsWith('/imports/digitisation-lists')) {
@@ -102,7 +108,36 @@ function serve(attributes: string | null, lists: QueueList[] | null | 'pending')
 			});
 		}
 		if (path.endsWith('/projects/2')) return json({ id: 2, name: 'Rionegro' });
-		if (path.endsWith('/records/')) return json([rejectedRecord]);
+		// With `card`, the unit asks for colour card shots and the volume's
+		// request was skipped, so the recovery button is offered.
+		if (card && path.endsWith('/system/unit'))
+			return json({
+				mode: 'offline',
+				projectsEnabled: true,
+				projectsShown: true,
+				defaultProjectId: null,
+				prerequisites: { backup: [], fisqua: [] },
+				colourCardShots: true
+			});
+		if (card && path.endsWith('/colour-card'))
+			return json({
+				enabled: true,
+				needed: false,
+				reason: null,
+				status: 'skipped',
+				sets: [
+					{
+						id: 4,
+						number: 1,
+						outcome: 'skipped',
+						capture_mode: 'dual',
+						cameras: [{ camera_index: 0 }, { camera_index: 1 }],
+						shots: []
+					}
+				]
+			});
+		if (path.endsWith('/records/'))
+			return recordsFail ? json({ detail: 'down' }, 500) : json([rejectedRecord]);
 		if (path.includes('/cameras/capabilities')) return json({});
 		return json([]);
 	});
@@ -253,7 +288,7 @@ describe('capture page instruction', () => {
 		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
 		expect(hit && capture.contains(hit)).toBe(true);
 
-		await screen.getByRole('button', { name: /Capturas/ }).click();
+		await screen.getByRole('button', { name: /^\d+ capturas?$/i }).click();
 		const thumbs = screen.container.querySelector('.thumbnail-area')!.getBoundingClientRect();
 		expect(thumbs.bottom).toBeLessThanOrEqual(480 + 0.5);
 		expect(thumbs.height).toBeGreaterThanOrEqual(106);
@@ -261,6 +296,102 @@ describe('capture page instruction', () => {
 		// The band, open, scrolls inside its cap rather than growing past it.
 		const band = screen.getByRole('note').element() as HTMLElement;
 		expect(band.scrollHeight).toBeGreaterThan(band.clientHeight);
+	});
+
+	for (const [width, height] of [
+		[1280, 720],
+		[1920, 1080]
+	]) {
+		it(`opened at ${width}x${height} on the scaled capture layout, a long instruction leaves the shutter and the controls in view`, async () => {
+			locale.set('es');
+			signInAdmin();
+			await browserPage.viewport(width, height);
+			serve(null, [list('new', [item(2, 9, { notes: LONG, action: 'spot-recapture' })])]);
+			const screen = render(LivePreview);
+			const toggle = screen.getByRole('button', { name: 'Mostrar todo' });
+			await expect.element(toggle).toBeVisible();
+			await toggle.click();
+			await expect.element(screen.getByRole('button', { name: 'Mostrar menos' })).toBeVisible();
+			const band = screen.getByRole('note').element() as HTMLElement;
+			// At 1280x720 the band reaches its cap and scrolls inside it.
+			if (width < 1920) expect(band.scrollHeight).toBeGreaterThan(band.clientHeight);
+			const shown = (el: Element) => {
+				const r = el.getBoundingClientRect();
+				const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+				return r.top >= 0 && r.bottom <= height + 0.5 && !!hit && el.contains(hit);
+			};
+			for (const open of [false, true]) {
+				if (open) await screen.getByRole('button', { name: /^\d+ capturas?$/i }).click();
+				const capture = screen.getByRole('button', { name: 'Capturar', exact: true }).element();
+				expect(shown(capture)).toBe(true);
+				// The controls: the first floating button (Compact), or the
+				// labelled controls with room for two of them (Wide).
+				const first = document.querySelector('.floating-controls button');
+				const tools = document.querySelector('.capture-tools');
+				if (first) expect(shown(first)).toBe(true);
+				else {
+					const r = tools!.getBoundingClientRect();
+					expect(r.top).toBeGreaterThanOrEqual(band.getBoundingClientRect().bottom);
+					expect(r.bottom).toBeLessThanOrEqual(height + 0.5);
+					expect(r.height / (height / 1080)).toBeGreaterThanOrEqual(88);
+				}
+			}
+		});
+	}
+
+	it('at 800x480, with the instruction expanded, the filmstrip open and an alert, the shutter stays in view', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		locale.set('es');
+		signInAdmin();
+		await browserPage.viewport(800, 480);
+		serve(null, [list('new', [item(2, 9, { notes: LONG, action: 'spot-recapture' })])], {
+			recordsFail: true
+		});
+		const screen = render(LivePreview);
+		const toggle = screen.getByRole('button', { name: 'Mostrar todo' });
+		await expect.element(toggle).toBeVisible();
+		await toggle.click();
+		await expect.element(screen.getByRole('button', { name: 'Mostrar menos' })).toBeVisible();
+		await expect.poll(() => document.querySelector('.lv-records-unread')).not.toBeNull();
+		await screen.getByRole('button', { name: /^\d+ capturas?$/i }).click();
+		await layoutSettled(['.thumbnail-area', '.lv-records-unread', '.capture-btn']);
+		const capture = screen.getByRole('button', { name: 'Capturar', exact: true }).element();
+		const r = capture.getBoundingClientRect();
+		const band = screen.getByRole('note').element().getBoundingClientRect();
+		const film = document.querySelector('.thumbnail-area')!.getBoundingClientRect();
+		const alert = document.querySelector('.lv-records-unread')!.getBoundingClientRect();
+		expect(r.top).toBeGreaterThanOrEqual(band.bottom - 0.5);
+		expect(r.bottom).toBeLessThanOrEqual(Math.min(film.top, alert.top) + 0.5);
+		const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+		expect(!!hit && capture.contains(hit)).toBe(true);
+	});
+
+	it('at 1920x1080, with a long instruction expanded, the guide and the colour card control stay usable, the filmstrip closed or open', async () => {
+		locale.set('es');
+		signInAdmin();
+		await browserPage.viewport(1920, 1080);
+		serve(null, [list('new', [item(2, 9, { notes: LONG, action: 'spot-recapture' })])], {
+			card: true
+		});
+		const screen = render(LivePreview);
+		const toggle = screen.getByRole('button', { name: 'Mostrar todo' });
+		await expect.element(toggle).toBeVisible();
+		await toggle.click();
+		await expect.element(screen.getByRole('button', { name: 'Mostrar menos' })).toBeVisible();
+		await expect.poll(() => document.querySelector('[data-recover-card]')).not.toBeNull();
+		const usable = (el: Element | null) => {
+			if (!el) return false;
+			const r = el.getBoundingClientRect();
+			if (r.height < 20) return false;
+			const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			return r.top >= 0 && r.bottom <= 1080.5 && !!hit && el.contains(hit);
+		};
+		for (const open of [false, true]) {
+			if (open) await screen.getByRole('button', { name: /^\d+ capturas?$/i }).click();
+			await layoutSettled(['.capture-helpers', '.capture-tip-toggle', '[data-recover-card]']);
+			expect(usable(document.querySelector('.capture-tip-toggle'))).toBe(true);
+			expect(usable(document.querySelector('[data-recover-card]'))).toBe(true);
+		}
 	});
 
 	it('opens the retake modal for a recordId without waiting for the lists', async () => {

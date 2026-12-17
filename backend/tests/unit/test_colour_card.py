@@ -995,3 +995,77 @@ def test_operator_can_resume_card_after_skipping_and_capturing_pages(card):
     assert state["status"] == "skipped"
     assert _records_and_images(card) == before
     assert card.db.get(ColourCardSet, sid).after_image_id == boundary
+
+
+# ---------------------------------------------------------------------------
+# Discarding a recovery set (NEH-515)
+# ---------------------------------------------------------------------------
+
+def _discard(unit, vid, sid, caller="operator"):
+    return unit.post(caller, f"/volumes/{vid}/colour-card/sets/{sid}/discard")
+
+
+def _skipped_then_open(card):
+    """A volume whose request was skipped, with a page captured after it and a later set opened with one shot."""
+    v = _volume(card)
+    _ok(card.post("operator", f"/volumes/{v.id}/colour-card/skip"))
+    assert _ok(card.post("operator", "/cameras/capture/dual",
+                         {"project_name": card.real_project.name, "volume_id": v.id}))["success"]
+    sid = _ok(_open(card, v.id))["id"]
+    _ok(_shot(card, v.id, sid, 0))
+    return v, sid
+
+
+@pytest.mark.unit
+def test_a_recovery_set_is_discarded_with_its_shots_and_files(card):
+    from app.models.colour_card import ColourCardSet, ColourCardShot
+
+    v, sid = _skipped_then_open(card)
+    folder = card.root / v.filename_stem / "calibration"
+    assert list(folder.iterdir())
+    before = _records_and_images(card)
+    earlier = _state(card, v.id)["sets"][0]
+
+    answer = _ok(_discard(card, v.id, sid))
+    assert answer["id"] == sid and answer["discarded"] is True
+    card.db.expire_all()
+    assert card.db.get(ColourCardSet, sid) is None
+    assert card.db.query(ColourCardShot).filter(ColourCardShot.set_id == sid).count() == 0
+    assert list(folder.iterdir()) == []
+    state = _state(card, v.id)
+    assert state["sets"] == [earlier]
+    assert (state["needed"], state["status"]) == (False, "skipped")
+    assert _records_and_images(card) == before
+
+
+@pytest.mark.unit
+def test_the_first_set_of_a_volume_is_not_discarded(card):
+    v = _volume(card)
+    sid = _ok(_open(card, v.id))["id"]
+    _ok(_shot(card, v.id, sid, 0))
+    _code(_discard(card, v.id, sid), 409, "colour_card_first_set")
+    state = _state(card, v.id)
+    assert [(s["id"], s["outcome"], len(s["shots"])) for s in state["sets"]] == [(sid, None, 1)]
+    assert len(list((card.root / v.filename_stem / "calibration").iterdir())) == 1
+
+
+@pytest.mark.unit
+def test_a_closed_set_is_not_discarded(card):
+    v, sid = _skipped_then_open(card)
+    _ok(_shot(card, v.id, sid, 1))
+    _ok(_complete(card, v.id, sid))
+    skipped = _state(card, v.id)["sets"][0]["id"]
+    before = _state(card, v.id)["sets"]
+    _code(_discard(card, v.id, sid), 409, "colour_card_set_closed")
+    _code(_discard(card, v.id, skipped), 409, "colour_card_set_closed")
+    assert _state(card, v.id)["sets"] == before
+
+
+@pytest.mark.unit
+def test_a_set_of_another_volume_or_none_is_not_discarded(card):
+    v, sid = _skipped_then_open(card)
+    other = _volume(card, "xx-card-2", "Otro")
+    _code(_discard(card, other.id, sid), 404, "colour_card_set_not_found")
+    _code(_discard(card, v.id, sid + 100), 404, "colour_card_set_not_found")
+    assert card.post("reviewer", f"/volumes/{v.id}/colour-card/sets/{sid}/discard").status_code == 403
+    assert _state(card, v.id)["sets"][-1]["id"] == sid

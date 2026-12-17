@@ -160,6 +160,9 @@ NO_PREVIEW = "colour_card_no_preview"
 NO_PREVIEW_MESSAGE = "This colour card shot has no image a browser can show."
 PENDING = "colour_card_pending"
 PENDING_MESSAGE = "This volume's colour card shots come before its pages. Take them or skip them, then capture."
+FIRST_SET = "colour_card_first_set"
+FIRST_SET_MESSAGE = ("This is the volume's first set of colour card shots, so it cannot be discarded. "
+                     "Take the shots or skip them.")
 FOLDER_UNREADABLE = "colour_card_folder_unreadable"
 FOLDER_UNREADABLE_MESSAGE = ("This volume's calibration folder or manifest could not be read, so the next set's number "
                              "is not known. Check the projects drive and try again.")
@@ -829,6 +832,42 @@ def complete(db: Session, volume_id: int, set_id: int, user):
     db.refresh(card_set)
     logger.info(f"Colour card: set {card_set.number} taken in volume {volume_id}")
     return card_set
+
+
+def discard(db: Session, volume_id: int, set_id: int, user) -> dict:
+    """Delete an open set that follows a closed one, with its shots and their files; committed.
+
+    The operator cancels a later attempt at a volume's shots with it
+    (NEH-515): no outcome is recorded, and the volume's earlier sets stay as
+    they were. Refused 404 `colour_card_set_not_found` for a set of another
+    volume, 409 `colour_card_set_closed` for a set taken or skipped, and 409
+    `colour_card_first_set` while no earlier set of the volume is closed, so
+    the volume's first request is answered only by its shots or a skip. The
+    set's number is not given again when its shots left names or manifest
+    lines (module header).
+    """
+    from app.models.colour_card import ColourCardSet
+
+    volume = _locked_volume(db, volume_id)
+    _refuse_unless_asked(db, volume)
+    card_set = _set_of(db, volume_id, set_id)
+    if card_set.outcome is not None:
+        db.rollback()
+        raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
+    earlier = (db.query(ColourCardSet.id)
+               .filter(ColourCardSet.volume_id == volume_id, ColourCardSet.number < card_set.number,
+                       ColourCardSet.outcome.isnot(None))
+               .first())
+    if earlier is None:
+        db.rollback()
+        raise refusal(409, FIRST_SET, FIRST_SET_MESSAGE)
+    number = card_set.number
+    removed = [f for shot in card_set.shots for f in _shot_files(shot)]
+    db.delete(card_set)
+    db.commit()
+    _remove_files(removed)
+    logger.info(f"Colour card: set {number} discarded in volume {volume_id} by {user.username}")
+    return {"id": set_id, "number": number, "discarded": True}
 
 
 # A shot's name: `<stem>{SHOT_MARK}<nn>{CAMERA_MARK}<n>`, then its suffix (module header).

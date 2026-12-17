@@ -253,6 +253,11 @@ export const network: typeof networkEs = {
 	cc_skip_title: 'Skip the color card shots?',
 	cc_skip_body: 'Captua will put a mark on this volume saying that it has no color card shots.',
 	cc_skip_confirm: 'Skip the shots',
+	cc_discard_title: 'Discard the photos from this attempt?',
+	cc_discard_body:
+		'Captua deletes the photos you took in this attempt. The color card photos stay on record as skipped.',
+	cc_discard_confirm: 'Discard the photos',
+	cc_discard_keep: 'Keep the photos',
 	cc_opening: 'Captua is preparing the color card shots…',
 	cc_needed: 'Take or skip the color card shots before capturing.',
 	cc_err_camera_busy: 'This camera is taking another shot. Wait a moment and try again.',
@@ -262,6 +267,8 @@ export const network: typeof networkEs = {
 		`No shot was taken with ${camera}. Try that camera again.`,
 	cc_err_set_gone:
 		'These color card shots were already taken or skipped on another screen. This screen now shows what the unit holds.',
+	cc_err_first_set:
+		'Captua cannot cancel, because this volume has no earlier color card photos to go back to. Take the photos or skip them.',
 	cc_err_shots_missing: 'Before you continue, take a shot with each camera.',
 	cc_err_volume_gone: 'This volume is no longer on the unit.',
 	cc_err_timeout:

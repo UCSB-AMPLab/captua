@@ -96,6 +96,10 @@ let volumeGate: Promise<void> | null;
 let recordsFail: boolean;
 // The answer to each colour card shot.
 let shotAnswer: () => Response;
+// When set, the answer to POST .../skip.
+let skipAnswer: (() => Response) | null;
+// When set, the answer to POST .../discard.
+let discardAnswer: (() => Response) | null;
 // When set, the answer to POST .../complete waits for it.
 let completeGate: Promise<void> | null;
 // When set, PUT /cameras/dslr/{n}/settings waits for it.
@@ -146,6 +150,8 @@ function serve() {
 			if (dslrPutGate) await dslrPutGate;
 			return json({});
 		}
+		if (path.endsWith('/colour-card/skip') && method === 'POST' && skipAnswer) return skipAnswer();
+		if (path.endsWith('/discard') && method === 'POST' && discardAnswer) return discardAnswer();
 		if (path.endsWith('/complete') && method === 'POST' && completeGate) await completeGate;
 		if (path.endsWith('/complete') && method === 'POST')
 			return json({ ...openSet, outcome: 'taken' });
@@ -252,6 +258,8 @@ beforeEach(() => {
 	recordsFail = false;
 	volumeGate = null;
 	completeGate = null;
+	skipAnswer = null;
+	discardAnswer = null;
 	dslrPutGate = null;
 	dslrPuts = [];
 	capsBody = { backend: 'gphoto2', live_preview: true, dslr_settings: false };
@@ -321,12 +329,193 @@ describe('capture screen: colour card shots', () => {
 			press(' ', 'Space');
 			expect(captureButton()?.disabled).toBe(true);
 			buttonIn(step(), en.cc_continue)!.click();
-			await expect.poll(() => document.querySelector('.capture-card')?.textContent).toContain('✓');
+			await expect
+				.poll(() => document.querySelector('.capture-card .capture-card-done')?.textContent)
+				.toBe('check');
 			expect(step()).toBeNull();
 			expect(captures).toEqual([]);
 			expect(setBodies.length).toBe(1);
 		}
 	);
+
+	it('after the recovered set is completed, a read whose cameras cannot be read keeps the colour card control', async () => {
+		const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+		const history = { needed: false, reason: null, status: 'skipped', sets: [skipped] };
+		cardAnswers = [
+			() => json(cardState(history)),
+			() =>
+				json(
+					cardState({ ...history, needed: null, sets: [skipped, { ...openSet, outcome: 'taken' }] })
+				)
+		];
+		render(LivePreview);
+		const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+		await expect.poll(() => recover()?.disabled).toBe(false);
+		recover()!.click();
+		await expect.poll(() => buttonIn(step(), en.cc_continue)?.disabled).toBe(false);
+		buttonIn(step(), en.cc_continue)!.click();
+		await expect
+			.poll(() => document.querySelector('.capture-card .capture-card-done')?.textContent)
+			.toBe('check');
+		expect(step()).toBeNull();
+	});
+
+	it.each([
+		['fails', () => json({ detail: 'boom' }, 500)],
+		['cannot read the cameras', () => json(cardState({ needed: null, reason: null }))],
+		['says needed', () => json(cardState({ reason: 'settings_changed' }))]
+	])(
+		'Cancel during recovery, with the settings changed meanwhile, keeps capture blocked when the read after it %s',
+		async (_label, after) => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+			const history = { needed: false, reason: null, status: 'skipped', sets: [skipped] };
+			cardAnswers = [
+				() => json(cardState(history)),
+				() =>
+					json(
+						cardState({
+							...history,
+							needed: true,
+							reason: 'settings_changed',
+							sets: [skipped, openSet]
+						})
+					),
+				after
+			];
+			render(LivePreview);
+			const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+			await expect.poll(() => recover()?.disabled).toBe(false);
+			recover()!.click();
+			await expect.poll(() => buttonIn(step(), en.cc_continue)?.disabled).toBe(false);
+			// The background check reads the volume: the settings changed.
+			document.dispatchEvent(new Event('visibilitychange'));
+			await expect.poll(() => cardReads.length).toBe(2);
+			await expect.poll(() => buttonIn(step(), en.common_cancel)).not.toBeNull();
+			buttonIn(step(), en.common_cancel)!.click();
+			await expect.poll(() => buttonIn(document.body, en.cc_discard_confirm)).not.toBeNull();
+			buttonIn(document.body, en.cc_discard_confirm)!.click();
+			await expect.poll(() => cardReads.length).toBe(3);
+			await new Promise<void>((r) => realSetTimeout(r, 0));
+			await new Promise<void>((r) => realSetTimeout(r, 0));
+			expect(captureButton()?.disabled).toBe(true);
+		}
+	);
+
+	it('a lost skip reply during recovery, then a read with the set closed and the settings changed, keeps capture blocked', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+		const history = { needed: false, reason: null, status: 'skipped', sets: [skipped] };
+		skipAnswer = () => json({ detail: 'Gateway Timeout' }, 504);
+		cardAnswers = [
+			() => json(cardState(history)),
+			() =>
+				json(
+					cardState({
+						...history,
+						needed: true,
+						reason: 'settings_changed',
+						sets: [skipped, { ...openSet, outcome: 'skipped', shots: [] }]
+					})
+				),
+			() => json({ detail: 'boom' }, 500)
+		];
+		render(LivePreview);
+		const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+		await expect.poll(() => recover()?.disabled).toBe(false);
+		recover()!.click();
+		await expect.poll(() => buttonIn(step(), en.cc_skip)?.disabled).toBe(false);
+		buttonIn(step(), en.cc_skip)!.click();
+		await expect.poll(() => buttonIn(document.body, en.cc_skip_confirm)).not.toBeNull();
+		buttonIn(document.body, en.cc_skip_confirm)!.click();
+		await expect.poll(() => cardReads.length).toBeGreaterThanOrEqual(2);
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		expect(captureButton()?.disabled).toBe(true);
+	});
+
+	it('a resumed set discarded with Cancel, then a read that fails: the control offers the earlier skipped set, not the deleted one', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+		const history = {
+			needed: false,
+			reason: null,
+			status: 'skipped',
+			sets: [skipped, { ...openSet, number: 2 }]
+		};
+		cardAnswers = [() => json(cardState(history)), () => json({ detail: 'boom' }, 500)];
+		render(LivePreview);
+		const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+		await expect.poll(() => recover()?.disabled).toBe(false);
+		expect(recover()?.textContent).toContain(en.cc_outcome_open);
+		recover()!.click();
+		await expect.poll(() => buttonIn(step(), en.common_cancel)?.disabled).toBe(false);
+		buttonIn(step(), en.common_cancel)!.click();
+		await expect.poll(() => buttonIn(document.body, en.cc_discard_confirm)).not.toBeNull();
+		buttonIn(document.body, en.cc_discard_confirm)!.click();
+		await expect.poll(() => step()).toBeNull();
+		await expect.poll(() => cardReads.length).toBe(2);
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await expect.poll(() => recover()?.textContent).toContain(en.cc_recover);
+		expect(recover()?.textContent).not.toContain(en.cc_outcome_open);
+	});
+
+	it('a read sent before Cancel that answers after it does not bring the discarded set back', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+		const resumed = { ...openSet, number: 2 };
+		const history = { needed: false, reason: null, status: 'skipped', sets: [skipped, resumed] };
+		const background = deferred<Response>();
+		cardAnswers = [
+			() => json(cardState(history)),
+			() => background.promise,
+			() => json({ detail: 'boom' }, 500)
+		];
+		render(LivePreview);
+		const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+		await expect.poll(() => recover()?.disabled).toBe(false);
+		recover()!.click();
+		await expect.poll(() => buttonIn(step(), en.common_cancel)?.disabled).toBe(false);
+		// A background read goes out before Cancel and answers after it.
+		document.dispatchEvent(new Event('visibilitychange'));
+		await expect.poll(() => cardReads.length).toBe(2);
+		buttonIn(step(), en.common_cancel)!.click();
+		await expect.poll(() => buttonIn(document.body, en.cc_discard_confirm)).not.toBeNull();
+		buttonIn(document.body, en.cc_discard_confirm)!.click();
+		await expect.poll(() => step()).toBeNull();
+		background.resolve(json(cardState(history)));
+		await expect.poll(() => cardReads.length).toBe(3);
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		expect(recover()?.textContent).toContain(en.cc_recover);
+		expect(recover()?.textContent).not.toContain(en.cc_outcome_open);
+	});
+
+	it('a lost discard reply, read back with the set gone and the settings changed, keeps capture blocked', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const skipped = { ...openSet, id: 4, outcome: 'skipped', shots: [] };
+		const history = { needed: false, reason: null, status: 'skipped', sets: [skipped] };
+		discardAnswer = () => json({ detail: 'Gateway Timeout' }, 504);
+		cardAnswers = [
+			() => json(cardState(history)),
+			() => json(cardState({ ...history, needed: true, reason: 'settings_changed' })),
+			() => json({ detail: 'boom' }, 500)
+		];
+		render(LivePreview);
+		const recover = () => document.querySelector<HTMLButtonElement>('[data-recover-card]');
+		await expect.poll(() => recover()?.disabled).toBe(false);
+		recover()!.click();
+		await expect.poll(() => buttonIn(step(), en.common_cancel)?.disabled).toBe(false);
+		buttonIn(step(), en.common_cancel)!.click();
+		await expect.poll(() => buttonIn(document.body, en.cc_discard_confirm)).not.toBeNull();
+		buttonIn(document.body, en.cc_discard_confirm)!.click();
+		await expect.poll(() => cardReads.length).toBeGreaterThanOrEqual(2);
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		await new Promise<void>((r) => realSetTimeout(r, 0));
+		expect(captureButton()?.disabled).toBe(true);
+	});
 
 	it('Continue answers the request: the step closes and the capture key captures', async () => {
 		// After the set is completed the unit is asked again, and says so.

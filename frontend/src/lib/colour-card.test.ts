@@ -264,6 +264,8 @@ describe('colourCardRefusal', () => {
 		expect(code(409, 'colour_card_set_closed')).toBe('set_gone');
 		expect(code(404, 'colour_card_set_not_found')).toBe('set_gone');
 		expect(code(422, 'colour_card_camera_not_in_set')).toBe('set_gone');
+		// The first set of a volume, which the unit does not discard (NEH-515).
+		expect(code(409, 'colour_card_first_set')).toBe('first_set');
 		expect(code(409, 'colour_card_shots_missing')).toBe('shots_missing');
 		expect(code(409, 'colour_card_not_enabled')).toBe('not_enabled');
 		expect(code(409, 'stem_required')).toBe('stem');
@@ -343,6 +345,7 @@ describe('colourCardRefusalText', () => {
 			['volume_gone', en.cc_err_volume_gone],
 			['adopted_away', en.adopt_closed_refusal],
 			['set_gone', en.cc_err_set_gone],
+			['first_set', en.cc_err_first_set],
 			['shots_missing', en.cc_err_shots_missing],
 			['timeout', en.cc_err_timeout],
 			['camera_busy', en.cc_err_camera_busy],

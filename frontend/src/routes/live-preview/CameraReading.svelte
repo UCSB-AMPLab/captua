@@ -24,10 +24,17 @@
 	let step = $derived(device && !device.not_answering ? device.zoom_step : null);
 </script>
 
-<div class="camera-reading" class:second data-reading={index}>
-	{#if wide && device?.model}<strong>{device.model}</strong>{/if}
+<div
+	class="camera-reading s-routes-live-preview-camera-reading"
+	class:second
+	class:wide
+	data-reading={index}
+>
+	{#if wide && device?.model}<strong
+			class="camera-reading-model s-routes-live-preview-camera-reading">{device.model}</strong
+		>{/if}
 	<ExposureLine devices={device && !device.not_answering ? [device] : []} indices={[index]} />
-	<b
+	<b class="camera-reading-zoom s-routes-live-preview-camera-reading"
 		>{$m.lv_optical}
 		{#if step != null}{step}
 			{device?.zoom_steps
@@ -35,7 +42,11 @@
 				: ''}{:else if focal != null}{$m.camcheck_focal_value(focal)}
 			{$m.camcheck_mm}{:else}—{/if}</b
 	>
-	{#if focal != null && step == null}<small>{$m.lv_test_focal}</small>{/if}
-	{#if wide}<small>{$m.lv_screen_zoom} · {Math.round(zoom * 100)}%</small>
+	{#if focal != null && step == null}<small
+			class="camera-reading-note s-routes-live-preview-camera-reading">{$m.lv_test_focal}</small
+		>{/if}
+	{#if wide}<small class="camera-reading-note s-routes-live-preview-camera-reading"
+			>{$m.lv_screen_zoom} · {Math.round(zoom * 100)}%</small
+		>
 	{/if}
 </div>

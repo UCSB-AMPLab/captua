@@ -273,6 +273,8 @@ ROUTES: Dict[Tuple[str, str], Entry] = {
         testing=True, admin_reads_testing=True, targets=(_COL,)),
     ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/complete"): Entry(
         testing=True, admin_reads_testing=True, targets=(_COL,)),
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/discard"): Entry(
+        testing=True, admin_reads_testing=True, targets=(_COL,)),
     ("POST", "/volumes/{volume_id}/colour-card/skip"): Entry(testing=True, admin_reads_testing=True,
                                                                      targets=(_COL,)),
     ("GET", "/volumes/{volume_id}/colour-card/shots/{shot_id}/preview"): Entry(
