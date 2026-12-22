@@ -423,6 +423,12 @@ def delete_image(
 	)
 	if not img:
 		raise HTTPException(status_code=404, detail="Image not found")
+	# An image of a record Fisqua has published, for every role, admins
+	# included (app.core.published_records). A retake supersedes images and
+	# does not come through here.
+	from app.core.published_records import PUBLISHED_IMAGE_DELETE_DETAIL, is_published
+	if rec and is_published(db, rec):
+		raise HTTPException(status_code=409, detail=PUBLISHED_IMAGE_DELETE_DETAIL)
 	if rec and rec.status in LOCKED_STATUSES and current_user.role != "admin":
 		raise HTTPException(
 			status_code=409,

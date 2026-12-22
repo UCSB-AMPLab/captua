@@ -233,6 +233,10 @@ export const projects = {
 		n === 1
 			? 'Un registro tiene archivos que ya están guardados en la copia externa como parte de este volumen, así que no se puede mover a otro volumen.'
 			: `Hay ${formatCount(n, 'es')} registros con archivos que ya están guardados en la copia externa como parte de este volumen, así que no se pueden mover a otro volumen.`,
+	vol_err_move_published: (n: number): string =>
+		n === 1
+			? 'Fisqua ya publicó un registro de este volumen, así que Captua no puede moverlo a otro volumen. Captua tiene que seguir incluyéndolo cada vez que vuelva a enviar este volumen a Fisqua. Captua no movió ningún registro.'
+			: `Fisqua ya publicó ${formatCount(n, 'es')} registros de este volumen, así que Captua no puede moverlos a otro volumen. Captua tiene que seguir incluyéndolos cada vez que vuelva a enviar este volumen a Fisqua. Captua no movió ningún registro.`,
 	pd_member_implicit: 'Acceso implícito (no se puede eliminar)',
 	pd_member_remove: 'Eliminar colaborador',
 	pd_member_add: 'Añadir colaborador',
@@ -400,8 +404,14 @@ export const projects = {
 		'Mientras reordenabas, se agregaron o se quitaron registros en este volumen, así que Captua no guardó el orden nuevo. Captua volvió a cargar el orden guardado.',
 	vol_reorder_error:
 		'Captua no pudo guardar el orden nuevo. Captua volvió a cargar el orden guardado.',
+	vol_reorder_published:
+		'Fisqua ya publicó algunos registros de este volumen, así que Captua no puede cambiar el orden de esos registros entre sí. Los registros nuevos sí pueden ir en cualquier lugar entre ellos. Captua volvió a cargar el orden guardado.',
 	vol_delete_record_error_title: 'No se pudo eliminar el registro',
 	vol_delete_record_retry: 'Intenta de nuevo en un momento.',
+	vol_delete_published:
+		'Fisqua ya publicó este registro, así que Captua no puede eliminarlo. Captua tiene que seguir incluyéndolo cada vez que vuelva a enviar el volumen a Fisqua.',
+	vol_delete_image_published:
+		'Fisqua ya publicó este registro, así que Captua no puede eliminar las imágenes del registro. Para cambiar una imagen, vuelve a capturar el registro. La captura nueva reemplaza la imagen anterior.',
 	vol_prev: 'Anterior',
 	vol_next: 'Siguiente',
 	vol_left_page_short: 'Cámara derecha · par/verso',

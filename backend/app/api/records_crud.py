@@ -440,6 +440,9 @@ def _refuse_a_record_move(db: Session, rec: Record, data: dict) -> None:
 	review is ordinary cataloguing work and stays open to whoever may edit
 	it.
 
+	A record Fisqua has published is refused first, for every role, when the
+	move takes it out of its volume (PUBLISHED_MOVE_DETAIL).
+
 	Then, in this order: neither out of nor into a volume an unfinished
 	adoption names, since its recovery decides by where the records are
 	(app.core.adopt_journal); not between testing and real work
@@ -454,6 +457,11 @@ def _refuse_a_record_move(db: Session, rec: Record, data: dict) -> None:
 	              data.get("volume_id", rec.volume_id))
 	if new_parent == (rec.project_id, rec.volume_id):
 		return
+	# Out of a volume that holds it published, for every role: every later
+	# manifest of the volume must still hold it (app.core.published_records).
+	if new_parent[1] != rec.volume_id:
+		from app.core.published_records import refuse_published_move
+		refuse_published_move(db, rec)
 	assert_movable(rec)
 	from app.core.adopt_journal import refuse_if_journaled
 	refuse_if_journaled([rec.volume_id, new_parent[1]])
@@ -529,13 +537,24 @@ def delete_record(
 	current_user: User = Depends(allow_contributor),
 	db: Session = Depends(get_db_dependency)
 ):
-	"""Delete a record and all its associated images (CASCADE)."""
+	"""Delete a record and all its associated images (CASCADE).
+
+	Refused with 409 for a record Fisqua has published, whatever the role
+	(app.core.published_records), and for a locked status unless the user is
+	an admin (LOCKED_STATUSES).
+	"""
 	rec = _locked_record(db, rec_id, with_images=False)
 	if not rec:
 		raise HTTPException(status_code=404, detail="Record not found")
 	# Not in a volume an unfinished adoption names (app.core.adopt_journal).
 	from app.core.adopt_journal import refuse_if_journaled
 	refuse_if_journaled([rec.volume_id])
+
+	# A record Fisqua has published, for every role, admins included: every
+	# later manifest of its volume must still hold it (contract §9.2).
+	from app.core.published_records import PUBLISHED_DELETE_DETAIL, is_published
+	if is_published(db, rec):
+		raise HTTPException(status_code=409, detail=PUBLISHED_DELETE_DETAIL)
 
 	# Locked records (in_review, approved) cannot be deleted; reviewer/admin must move them to rejected first.
 	# An excluded one (a Fisqua decision, contract 1.6) is locked too: its masters stay where they are.

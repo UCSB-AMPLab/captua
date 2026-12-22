@@ -170,6 +170,15 @@ describe('volumeDeleteErrorText', () => {
 		expect(volumeDeleteErrorText(err, en)).toBe(en.vol_err_stored_offsite(3));
 	});
 
+	it('says records Fisqua has published block a move, with their number, not that they are under review', () => {
+		const message =
+			'Cannot move a record that Fisqua has published out of its volume: every later manifest of the volume must still hold it.';
+		const err = new ApiError(message, { message, blocking_record_ids: [3, 8] }, 409);
+		expect(moveBlockedCount(err)).toBeNull();
+		expect(volumeDeleteErrorText(err, es)).toBe(es.vol_err_move_published(2));
+		expect(volumeDeleteErrorText(err, en)).toBe(en.vol_err_move_published(2));
+	});
+
 	it('maps the 409s of a move refused while files are read', () => {
 		const running = 'An export of this volume is running. Wait for it to finish, then try again.';
 		expect(volumeDeleteErrorText(new ApiError(running, running, 409), es)).toBe(

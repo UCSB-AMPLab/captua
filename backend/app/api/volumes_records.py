@@ -8,7 +8,7 @@ The handlers are registered on the router in app.api.volumes, in the order
 the application matches them; this module has no router of its own.
 
 Tests: python -m pytest tests/unit/test_adopt_journal_guards.py tests/unit/test_renumber_sequence_only.py
-tests/unit/test_missing_openings.py
+tests/unit/test_missing_openings.py tests/unit/test_fisqua_published.py
 
 Version: 0.5.0
 """
@@ -39,6 +39,12 @@ from app.core.record_sequence import (
     renumber_volume_records,
     insert_placeholders,
     reorder_volume_records,
+)
+from app.core.published_records import (
+    PUBLISHED_MOVE_DETAIL,
+    PUBLISHED_REORDER_DETAIL,
+    keeps_published_order,
+    published_record_ids,
 )
 from app.core.storage_ops import volume_image_dir, relocate_images_and_commit
 from app.api.volumes_access import allow_contributor, logger
@@ -149,7 +155,19 @@ def _refuse_moving_records_out_of_reach(db: Session, records: list, volume_id: i
     volume is not refused for it. All or nothing, because moving some of a
     volume's records and refusing the rest leaves the operator with no
     way to tell which went. The detail names the blocking records.
+
+    First, for every role, a move into another volume of any record Fisqua
+    has published in this one (app.core.published_records), with
+    PUBLISHED_MOVE_DETAIL as the message.
     """
+    if target_volume_id != volume_id:
+        published = set(published_record_ids(db, volume_id))
+        blocking = [r.id for r in records if r.id in published]
+        if blocking:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": PUBLISHED_MOVE_DETAIL, "blocking_record_ids": blocking},
+            )
     handed_over = [r.id for r in records if not is_movable(r)]
     if handed_over:
         raise HTTPException(
@@ -199,6 +217,10 @@ def set_record_order(
     and nothing is written. The volume's records and then its row are locked
     for the transaction (app/core/record_sequence.py); if records keep being
     added to the volume meanwhile, it answers 409 with VOLUME_CHANGED_MESSAGE.
+    A list that puts the records Fisqua has published out of the published
+    manifest's order is refused with 409 and PUBLISHED_REORDER_DETAIL, for
+    every role (app.core.published_records); new records may go anywhere
+    between them.
     """
     try:
         reordered = reorder_volume_records(db, volume_id, payload.ordered_ids)
@@ -210,6 +232,10 @@ def set_record_order(
         raise HTTPException(status_code=409, detail=VOLUME_CHANGED_MESSAGE)
     if reordered is None:
         raise HTTPException(status_code=404, detail=f"Volume {volume_id} not found")
+    # Checked under the record locks the reorder took, before the commit.
+    if not keeps_published_order(published_record_ids(db, volume_id), payload.ordered_ids):
+        db.rollback()
+        raise HTTPException(status_code=409, detail=PUBLISHED_REORDER_DETAIL)
 
     db.commit()
     return {"reordered": reordered}

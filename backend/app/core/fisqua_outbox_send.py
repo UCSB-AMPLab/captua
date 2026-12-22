@@ -190,8 +190,14 @@ def _refuse_not_exportable(db: Session, row, volume, problems: list, last_error:
 
 
 def _keep_status(db: Session, volume_id: int, manifest_id: Optional[str], state: Optional[str],
-                 entered_at: Optional[datetime], problems: Any, now: datetime) -> bool:
-    """Keep Fisqua's latest word on a volume. Commits. True when its manifest, state or problems changed."""
+                 entered_at: Optional[datetime], problems: Any, now: datetime, *,
+                 published_manifest_id: Optional[str] = None) -> bool:
+    """Keep Fisqua's latest word on a volume. Commits. True when its manifest, state or problems changed.
+
+    `published_manifest_id`, when given, is recorded as the manifest Fisqua
+    published (fisqua_status.published_manifest_id), in the same commit as
+    the state; without it the recorded one is left as it is.
+    """
     from app.models.fisqua import FisquaStatus
 
     status = db.get(FisquaStatus, volume_id)
@@ -204,6 +210,8 @@ def _keep_status(db: Session, volume_id: int, manifest_id: Optional[str], state:
     status.status_at = _naive(entered_at)
     status.status_checked_at = now
     status.problems = problems
+    if published_manifest_id is not None:
+        status.published_manifest_id = published_manifest_id
     db.commit()
     return changed
 

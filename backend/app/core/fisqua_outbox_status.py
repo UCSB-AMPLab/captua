@@ -1,7 +1,8 @@
 """
 This module deals with the Fisqua status poll (poll_fisqua_status): which
-volumes are asked for, the status batches and the decisions reads within a
-tick, the cursors that start each tick after the last reference asked for,
+volumes are asked for (each volume not settled at every tick, and published
+ones every hour and at the first tick after start), the status batches and
+the decisions reads within a tick, the cursors that start each tick after the last reference asked for,
 the scheduler that runs the poll and the queue sync every ten minutes
 (FisquaStatusScheduler), and the outbox's state as the volume page and the
 system page show it (volume_fisqua_state, unit_fisqua_summary).
@@ -13,7 +14,7 @@ under one name whichever module holds the code.
 
 Its tests are in backend/tests/unit (test_fisqua_outbox.py,
 test_fisqua_outbox_trace.py, test_fisqua_decisions.py, test_fisqua_http.py,
-test_kept_on_unit.py); run them with pytest from backend/.
+test_kept_on_unit.py, test_fisqua_published.py); run them with pytest from backend/.
 
 Version: 0.5.0
 """
@@ -56,6 +57,11 @@ _status_cursor: Optional[str] = None
 # that keeps waiting (pending_handover) or failing goes behind the others at
 # the next tick instead of taking the decisions calls every tick.
 _decisions_cursor: Optional[str] = None
+# The round of published volumes (contract §9.3): when it began, and the
+# references of the round not asked for yet. None before the first poll of
+# the process, so the first tick after the backend starts begins a round.
+_published_round_at: Optional[datetime] = None
+_published_owed: Optional[set] = None
 
 
 # ---------------------------------------------------------------------------
@@ -75,15 +81,32 @@ def _parse_time(value: Any) -> Optional[datetime]:
 
 
 def volumes_to_poll(db: Session) -> dict:
-    """{reference code: (volume id, manifest id)} for every volume whose newest sent manifest is not final.
+    """{reference code: (volume id, manifest id)} for every volume whose newest sent manifest is not settled.
 
     A row counts as sent once it is delivered, or once an attempt failed:
     Fisqua may have it, and a poll by reference recovers a lost answer. A
     volume with neither a recorded reference code nor a stem cannot be asked
-    for. One query, selecting
-    only ids and names: the outbox keeps every manifest and answer a volume
-    ever had, and none of them is needed to choose what to ask for.
+    for. Settled means in a final state (fc.FINAL_STATES), or published
+    (fc.STATE_PUBLISHED), for that manifest; published volumes are asked
+    about on their own schedule (published_volumes_to_poll). One query,
+    selecting only ids and names: the outbox keeps every manifest and answer
+    a volume ever had, and none of them is needed to choose what to ask for.
     """
+    return _poll_candidates(db, published=False)
+
+
+def published_volumes_to_poll(db: Session) -> dict:
+    """{reference code: (volume id, manifest id)} for every volume published for its newest sent manifest.
+
+    Published is settled, not final (contract §9.3): a Fisqua admin can ask
+    for a retake. These volumes are asked about once a round
+    (_published_due), not at every tick. A volume with an offered decisions
+    set not yet read is not here: volumes_to_poll has it.
+    """
+    return _poll_candidates(db, published=True)
+
+
+def _poll_candidates(db: Session, *, published: bool) -> dict:
     from sqlalchemy import and_, func, not_, or_
 
     from app.models.volume import Volume
@@ -95,16 +118,17 @@ def volumes_to_poll(db: Session) -> dict:
               .group_by(FisquaOutbox.volume_id)
               .subquery())
     # COALESCE, so a status row with no state or no manifest id reads as not
-    # final rather than as NULL, which NOT would also drop.
+    # settled rather than as NULL, which NOT would also drop.
     # A set offered and neither applied nor seen stale keeps the volume
     # polled whatever its state, so a fetch that failed is tried again.
     offered = FisquaStatus.decisions_offered_id
     unread = and_(offered.isnot(None),
                   offered != func.coalesce(FisquaStatus.decisions_id, ""),
                   offered != func.coalesce(FisquaStatus.decisions_stale_id, ""))
-    final = and_(func.coalesce(FisquaStatus.status, "").in_(fc.FINAL_STATES),
-                 func.coalesce(FisquaStatus.manifest_id, "") == FisquaOutbox.manifest_id,
-                 not_(unread))
+    state = func.coalesce(FisquaStatus.status, "")
+    for_newest = func.coalesce(FisquaStatus.manifest_id, "") == FisquaOutbox.manifest_id
+    final = and_(state.in_(fc.FINAL_STATES), for_newest, not_(unread))
+    settled_published = and_(state == fc.STATE_PUBLISHED, for_newest, not_(unread))
     # The reference the newest sent manifest carried (fisqua_outbox.reference_code),
     # not the volume's code now: a first external_id set after the manifest
     # was sent under the stem would ask Fisqua for a volume it does not
@@ -112,20 +136,47 @@ def volumes_to_poll(db: Session) -> dict:
     # capture_manifest.reference_code gives it.
     ref = func.coalesce(FisquaOutbox.reference_code,
                         func.nullif(func.trim(Volume.external_id), ""), Volume.filename_stem)
-    rows = (db.query(ref, Volume.id, FisquaOutbox.manifest_id)
-            .select_from(newest)
-            .join(FisquaOutbox, FisquaOutbox.id == newest.c.row_id)
-            .join(Volume, Volume.id == newest.c.volume_id)
-            .outerjoin(FisquaStatus, FisquaStatus.volume_id == newest.c.volume_id)
-            .filter(ref.isnot(None))
-            .filter(or_(FisquaStatus.volume_id.is_(None), not_(final)))
-            .all())
-    return {ref: (cid, manifest_id) for ref, cid, manifest_id in rows}
+    query = (db.query(ref, Volume.id, FisquaOutbox.manifest_id)
+             .select_from(newest)
+             .join(FisquaOutbox, FisquaOutbox.id == newest.c.row_id)
+             .join(Volume, Volume.id == newest.c.volume_id)
+             .outerjoin(FisquaStatus, FisquaStatus.volume_id == newest.c.volume_id)
+             .filter(ref.isnot(None)))
+    if published:
+        query = query.filter(FisquaStatus.volume_id.isnot(None), settled_published)
+    else:
+        query = query.filter(or_(FisquaStatus.volume_id.is_(None), not_(or_(final, settled_published))))
+    return {ref: (cid, manifest_id) for ref, cid, manifest_id in query.all()}
+
+
+def _published_due(now: datetime) -> bool:
+    """Whether this tick asks about published volumes; begins a round when one is due.
+
+    A round begins at the first tick of the process, and then at the first
+    tick at least FISQUA_PUBLISHED_POLL_INTERVAL_SECONDS less one
+    FISQUA_POLL_INTERVAL_SECONDS after the last one began (50 minutes by
+    default), or after a clock that went back. Ticks come a little later
+    than their interval each time, so a round due on the hour would wait for
+    the tick after it; due one tick earlier, a round begins no later than
+    about an hour after the last, even when ticks run slow. A round lasts until every published volume it found has been
+    asked about and answered (_published_owed): one the call budget left
+    out, or whose call failed, is asked about at the next tick, after the
+    others under the cursor.
+    """
+    global _published_round_at, _published_owed
+    due_after = (config.settings.FISQUA_PUBLISHED_POLL_INTERVAL_SECONDS
+                 - config.settings.FISQUA_POLL_INTERVAL_SECONDS)
+    if (_published_round_at is None or now < _published_round_at
+            or (now - _published_round_at).total_seconds() >= due_after):
+        _published_round_at = now
+        _published_owed = None
+        return True
+    return bool(_published_owed)
 
 
 def poll_fisqua_status(db: Session, *, transport: Optional[FisquaTransport] = None,
                        now: Optional[datetime] = None) -> dict:
-    """Ask Fisqua for every volume not yet final, in batches; keep each answer. Never raises.
+    """Ask Fisqua for every volume not yet settled, and for published ones when due, in batches; keep each answer. Never raises.
 
     Answers "held", with no call, while the offsite upload hold exists
     (app.core.offsite_hold), and "off_in_this_mode", with no call, outside
@@ -178,6 +229,8 @@ def _poll_step(db: Session, transport, now: datetime, result: dict) -> Optional[
     if fisqua_outbox.call_budget.cooling():
         return "cooling_down"
     wanted = volumes_to_poll(db)
+    if _published_due(now):
+        _add_published(db, wanted)
     db.rollback()
     refs = _after_cursor(sorted(wanted), _status_cursor)
     result["asked"] = len(refs)
@@ -201,6 +254,18 @@ def _poll_step(db: Session, transport, now: datetime, result: dict) -> Optional[
     if _fetch_decisions(db, transport, offered, now, result) is False:
         return "config_error"
     return None
+
+
+def _add_published(db: Session, wanted: dict) -> None:
+    """Add to `wanted` the published volumes this round still owes; at a round's start, all of them."""
+    global _published_owed
+    published = published_volumes_to_poll(db)
+    if _published_owed is None:
+        _published_owed = set(published)
+    else:
+        _published_owed &= set(published)
+    for ref in _published_owed:
+        wanted.setdefault(ref, published[ref])
 
 
 def _after_cursor(refs: list, cursor: Optional[str]) -> list:
@@ -238,28 +303,41 @@ def _ask_status(db: Session, transport, chunk: list, wanted: dict, now: datetime
             return "cooling_down"
         result["status"] = "error"
         return None
+    kept = set()
     for entry in answer.volumes or []:
-        _keep_entry(db, entry, chunk, wanted, now, result, offered)
+        if _keep_entry(db, entry, chunk, wanted, now, result, offered):
+            kept.add(entry.get(fc.F_REF))
+    # Off the round only once an entry for it was kept. A published volume
+    # whose call failed (a transport error, a 429 or 5xx, a configuration
+    # stop), or which the answer left out, stays owed and is asked for again
+    # at the next tick.
+    if _published_owed:
+        _published_owed.difference_update(kept)
     return None
 
 
 def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: datetime, result: dict,
-                offered: dict) -> None:
+                offered: dict) -> bool:
     """Keep Fisqua's answer for one volume of the batch; note a decisions set it offers; recover a lost answer.
 
-    An entry for a reference not asked for in this batch is ignored.
+    An entry for a reference not asked for in this batch is ignored. True
+    when the entry was kept. `published` for the volume's newest sent
+    manifest records that manifest (fisqua_status.published_manifest_id) in
+    the same commit as the state.
     """
     ref = entry.get(fc.F_REF)
     if ref not in wanted or ref not in chunk:
-        return
-    cid, _manifest_id = wanted[ref]
+        return False
+    cid, sent_manifest_id = wanted[ref]
     manifest_id = entry.get(fc.F_MANIFEST_ID)
     manifest_id = manifest_id if isinstance(manifest_id, str) else None
     state = entry.get(fc.F_STATE)
     problems = entry.get(fc.F_PROBLEMS)
+    published = (manifest_id if state == fc.STATE_PUBLISHED and manifest_id is not None
+                 and manifest_id == sent_manifest_id else None)
     if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
                     _parse_time(entry.get(fc.F_ENTERED_AT)),
-                    problems if problems else None, now):
+                    problems if problems else None, now, published_manifest_id=published):
         result["changed"] += 1
     result["answered"] += 1
     decisions_id = entry.get(fc.F_DECISIONS_ID)
@@ -274,6 +352,7 @@ def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: dateti
     if manifest_id is not None and state != fc.STATE_REFUSED and _recover_lost_answer(db, cid, manifest_id,
                                                                                       entry, now):
         result["recovered"] += 1
+    return True
 
 
 def _recover_lost_answer(db: Session, volume_id: int, manifest_id: str, entry: dict, now: datetime) -> bool:
@@ -405,7 +484,8 @@ class FisquaStatusScheduler(StoppableWorker):
     """Polls Fisqua every FISQUA_POLL_INTERVAL_SECONDS (ten minutes), in a thread of its own.
 
     A tick's status poll with no volume to ask for makes no call, so it
-    asks only while some sent volume is not final. Each tick then runs the
+    asks only while some sent volume is not settled, or when a round of
+    published volumes is due (hourly, and at the first tick after start). Each tick then runs the
     digitisation queue's sync (app.core.fisqua_queue), which asks for the
     queue every tick; the unit's users are sent when the thread starts.
     """

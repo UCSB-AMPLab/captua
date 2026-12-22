@@ -115,7 +115,13 @@ STATES = ("received", "registered", "preparing_review", "in_capture_qc", "retake
 # A volume in one of these is not polled again for the same manifest.
 # `unknown` (Fisqua does not know the volume; usually the manifest was not
 # received) is not final: it is shown and polled again.
-FINAL_STATES = ("published", "refused", "superseded")
+FINAL_STATES = ("refused", "superseded")
+# Settled but not final (§9.3, ruled 2026-12-21): a Fisqua admin can ask for
+# a retake on a published volume, which then returns to `retakes_requested`
+# with a new decisionsId. A volume published for its newest sent manifest is
+# asked about every FISQUA_PUBLISHED_POLL_INTERVAL_SECONDS and at the first
+# poll after the backend starts, not at every tick.
+STATE_PUBLISHED = "published"
 STATE_UNKNOWN = "unknown"
 STATE_REFUSED = "refused"
 
