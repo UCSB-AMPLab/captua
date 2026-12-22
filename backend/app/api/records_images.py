@@ -228,6 +228,10 @@ async def add_image_to_record(
 	rec = _locked_record(db, rec_id, with_images=False)
 	if not rec:
 		raise HTTPException(status_code=404, detail="Record not found")
+	# Not to a record Fisqua has published, for every role (app.core.published_records).
+	from app.core.published_records import PUBLISHED_UPLOAD_DETAIL, is_published
+	if is_published(db, rec):
+		raise HTTPException(status_code=409, detail=PUBLISHED_UPLOAD_DETAIL)
 	# Not into a volume an unfinished adoption names, nor one an adoption closed (app.core.adopt_journal).
 	from app.core.adopt_journal import refuse_if_adopted_away, refuse_if_journaled
 	refuse_if_journaled([rec.volume_id])
@@ -364,7 +368,12 @@ def update_image(
 		# exchange of the volume's pages is not (app.core.page_exchange). The
 		# record is locked first, as every route that reads its status does.
 		from app.core import page_exchange
+		from app.core.published_records import PUBLISHED_ROLE_DETAIL, is_published
 		rec = _locked_record(db, img.record_id, with_images=False)
+		# Not on a record Fisqua has published, for every role (app.core.published_records).
+		if rec is not None and is_published(db, rec):
+			db.rollback()
+			raise HTTPException(status_code=409, detail=PUBLISHED_ROLE_DETAIL)
 		if rec is not None and (rec.status == "in_review" or (
 				rec.volume_id is not None and page_exchange.volume_in_review(db, rec.volume_id))):
 			db.rollback()

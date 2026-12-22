@@ -13,6 +13,19 @@ app.core.capture_manifest writes it. For every role, admins included:
 
 - DELETE /records/{id} of a published record is refused with 409 and
   PUBLISHED_DELETE_DETAIL (app.api.records_crud.delete_record).
+- PATCH /records/images/{id} that changes an image's role, with
+  PUBLISHED_ROLE_DETAIL, and POST /records/{id}/images, with
+  PUBLISHED_UPLOAD_DETAIL (app.api.records_images): Fisqua refuses a
+  handover in which a published record's set of page roles changed. A
+  capture into the record (a retake, or a capture into a missing page) is
+  the way to change its pages.
+- POST /records/{id}/missing-page, with PUBLISHED_MISSING_PAGE_DETAIL
+  (app.api.records_status.mark_record_missing_page): it supersedes a
+  published page. Fisqua's own missing_page decision
+  (app.core.fisqua_decisions) is not refused.
+- POST /volumes/{id}/exchange-pages on a volume with a published delivery,
+  with {code: PUBLISHED_EXCHANGE_CODE, message: PUBLISHED_EXCHANGE_MESSAGE}
+  (app.core.page_exchange.current_refusal).
 - PATCH /volumes/{id}/records/reorder that changes the relative order of the
   published records is refused with 409 and PUBLISHED_REORDER_DETAIL
   (app.api.volumes_records.set_record_order). New records may go anywhere
@@ -38,6 +51,20 @@ PUBLISHED_REORDER_DETAIL = (
 PUBLISHED_MOVE_DETAIL = (
     "Cannot move a record that Fisqua has published out of its volume: every later manifest of the volume "
     "must still hold it.")
+PUBLISHED_ROLE_DETAIL = (
+    "Fisqua has published this record, so Captua cannot change an image's page role. To change a page, "
+    "capture the record again.")
+PUBLISHED_UPLOAD_DETAIL = (
+    "Fisqua has published this record, so Captua cannot add an image to it. To change a page, capture the "
+    "record again.")
+PUBLISHED_MISSING_PAGE_DETAIL = (
+    "Fisqua has published this record, so Captua cannot mark one of its pages missing. To change a page, "
+    "capture the record again.")
+# A refusal of page_exchange, in its {code, message} shape.
+PUBLISHED_EXCHANGE_CODE = "volume_published"
+PUBLISHED_EXCHANGE_MESSAGE = (
+    "Fisqua has published this volume, so Captua cannot exchange its pages. To change a page, capture the "
+    "record again.")
 PUBLISHED_IMAGE_DELETE_DETAIL = (
     "Cannot delete an image of a record that Fisqua has published. To replace an image, capture the record again.")
 
@@ -74,6 +101,14 @@ def _manifest_record_ids(manifest) -> List[int]:
         if isinstance(rid, int) and not isinstance(rid, bool):
             ids.append(rid)
     return ids
+
+
+def volume_has_published_delivery(db: Session, volume_id: int) -> bool:
+    """Whether Fisqua has published a delivery of the volume (fisqua_status.published_manifest_id set)."""
+    from app.models.fisqua import FisquaStatus
+
+    return bool(db.query(FisquaStatus.published_manifest_id)
+                .filter(FisquaStatus.volume_id == volume_id).scalar())
 
 
 def is_published(db: Session, record) -> bool:

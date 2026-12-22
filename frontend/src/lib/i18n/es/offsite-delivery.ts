@@ -120,6 +120,8 @@ export const offsiteDelivery = {
 	pgx_manifest_none:
 		'Este volumen no tiene su propio manifiesto de captura, así que Captua no le agregó una nota del intercambio.',
 	pgx_err_title: 'Captua no puede intercambiar las páginas',
+	pgx_err_published:
+		'Fisqua ya publicó este volumen, así que Captua no puede intercambiar las páginas del volumen. Para cambiar las páginas de un registro, vuelve a capturar ese registro.',
 	pgx_err_in_review:
 		'Este volumen está en revisión. Primero retíralo con "Retirar de revisión"; luego intercambia sus páginas y vuelve a enviarlo a revisión.',
 	pgx_err_capture_running: 'Las cámaras están en uso. Vuelve a intentarlo después de la captura.',

@@ -18,8 +18,10 @@
 //   or of one of its images, refused for every role but admin;
 // - the 409s for records Fisqua has published (contract §9.2,
 //   app/core/published_records.py): a delete of one or of one of its
-//   images, a move of one out of its volume, and a reorder that changes
-//   their relative order, refused for every role.
+//   images, a change of an image's page role, an upload to one, marking one
+//   of its pages missing, a move of
+//   one out of its volume, and a reorder that changes their relative order,
+//   refused for every role.
 //
 // The backend sends these as fixed English text with no code, so they are
 // matched on status plus the exact text (or its fixed start), as
@@ -66,6 +68,12 @@ const PUBLISHED_DELETE_MESSAGE =
 	'Cannot delete a record that Fisqua has published: every later manifest of its volume must still hold it.';
 const PUBLISHED_REORDER_MESSAGE =
 	'Cannot change the order of records that Fisqua has published. New records can go anywhere between them.';
+const PUBLISHED_ROLE_MESSAGE =
+	"Fisqua has published this record, so Captua cannot change an image's page role. To change a page, capture the record again.";
+const PUBLISHED_UPLOAD_MESSAGE =
+	'Fisqua has published this record, so Captua cannot add an image to it. To change a page, capture the record again.';
+const PUBLISHED_MISSING_PAGE_MESSAGE =
+	'Fisqua has published this record, so Captua cannot mark one of its pages missing. To change a page, capture the record again.';
 const PUBLISHED_IMAGE_DELETE_MESSAGE =
 	'Cannot delete an image of a record that Fisqua has published. To replace an image, capture the record again.';
 // The single-record move's 409 has this as its detail; move-records' has it
@@ -165,8 +173,10 @@ export function excludedRefusalText(error: unknown, msgs: Messages): string | nu
 }
 
 /**
- * The message for a delete of a record, or of one of its images, refused
- * because Fisqua has published the record, or null for any other error.
+ * The message for a delete of a record or of one of its images, a change of
+ * an image's page role, an upload to the record, or marking one of its pages
+ * missing, refused because Fisqua has published the record, or null for any
+ * other error.
  */
 export function publishedRefusalText(error: unknown, msgs: Messages): string | null {
 	switch (refusal(error, 409)) {
@@ -174,6 +184,12 @@ export function publishedRefusalText(error: unknown, msgs: Messages): string | n
 			return msgs.vol_delete_published;
 		case PUBLISHED_IMAGE_DELETE_MESSAGE:
 			return msgs.vol_delete_image_published;
+		case PUBLISHED_ROLE_MESSAGE:
+			return msgs.vol_role_published;
+		case PUBLISHED_UPLOAD_MESSAGE:
+			return msgs.vol_upload_published;
+		case PUBLISHED_MISSING_PAGE_MESSAGE:
+			return msgs.vol_missing_page_published;
 	}
 	return null;
 }

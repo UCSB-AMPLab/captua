@@ -20,6 +20,8 @@ export interface ExchangeCounts {
 export const NO_STEM_REASON = 'no file name stem';
 
 const REFUSALS: { [code: string]: (msgs: Messages) => string } = {
+	// A volume with a published delivery (backend app/core/published_records.py).
+	volume_published: (msgs) => msgs.pgx_err_published,
 	volume_in_review: (msgs) => msgs.pgx_err_in_review,
 	capture_running: (msgs) => msgs.pgx_err_capture_running,
 	offsite_job_running: (msgs) => msgs.pgx_err_offsite,

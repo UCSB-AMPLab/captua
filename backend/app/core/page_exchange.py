@@ -27,7 +27,8 @@ changed: the administrator checks it in the camera set-up, and the result
 says so. Manifests already stored on outbox rows are the record of what was
 sent and are not changed.
 
-**Refusals.** A volume with a record in review, or with an outbox row that
+**Refusals.** A volume with a published delivery is refused first with
+`volume_published` (app.core.published_records). A volume with a record in review, or with an outbox row that
 can still be sent (LIVE_OUTBOX_STATES), is refused with `volume_in_review`:
 the volume is withdrawn from review first (POST
 /volumes/{id}/take-back), and handed over again afterwards in the normal
@@ -206,7 +207,13 @@ def current_refusal(db: Session, volume_id: int) -> Optional[dict]:
     """The refusal an exchange of the volume would meet now, as {code, message}, or None; takes no lock."""
     from app.core import adopt_journal, unit_activity
     from app.core.export_jobs import EXPORT_RUNNING_MESSAGE, export_jobs
+    from app.core import published_records
 
+    # A volume with a published delivery, before every other refusal: Fisqua
+    # refuses a handover in which a published record's page roles changed.
+    if published_records.volume_has_published_delivery(db, volume_id):
+        return {"code": published_records.PUBLISHED_EXCHANGE_CODE,
+                "message": published_records.PUBLISHED_EXCHANGE_MESSAGE}
     if volume_in_review(db, volume_id):
         return {"code": IN_REVIEW, "message": IN_REVIEW_MESSAGE}
     if unit_activity.in_progress(unit_activity.CAMERA):

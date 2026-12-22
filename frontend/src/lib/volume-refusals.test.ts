@@ -50,6 +50,12 @@ const PUBLISHED_REORDER =
 	'Cannot change the order of records that Fisqua has published. New records can go anywhere between them.';
 const PUBLISHED_IMAGE_DELETE =
 	'Cannot delete an image of a record that Fisqua has published. To replace an image, capture the record again.';
+const PUBLISHED_ROLE =
+	"Fisqua has published this record, so Captua cannot change an image's page role. To change a page, capture the record again.";
+const PUBLISHED_UPLOAD =
+	'Fisqua has published this record, so Captua cannot add an image to it. To change a page, capture the record again.';
+const PUBLISHED_MISSING_PAGE =
+	'Fisqua has published this record, so Captua cannot mark one of its pages missing. To change a page, capture the record again.';
 const PUBLISHED_MOVE =
 	'Cannot move a record that Fisqua has published out of its volume: every later manifest of the volume must still hold it.';
 const storedOffsiteMove = (ids: number[]) =>
@@ -223,6 +229,19 @@ describe('publishedRefusalText', () => {
 		);
 		expect(publishedRefusalText(new ApiError(PUBLISHED_IMAGE_DELETE, undefined, 409), en)).toBe(
 			en.vol_delete_image_published
+		);
+	});
+
+	it('maps the page role and upload 409s of a published record', () => {
+		expect(publishedRefusalText(new ApiError(PUBLISHED_ROLE, undefined, 409), es)).toBe(
+			es.vol_role_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_UPLOAD, undefined, 409), en)).toBe(
+			en.vol_upload_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_UPLOAD, undefined, 422), en)).toBeNull();
+		expect(publishedRefusalText(new ApiError(PUBLISHED_MISSING_PAGE, undefined, 409), es)).toBe(
+			es.vol_missing_page_published
 		);
 	});
 

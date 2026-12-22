@@ -543,6 +543,12 @@ def mark_record_missing_page(
 	rec = _locked_record(db, rec_id)
 	if not rec:
 		raise HTTPException(status_code=404, detail="Record not found")
+	# Not on a record Fisqua has published, for every role: marking a side
+	# missing supersedes a published page (app.core.published_records).
+	# Fisqua's own missing_page decision does not come through here.
+	from app.core.published_records import PUBLISHED_MISSING_PAGE_DETAIL, is_published
+	if is_published(db, rec):
+		raise HTTPException(status_code=409, detail=PUBLISHED_MISSING_PAGE_DETAIL)
 	# The volume's row, FOR UPDATE, before any status change: a status-history
 	# row takes FOR KEY SHARE on it (its volume_id foreign key), and the
 	# handover check below would then upgrade that lock, which deadlocks two

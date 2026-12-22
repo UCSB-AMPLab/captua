@@ -41,6 +41,7 @@ describe('page exchange text', () => {
 
 	it('maps every refusal code, and anything else to the generic message', () => {
 		const codes: [string, string][] = [
+			['volume_published', es.pgx_err_published],
 			['volume_in_review', es.pgx_err_in_review],
 			['capture_running', es.pgx_err_capture_running],
 			['offsite_job_running', es.pgx_err_offsite],

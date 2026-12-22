@@ -412,6 +412,12 @@ export const projects = {
 		'Fisqua ya publicó este registro, así que Captua no puede eliminarlo. Captua tiene que seguir incluyéndolo cada vez que vuelva a enviar el volumen a Fisqua.',
 	vol_delete_image_published:
 		'Fisqua ya publicó este registro, así que Captua no puede eliminar las imágenes del registro. Para cambiar una imagen, vuelve a capturar el registro. La captura nueva reemplaza la imagen anterior.',
+	vol_role_published:
+		'Fisqua ya publicó este registro, así que Captua no puede cambiar a qué página corresponde una imagen. Para hacer ese cambio, vuelve a capturar el registro.',
+	vol_upload_published:
+		'Fisqua ya publicó este registro, así que Captua no puede agregar imágenes al registro. Para agregar o cambiar una imagen, vuelve a capturar el registro.',
+	vol_missing_page_published:
+		'Fisqua ya publicó este registro, así que Captua no puede marcar como faltante una página del registro. Para cambiar la imagen de una página, vuelve a capturar el registro.',
 	vol_prev: 'Anterior',
 	vol_next: 'Siguiente',
 	vol_left_page_short: 'Cámara derecha · par/verso',

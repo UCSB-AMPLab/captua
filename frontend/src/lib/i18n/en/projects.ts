@@ -405,6 +405,12 @@ export const projects: typeof projectsEs = {
 		'Fisqua has published this record, so Captua cannot delete it. Captua has to keep including it each time it sends the volume to Fisqua again.',
 	vol_delete_image_published:
 		"Fisqua has published this record, so Captua cannot delete the record's images. To change an image, capture the record again. The new capture replaces the earlier image.",
+	vol_role_published:
+		'Fisqua has published this record, so Captua cannot change which page an image belongs to. To make that change, capture the record again.',
+	vol_upload_published:
+		'Fisqua has published this record, so Captua cannot add images to the record. To add or change an image, capture the record again.',
+	vol_missing_page_published:
+		"Fisqua has published this record, so Captua cannot mark a page of the record as missing. To change a page's image, capture the record again.",
 	vol_prev: 'Previous',
 	vol_next: 'Next',
 	vol_left_page_short: 'Right camera · even/verso',

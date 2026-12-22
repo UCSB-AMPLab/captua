@@ -541,3 +541,119 @@ def test_published_and_its_manifest_are_written_in_one_commit(
     db_session.rollback()
     st = _status_row(db_session, cid)
     assert (st.status == "published") == (st.published_manifest_id == mid), (st.status, st.published_manifest_id)
+
+
+# ---------------------------------------------------------------------------
+# Round 4: page roles, uploads and page exchange on published records
+# ---------------------------------------------------------------------------
+
+def _jpeg_bytes():
+    from tests.unit.test_upload_in_manifest import _jpeg
+    return _jpeg()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["admin", "operator"])
+def test_no_role_can_change_the_page_of_an_image_of_a_published_record(client, db_session, published, role):
+    from app.core.published_records import PUBLISHED_ROLE_DETAIL
+    from tests.unit.test_fisqua_outbox import _take_back
+    vol, (a, b), row, fake = published
+    img = next(i for i in a.images if i.role == "left")
+    # In review: the published refusal comes before the in-review one.
+    resp = _as(client, role).patch(f"/records/images/{img.id}", json={"role": "right"})
+    assert resp.status_code == 409 and resp.json()["detail"] == PUBLISHED_ROLE_DETAIL, resp.text
+    _take_back(client, vol.col)
+    resp = _as(client, role).patch(f"/records/images/{img.id}", json={"role": "right"})
+    assert resp.status_code == 409 and resp.json()["detail"] == PUBLISHED_ROLE_DETAIL, resp.text
+    db_session.expire_all()
+    assert {i.role for i in _refresh(db_session, a).images} == {"left", "right"}
+
+
+@pytest.mark.unit
+def test_a_sequence_edit_of_an_image_of_a_published_record_stays_allowed(client, db_session, published):
+    vol, (a, b), row, fake = published
+    img = next(i for i in a.images if i.role == "left")
+    resp = _as(client, "admin").patch(f"/records/images/{img.id}", json={"sequence": 7, "role": "left"})
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["admin", "operator"])
+def test_no_role_can_upload_an_image_to_a_published_record(client, db_session, published, role):
+    from app.core.published_records import PUBLISHED_UPLOAD_DETAIL
+    from tests.unit.test_fisqua_outbox import _take_back
+    vol, (a, b), row, fake = published
+    _take_back(client, vol.col)
+    for side in (None, "left", "right"):
+        params = {} if side is None else {"role": side}
+        resp = _as(client, role).post(f"/records/{a.id}/images", params=params,
+                                      files={"file": ("p.jpg", _jpeg_bytes(), "image/jpeg")})
+        assert resp.status_code == 409 and resp.json()["detail"] == PUBLISHED_UPLOAD_DETAIL, resp.text
+    assert len(_refresh(db_session, a).images) == 2
+
+
+@pytest.mark.unit
+def test_an_upload_to_a_record_added_after_publication_is_not_refused_as_published(client, db_session, published):
+    from app.core.published_records import PUBLISHED_UPLOAD_DETAIL
+    vol, (a, b), row, fake = published
+    c = vol.record(status="captured", upload=False)
+    resp = _as(client, "operator").post(f"/records/{c.id}/images",
+                                        files={"file": ("p.jpg", _jpeg_bytes(), "image/jpeg")})
+    assert resp.json().get("detail") != PUBLISHED_UPLOAD_DETAIL, resp.text
+
+
+@pytest.mark.unit
+def test_the_pages_of_a_published_volume_cannot_be_exchanged(client, db_session, published):
+    from app.core.published_records import PUBLISHED_EXCHANGE_CODE, PUBLISHED_EXCHANGE_MESSAGE
+    from tests.unit.test_fisqua_outbox import _take_back
+    vol, (a, b), row, fake = published
+    expected = {"code": PUBLISHED_EXCHANGE_CODE, "message": PUBLISHED_EXCHANGE_MESSAGE}
+    # In review: the published refusal comes first.
+    resp = _as(client, "admin").post(f"/volumes/{vol.col.id}/exchange-pages")
+    assert resp.status_code == 409 and resp.json()["detail"] == expected, resp.text
+    _take_back(client, vol.col)
+    plan = _as(client, "admin").get(f"/volumes/{vol.col.id}/exchange-pages")
+    assert plan.status_code == 200 and plan.json()["refusal"] == expected, plan.text
+    resp = _as(client, "admin").post(f"/volumes/{vol.col.id}/exchange-pages")
+    assert resp.status_code == 409 and resp.json()["detail"] == expected, resp.text
+    db_session.expire_all()
+    left = next(i for i in _refresh(db_session, a).images if i.capture_id and i.role == "left")
+    assert left is not None
+
+
+@pytest.mark.unit
+def test_a_volume_never_published_is_exchanged_as_before(client, db_session, handed):
+    from tests.unit.test_fisqua_outbox import _take_back
+    vol, (a, b), row, fake = handed
+    _take_back(client, vol.col)
+    plan = _as(client, "admin").get(f"/volumes/{vol.col.id}/exchange-pages")
+    assert plan.status_code == 200 and plan.json()["refusal"] is None, plan.text
+
+
+# ---------------------------------------------------------------------------
+# Round 5: marking a page missing on a published record
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["admin", "operator"])
+def test_no_role_can_mark_a_page_of_a_published_record_missing(client, db_session, published, role):
+    from app.core.published_records import PUBLISHED_MISSING_PAGE_DETAIL
+    from tests.unit.test_fisqua_outbox import _take_back
+    vol, (a, b), row, fake = published
+    for step in ("in review", "taken back"):
+        if step == "taken back":
+            _take_back(client, vol.col)
+        resp = _as(client, role).post(f"/records/{a.id}/missing-page", json={"side": "left"})
+        assert resp.status_code == 409 and resp.json()["detail"] == PUBLISHED_MISSING_PAGE_DETAIL, (step, resp.text)
+    rec = _refresh(db_session, a)
+    assert rec.missing_side is None
+    assert sorted(i.role for i in rec.images if i.is_current) == ["left", "right"]
+
+
+@pytest.mark.unit
+def test_a_page_of_a_record_added_after_publication_can_be_marked_missing(client, db_session, published):
+    vol, (a, b), row, fake = published
+    c = vol.record(status="captured", upload=False)
+    resp = _as(client, "operator").post(f"/records/{c.id}/missing-page", json={"side": "left"})
+    assert resp.status_code == 200, resp.text
+    assert _refresh(db_session, c).missing_side == "left"

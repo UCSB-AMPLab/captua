@@ -111,6 +111,8 @@ export const offsiteDelivery: typeof offsiteDeliveryEs = {
 	pgx_manifest_none:
 		'This volume has no capture manifest of its own, so Captua added no note of the exchange to it.',
 	pgx_err_title: 'Captua cannot exchange the pages',
+	pgx_err_published:
+		"Fisqua has published this volume, so Captua cannot exchange the volume's pages. To change a record's pages, capture that record again.",
 	pgx_err_in_review:
 		'This volume is in review. First withdraw it with "Withdraw from review", then exchange its pages and send it for review again.',
 	pgx_err_capture_running: 'The cameras are in use. Try again after the capture.',
