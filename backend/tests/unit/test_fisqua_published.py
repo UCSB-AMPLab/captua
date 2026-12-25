@@ -296,6 +296,81 @@ def test_published_for_a_manifest_the_unit_did_not_send_last_is_not_recorded(
     assert _status_row(db_session, cid).published_manifest_id is None
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("state", ["retakes_requested", "registered", "in_capture_qc", "review_pending", "published"])
+def test_the_last_published_manifest_is_recorded_in_any_state(
+        client, db_session, override_projects_root, fisqua, state):
+    """§9.3 publishedManifestId: the unit learns of a publication it never saw as a state."""
+    [(ref, cid, mid)] = _sent(db_session, override_projects_root, 1)
+    entry = {**_entry(ref, mid, state=state), "publishedManifestId": mid}
+    _poll(db_session, FakeTransport(statuses=[_status(entry)]), T0)
+    st = _status_row(db_session, cid)
+    assert (st.status, st.published_manifest_id) == (state, mid)
+    # An answer without the field does not clear it.
+    _poll(db_session, FakeTransport(statuses=[_status(_entry(ref, mid, state="in_capture_qc"))]), T0 + HOUR)
+    assert _status_row(db_session, cid).published_manifest_id == mid
+
+
+@pytest.mark.unit
+def test_the_last_published_manifest_may_be_an_earlier_one_than_the_current(
+        client, db_session, override_projects_root, fisqua):
+    from app.core.fisqua_outbox import _now
+    from app.models.fisqua import FisquaOutbox
+    [(ref, cid, older)] = _sent(db_session, override_projects_root, 1)
+    newer = str(uuid.uuid4())
+    db_session.add(FisquaOutbox(volume_id=cid, manifest_id=newer, stem="s", state="delivered", attempts=1,
+                                delivered_at=_now(), created_at=_now()))
+    db_session.commit()
+    entry = {**_entry(ref, newer, state="in_capture_qc"), "publishedManifestId": older}
+    _poll(db_session, FakeTransport(statuses=[_status(entry)]), T0)
+    st = _status_row(db_session, cid)
+    assert (st.manifest_id, st.published_manifest_id) == (newer, older)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["unknown-id", "other-volume", "", None, 7, ["x"], {"id": "x"}, "x" * 300, "a\x00b"])
+def test_a_published_manifest_the_unit_did_not_send_for_the_volume_is_ignored(
+        client, db_session, override_projects_root, fisqua, value):
+    [(ref, cid, mid), (_ref2, _cid2, other)] = _sent(db_session, override_projects_root, 2)
+    value = other if value == "other-volume" else value
+    _poll(db_session, FakeTransport(statuses=[_status(_entry(ref, mid, state="published"))]), T0)
+    entry = {**_entry(ref, mid, state="retakes_requested"), "publishedManifestId": value}
+    result = _poll(db_session, FakeTransport(statuses=[_status(entry)]), T0 + HOUR)
+    assert result["status"] == "done"
+    st = _status_row(db_session, cid)
+    assert (st.status, st.published_manifest_id) == ("retakes_requested", mid)
+
+
+@pytest.mark.unit
+def test_a_refused_manifest_named_as_published_is_ignored(client, db_session, override_projects_root, fisqua):
+    from app.core.fisqua_outbox import _now
+    from app.models.fisqua import FisquaOutbox
+    [(ref, cid, mid)] = _sent(db_session, override_projects_root, 1)
+    refused = str(uuid.uuid4())
+    db_session.add(FisquaOutbox(volume_id=cid, manifest_id=refused, stem="s", state="refused", refusal="fisqua",
+                                attempts=1, created_at=_now()))
+    db_session.commit()
+    for named, recorded in ((refused, None), (mid, mid), (refused, mid)):
+        entry = {**_entry(ref, mid, state="retakes_requested"), "publishedManifestId": named}
+        _poll(db_session, FakeTransport(statuses=[_status(entry)]), T0)
+        assert _status_row(db_session, cid).published_manifest_id == recorded
+
+
+@pytest.mark.unit
+def test_a_retake_on_a_publication_the_unit_never_saw_leaves_the_record_protected(client, db_session, handed):
+    """Published and reopened between two polls: the rejected record cannot be deleted, and can be captured again."""
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_reject(a), _approve(b)], decisions_id="d-retake")
+    fake.status["publishedManifestId"] = row.manifest_id
+    assert _poll(db_session, _transport(fake), T0)["decisions_applied"] == 1
+    assert _refresh(db_session, a).status == "rejected"
+    for role in ("operator", "admin"):
+        for rec in (a, b):
+            assert _as(client, role).delete(f"/records/{rec.id}").status_code == 409
+    from app.core.published_records import published_record_ids
+    assert published_record_ids(db_session, vol.col.id) == [a.id, b.id]
+
+
 # ---------------------------------------------------------------------------
 # Protecting published records
 # ---------------------------------------------------------------------------

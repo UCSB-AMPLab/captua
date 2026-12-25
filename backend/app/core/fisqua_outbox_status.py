@@ -21,6 +21,7 @@ Version: 0.5.0
 
 import logging
 import threading
+import uuid
 from datetime import datetime
 from typing import Any, Optional
 
@@ -321,9 +322,11 @@ def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: dateti
     """Keep Fisqua's answer for one volume of the batch; note a decisions set it offers; recover a lost answer.
 
     An entry for a reference not asked for in this batch is ignored. True
-    when the entry was kept. `published` for the volume's newest sent
-    manifest records that manifest (fisqua_status.published_manifest_id) in
-    the same commit as the state.
+    when the entry was kept. The published manifest the entry gives
+    (_published_manifest) is recorded (fisqua_status.published_manifest_id)
+    in the same commit as the state, and so before the decisions set the
+    entry offers is read: a retake never rejects a published record the unit
+    does not yet protect.
     """
     ref = entry.get(fc.F_REF)
     if ref not in wanted or ref not in chunk:
@@ -333,8 +336,7 @@ def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: dateti
     manifest_id = manifest_id if isinstance(manifest_id, str) else None
     state = entry.get(fc.F_STATE)
     problems = entry.get(fc.F_PROBLEMS)
-    published = (manifest_id if state == fc.STATE_PUBLISHED and manifest_id is not None
-                 and manifest_id == sent_manifest_id else None)
+    published = _published_manifest(db, cid, entry, sent_manifest_id)
     if _keep_status(db, cid, manifest_id, state if isinstance(state, str) else None,
                     _parse_time(entry.get(fc.F_ENTERED_AT)),
                     problems if problems else None, now, published_manifest_id=published):
@@ -352,6 +354,43 @@ def _keep_entry(db: Session, entry: dict, chunk: list, wanted: dict, now: dateti
     if manifest_id is not None and state != fc.STATE_REFUSED and _recover_lost_answer(db, cid, manifest_id,
                                                                                       entry, now):
         result["recovered"] += 1
+    return True
+
+
+def _published_manifest(db: Session, volume_id: int, entry: dict, sent_manifest_id: str) -> Optional[str]:
+    """The manifest the entry says Fisqua published last, or None when it gives none the unit sent for the volume.
+
+    `publishedManifestId` (contract §9.3) in any state, so a volume
+    published and reopened between two polls is known as published; an id
+    the unit did not send for the volume, or that Fisqua refused, is ignored. Otherwise `published`
+    for the volume's newest sent manifest, as a Fisqua older than the field
+    answers.
+    """
+    from app.models.fisqua import FisquaOutbox
+
+    named = entry.get(fc.F_PUBLISHED_MANIFEST_ID)
+    if _is_uuid(named):
+        sent = (db.query(FisquaOutbox.id)
+                .filter(FisquaOutbox.volume_id == volume_id, FisquaOutbox.manifest_id == named,
+                        FisquaOutbox.attempts > 0, FisquaOutbox.state != "refused")
+                .first())
+        if sent is not None:
+            return named
+        logger.warning("Fisqua names a published manifest of volume %s that this unit did not deliver; ignored",
+                       volume_id)
+    if entry.get(fc.F_STATE) == fc.STATE_PUBLISHED and entry.get(fc.F_MANIFEST_ID) == sent_manifest_id:
+        return sent_manifest_id
+    return None
+
+
+def _is_uuid(value: Any) -> bool:
+    """Whether `value` is a manifest id as the unit writes them: a UUID in its 36-character form."""
+    if not isinstance(value, str) or len(value) != 36:
+        return False
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
     return True
 
 

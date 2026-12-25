@@ -133,6 +133,11 @@ STATE_REFUSED = "refused"
 F_DECISIONS_ID = "decisionsId"
 F_DECIDED_AT = "decidedAt"
 
+# In a status entry, in every state once Fisqua has published the volume
+# (§9.3): the id of the manifest its latest publication came from. Absent on
+# a volume never published, and from a Fisqua older than the field.
+F_PUBLISHED_MANIFEST_ID = "publishedManifestId"
+
 # GET, with the volume's reference code quoted into the path.
 DECISIONS_PATH = "/api/capture/v1/volumes/{ref}/decisions"
 
