@@ -210,7 +210,7 @@ describe('the quick scan screen for the account', () => {
 			.toBeVisible();
 		expect(screen.getByRole('menuitem', { name: en.config_shutdown_label }).query()).toBeNull();
 		expect(screen.getByRole('menuitem', { name: en.config_reboot_label }).query()).toBeNull();
-		expect(screen.getByRole('menuitem', { name: en.tour_take }).query()).toBeNull();
+		expect(screen.getByRole('menuitem', { name: en.nav_help }).query()).toBeNull();
 		await expect.poll(() => recorded.to('GET /system/unit').length).toBe(1);
 		expect(recorded.refused).toEqual([]);
 	});

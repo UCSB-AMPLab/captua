@@ -43,13 +43,7 @@ async function mount(role: UserRole) {
 	return screen;
 }
 
-const ENTRIES = [
-	'Hacer el recorrido',
-	'Cambiar contraseña',
-	'Apagar el equipo',
-	'Reiniciar el equipo',
-	'Salir'
-];
+const ENTRIES = ['Ayuda', 'Cambiar contraseña', 'Apagar el equipo', 'Reiniciar el equipo', 'Salir'];
 
 beforeEach(() => locale.set('es'));
 afterEach(() => {
@@ -84,7 +78,7 @@ describe('dashboard sidebar account menu', () => {
 	it('keeps Help and Salir out of the footer', async () => {
 		const screen = await mount('operator');
 		const footer = screen.container.querySelector('.s-footer')!;
-		expect(footer.textContent).not.toContain('Hacer el recorrido');
+		expect(footer.textContent).not.toContain('Ayuda');
 		expect(footer.textContent).not.toContain('Salir');
 		expect(footer.textContent).toContain('Reportar un problema');
 	});

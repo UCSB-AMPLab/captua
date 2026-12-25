@@ -72,12 +72,12 @@ afterEach(() => {
 
 describe('the first-time dialog', () => {
 	it('starts the overview tour on "Take the tour", and is not shown again', async () => {
-		put('camaras', 'menu-cuenta');
+		put('camaras', 'ayuda');
 		render(GuidedTour);
 		tour.offerIfFirstTime(3);
 		await heading(en.tour_invite_title).toBeVisible();
 		expect(box()).toBeNull();
-		await page.getByRole('button', { name: en.tour_take }).click();
+		await page.getByRole('button', { name: en.tour_invite_accept }).click();
 		await heading(en.tour_cameras_title).toBeVisible();
 		tour.stop();
 		tour.offerIfFirstTime(3);
@@ -137,12 +137,12 @@ describe('the steps', () => {
 	});
 
 	it('go back and forth with the arrow keys', async () => {
-		put('camaras', 'menu-cuenta');
+		put('camaras', 'ayuda');
 		render(GuidedTour);
 		tour.start('overview');
 		await heading(en.tour_cameras_title).toBeVisible();
 		await userEvent.keyboard('{ArrowRight}');
-		await heading(en.tour_again_title).toBeVisible();
+		await heading(en.tour_help_title).toBeVisible();
 		await userEvent.keyboard('{ArrowLeft}');
 		await heading(en.tour_cameras_title).toBeVisible();
 	});
