@@ -93,7 +93,7 @@
 			currentUser = s.user;
 			if (!s.user && !isValidatingSession) goto('/login');
 			// First sign-in for this account: a dialog offers the tours (NEH-95).
-			// Its answer is stored, so it is asked once; Help opens a tour at any
+			// Its answer is stored, so it is asked once; the account menu opens a tour at any
 			// time.
 			// The testing account is shared and has no tour (NEH-391).
 			// Nor has a quick-scan-only account, which leaves this layout (NEH-354).
@@ -577,7 +577,7 @@
 
 			<div class="s-footer s-routes-layout">
 				<!-- On a tall screen the footer has three rows: Report a problem, the
-			     network status (NEH-253) and the account menu, which holds Help,
+			     network status (NEH-253) and the account menu, which holds the tour,
 			     shut down, restart and sign out (NEH-189) and opens upward over
 			     the content area. On a short screen (max-height 520px, as on the
 			     unit's 800x480 screen) the expanded sidebar puts the network
@@ -598,7 +598,7 @@
 						{#if expanded}
 							<button
 								class="user-row s-routes-layout"
-								data-tour="ayuda"
+								data-tour="menu-cuenta"
 								aria-haspopup="menu"
 								aria-expanded={open}
 								onclick={toggle}
@@ -631,7 +631,7 @@
 							{/if}
 							<button
 								class="user-av-sm s-routes-layout"
-								data-tour="ayuda"
+								data-tour="menu-cuenta"
 								aria-haspopup="menu"
 								aria-expanded={open}
 								aria-label={$m.tb_current_user}

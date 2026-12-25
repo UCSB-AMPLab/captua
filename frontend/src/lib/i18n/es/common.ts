@@ -104,7 +104,6 @@ export const common = {
 	// ── First-run guided tour (NEH-95) ────────────────────────────────────────
 	// Tú, like the rest of the interface. The step texts name controls as the
 	// operator sees them: several are icons without a visible label.
-	nav_help: 'Ayuda',
 	tour_aria: 'Recorrido guiado',
 	tour_skip: 'Saltar el recorrido',
 	tour_next: 'Siguiente',
@@ -112,9 +111,9 @@ export const common = {
 	tour_finish: 'Terminar',
 	tour_invite_title: '¿Es tu primera vez en Captua?',
 	tour_invite_body:
-		'Haz un recorrido corto por las pantallas principales. También puedes hacerlo después, desde Ayuda, en el menú de tu cuenta.',
+		'Haz un recorrido corto por las pantallas principales. También puedes hacerlo después, desde el menú de tu cuenta.',
 	tour_invite_decline: 'Ahora no',
-	tour_invite_accept: 'Hacer el recorrido',
+	tour_take: 'Hacer el recorrido',
 	tour_cameras_title: 'Cámaras',
 	tour_cameras_body: 'Antes de empezar, verifica aquí que las dos cámaras estén conectadas.',
 	tour_projects_title: 'Proyectos',
@@ -125,9 +124,9 @@ export const common = {
 		'Cada libro, caja o legajo es un volumen. Abre Volúmenes para crear o elegir uno.',
 	tour_queue_title: 'Cola',
 	tour_queue_body: 'Los volúmenes por capturar vienen de Fisqua. Abre Cola para elegir uno.',
-	tour_help_title: 'Ayuda',
-	tour_help_body:
-		'En cualquier pantalla, presiona tu nombre o tus iniciales y elige Ayuda para repetir el recorrido de esa pantalla.',
+	tour_again_title: 'Repetir el recorrido',
+	tour_again_body:
+		'En cualquier pantalla, presiona tu nombre o tus iniciales y elige "Hacer el recorrido".',
 	tour_pictures_title: 'Las dos páginas',
 	tour_pictures_body:
 		'Cada imagen viene de una cámara. Verifica que la página se vea completa y al derecho.',

@@ -102,7 +102,6 @@ export const common: typeof commonEs = {
 	nav_retakes_count: (n: number) =>
 		n === 1 ? '1 record to retake' : `${formatCount(n, 'en')} records to retake`,
 	// ── First-run guided tour (NEH-95) ────────────────────────────────────────
-	nav_help: 'Help',
 	tour_aria: 'Guided tour',
 	tour_skip: 'Skip the tour',
 	tour_next: 'Next',
@@ -110,9 +109,9 @@ export const common: typeof commonEs = {
 	tour_finish: 'Finish',
 	tour_invite_title: 'First time using Captua?',
 	tour_invite_body:
-		'Take a short tour of the main screens. You can also take it later, from Help in your account menu.',
+		'Take a short tour of the main screens. You can also take it later, from your account menu.',
 	tour_invite_decline: 'Not now',
-	tour_invite_accept: 'Take the tour',
+	tour_take: 'Take the tour',
 	tour_cameras_title: 'Cameras',
 	tour_cameras_body: 'Check here that both cameras are connected before you start.',
 	tour_projects_title: 'Projects',
@@ -121,9 +120,8 @@ export const common: typeof commonEs = {
 	tour_volumes_body: 'Each book, box or bundle is a volume. Open Volumes to create or choose one.',
 	tour_queue_title: 'Queue',
 	tour_queue_body: 'The volumes to capture come from Fisqua. Open Queue to choose one.',
-	tour_help_title: 'Help',
-	tour_help_body:
-		'Press your name or initials and choose Help on any screen to see its tour again.',
+	tour_again_title: 'Take the tour again',
+	tour_again_body: 'On any screen, press your name or initials and choose Take the tour.',
 	tour_pictures_title: 'The two pages',
 	tour_pictures_body:
 		'Each picture comes from one camera. Check that the whole page is in view and the right way up.',

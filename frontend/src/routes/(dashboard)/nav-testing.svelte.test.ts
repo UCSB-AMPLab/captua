@@ -147,7 +147,7 @@ describe('dashboard layout for the testing role', () => {
 		expect(screen.container.querySelector('.backup-pill')).toBeNull();
 	});
 
-	it('does not offer the guided tour on the first sign-in, and the account menu has no Help entry', async () => {
+	it('does not offer the guided tour on the first sign-in, and the account menu has no entry for it', async () => {
 		signIn();
 		const screen = render(Layout, { children });
 		await expect.element(screen.getByText('protected content')).toBeVisible();
@@ -155,12 +155,12 @@ describe('dashboard layout for the testing role', () => {
 		expect(get(tour)).toMatchObject({ active: false, offeredTo: null });
 		(screen.container.querySelector('.user-row') as HTMLElement).click();
 		await expect.element(screen.getByRole('menuitem', { name: /shut down/i })).toBeVisible();
-		expect(screen.getByRole('menuitem', { name: 'Help' }).elements()).toHaveLength(0);
+		expect(screen.getByRole('menuitem', { name: 'Take the tour' }).elements()).toHaveLength(0);
 	});
 });
 
 describe('dashboard layout for the operator, unchanged', () => {
-	it('polls the catalogue backup, shows the indicator, offers the tour and has Help', async () => {
+	it('polls the catalogue backup, shows the indicator, offers the tour and has it in the account menu', async () => {
 		const user = { id: 5, username: 'op', email: null, role: 'operator', is_active: true };
 		authStore.setSession(user as never);
 		const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -173,7 +173,7 @@ describe('dashboard layout for the operator, unchanged', () => {
 		await expect.poll(() => get(tour).offeredTo).toBe(5);
 		expect(get(tour).active).toBe(false);
 		(screen.container.querySelector('.user-row') as HTMLElement).click();
-		await expect.element(screen.getByRole('menuitem', { name: 'Help' })).toBeVisible();
+		await expect.element(screen.getByRole('menuitem', { name: 'Take the tour' })).toBeVisible();
 		expect(screen.container.querySelector('.testing-badge')).toBeNull();
 	});
 });

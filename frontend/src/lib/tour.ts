@@ -5,7 +5,7 @@
 // On the first sign-in a dialog offers them (`offerIfFirstTime`). Accepted,
 // the overview's tour starts at once, and the capture and volume tours start
 // the first time each of those screens is opened. Declined, none starts by
-// itself. Help opens the tour of the current screen at any time.
+// itself. Take the tour, in the account menu, opens the current screen's.
 //
 // Every step points at a control of the screen it belongs to. A step whose
 // control is not on the page (Send for review in an empty volume) is left out
@@ -33,7 +33,7 @@ export type TourScreen = 'overview' | 'capture' | 'volume';
 export type TourLesson =
 	| 'cameras'
 	| 'work'
-	| 'help'
+	| 'again'
 	| 'pictures'
 	| 'check'
 	| 'shoot'
@@ -118,7 +118,7 @@ export function tourSteps(
 	return [
 		{ lesson: 'cameras', id: 'tour_cameras', target: 'camaras', side: 'bottom' },
 		workStep(state, role),
-		{ lesson: 'help', id: 'tour_help', target: 'ayuda', side: 'right' }
+		{ lesson: 'again', id: 'tour_again', target: 'menu-cuenta', side: 'right' }
 	];
 }
 

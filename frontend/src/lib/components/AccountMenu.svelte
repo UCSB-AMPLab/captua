@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The account menu: Help, shut down, restart, sign out (NEH-189, NEH-95).
+	// The account menu: Take the tour, shut down, restart, sign out (NEH-189, NEH-95).
 	// The avatar in the capture and volume top bars (UserMenu) and the user row
 	// in the dashboard sidebar both open it, so the entries, the closing rules
 	// and the power confirmation exist once and the two menus cannot differ.
@@ -9,7 +9,7 @@
 	// no hover and no keyboard, so a tap outside is the real way out; Escape is
 	// for a desktop keyboard, and it returns focus to the trigger.
 	//
-	// The testing account has no tour (NEH-391), so it gets no Help entry.
+	// The testing account has no tour (NEH-391), so it gets no entry for it.
 	// Nor has a quick-scan-only account (NEH-354), whose screen the tour does
 	// not cover; it has no Shut down or Restart either (hasPowerControl): a
 	// visitor does not stop the unit while someone else may be capturing.
@@ -156,10 +156,9 @@
 						aria-hidden="true"
 					>
 						<circle class="s-account-menu" cx="12" cy="12" r="10" />
-						<path class="s-account-menu" d="M9.09 9a3 3 0 1 1 5.83 1c0 2-3 3-3 3" />
-						<line class="s-account-menu" x1="12" y1="17" x2="12.01" y2="17" />
+						<polygon class="s-account-menu" points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88" />
 					</svg>
-					<span class="s-account-menu">{$m.nav_help}</span>
+					<span class="s-account-menu">{$m.tour_take}</span>
 				</button>
 
 				<div class="menu-sep s-account-menu"></div>

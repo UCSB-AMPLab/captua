@@ -28,7 +28,7 @@
 				>{$m.tour_invite_decline}</button
 			>
 			<button class="btn btn-primary s-tour-invite" data-autofocus onclick={tour.accept}
-				>{$m.tour_invite_accept}</button
+				>{$m.tour_take}</button
 			>
 		</div>
 	</div>
