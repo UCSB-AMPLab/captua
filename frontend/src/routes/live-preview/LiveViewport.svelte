@@ -645,6 +645,7 @@
 
 			<div
 				class="camera-feeds-wrapper s-routes-live-preview-live-viewport"
+				data-tour="imagenes-camaras"
 				style="transform: scale({zoom})"
 			>
 				<LiveViewportPane
@@ -822,6 +823,7 @@
 				<section class="capture-tools-group s-routes-live-preview-live-viewport">
 					<button
 						class="capture-tool s-routes-live-preview-live-viewport"
+						data-tour="revisar-camaras"
 						onclick={onCameraCheck}
 						disabled={camerasBusy}>{$m.camcheck_open}</button
 					>
@@ -856,6 +858,7 @@
 			{#if !setupView}
 				<button
 					class="capture-btn s-routes-live-preview-live-viewport"
+					data-tour="boton-captura"
 					bind:this={capture.captureBtn}
 					class:capturing={capture.isCapturing}
 					onclick={capture.handleCapture}

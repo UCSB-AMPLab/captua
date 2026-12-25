@@ -697,7 +697,10 @@
 			/>
 		{/if}
 
-		<div class="center-column s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+		<div
+			class="center-column s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			data-tour={records.length > 0 ? 'paginas' : undefined}
+		>
 			{#if isLoading}
 				<div class="loading-state s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 					<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>

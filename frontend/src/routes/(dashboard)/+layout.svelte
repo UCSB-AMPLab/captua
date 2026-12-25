@@ -92,14 +92,13 @@
 		const unsub = authStore.subscribe((s) => {
 			currentUser = s.user;
 			if (!s.user && !isValidatingSession) goto('/login');
-			// First sign-in for this account: offer the tour (NEH-95). The flag is
-			// stored when the tour opens, not when it ends — someone who closes it
-			// straight away does not want it on every start, and the help button
-			// reopens it whenever they want.
+			// First sign-in for this account: a dialog offers the tours (NEH-95).
+			// Its answer is stored, so it is asked once; Help opens a tour at any
+			// time.
 			// The testing account is shared and has no tour (NEH-391).
 			// Nor has a quick-scan-only account, which leaves this layout (NEH-354).
 			if (s.user && !inTestingSpace(s.user.role) && !quickScanOnly(s.user.role))
-				tour.startIfFirstTime(s.user.id);
+				tour.offerIfFirstTime(s.user.id);
 		});
 
 		// Validation on mount: a user saved in localStorage does not guarantee
@@ -422,7 +421,7 @@
 							class="s-item s-routes-layout"
 							class:active={isActive(item.path)}
 							class:is-retake={item.id === 'retakes' && !!item.badge}
-							data-tour={item.id === 'queue' ? 'cola' : undefined}
+							data-tour={`menu-${item.id}`}
 							title={!expanded ? $m[item.labelKey] : undefined}
 						>
 							{#if isActive(item.path)}
@@ -599,6 +598,7 @@
 						{#if expanded}
 							<button
 								class="user-row s-routes-layout"
+								data-tour="ayuda"
 								aria-haspopup="menu"
 								aria-expanded={open}
 								onclick={toggle}
@@ -631,6 +631,7 @@
 							{/if}
 							<button
 								class="user-av-sm s-routes-layout"
+								data-tour="ayuda"
 								aria-haspopup="menu"
 								aria-expanded={open}
 								aria-label={$m.tb_current_user}

@@ -74,6 +74,8 @@ describe('storage-keys', () => {
 
 	it('derives the per-user tour key', () => {
 		expect(STORAGE_KEYS.tourSeen(7)).toBe('captua_tour_visto:7');
+		expect(STORAGE_KEYS.tourAccepted(7)).toBe('captua_tour_accepted:7');
+		expect(STORAGE_KEYS.tourScreenSeen(7, 'capture')).toBe('captua_tour_shown:capture:7');
 		store['captua_tour_visto:7'] = '2026-10-01T00:00:00Z';
 		expect(readStored(STORAGE_KEYS.tourSeen(7))).toBe('2026-10-01T00:00:00Z');
 	});

@@ -83,6 +83,7 @@
 		{#if onCheckCameras}
 			<button
 				class="btn-review is-quiet s-routes-live-preview-top-bar"
+				data-tour="revisar-camaras"
 				onclick={onCheckCameras}
 				disabled={checkCamerasDisabled}
 				aria-label={$m.camcheck_open}
@@ -102,6 +103,7 @@
 		{#if onGoToReview}
 			<button
 				class="btn-review s-routes-live-preview-top-bar"
+				data-tour="ir-a-revisar"
 				onclick={onGoToReview}
 				title={$m.tb_go_to_review_title}
 			>

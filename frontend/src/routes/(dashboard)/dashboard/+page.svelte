@@ -673,6 +673,7 @@
 				{#if canSeeCameras}
 					<section
 						class="cameras s-routes-dashboard-page"
+						data-tour="camaras"
 						aria-labelledby="cameras-title"
 						data-camera-block
 					>

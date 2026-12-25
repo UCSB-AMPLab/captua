@@ -211,9 +211,13 @@ describe('pop-ups register as dialogs while open', () => {
 	});
 
 	it('the guided tour: never counted as a dialog, Escape stops it once', async () => {
+		const target = document.createElement('button');
+		target.dataset.tour = 'camaras';
+		target.textContent = 'x';
+		document.body.append(target);
 		tour.start();
 		render(GuidedTour);
-		await settle();
+		await expect.poll(() => document.querySelector('.tour-box')).not.toBeNull();
 		expect(openDialogCount()).toBe(0);
 
 		const stop = vi.spyOn(tour, 'stop');
@@ -221,5 +225,6 @@ describe('pop-ups register as dialogs while open', () => {
 		await settle();
 		expect(stop).toHaveBeenCalledTimes(1);
 		expect(openDialogCount()).toBe(0);
+		target.remove();
 	});
 });

@@ -1,4 +1,4 @@
-// Version: 0.1.0-beta
+// Version: 0.5.1
 
 import { describe, expect, it } from 'vitest';
 import { placeTourBox } from './tour-position';
@@ -64,7 +64,34 @@ describe('placeTourBox', () => {
 		expect(overlapsTarget(p, nearBottom)).toBe(false);
 	});
 
-	it('keeps the requested side when neither side clears the target', () => {
+	it('leaves the capture button free on every step, on the camera pictures too', () => {
+		const button = { top: 410, left: 370, width: 60, height: 60 };
+		const box = { width: 360, height: 210 };
+		const targets = [
+			{ top: 57, left: 118, width: 564, height: 423 }, // the camera pictures
+			button,
+			{ top: 422, left: 4, width: 74, height: 44 }, // the captured pairs
+			{ top: 5, left: 494, width: 143, height: 44 } // Check cameras
+		];
+		for (const target of targets) {
+			for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+				const p = placeTourBox(target, side, box, VIEW, 12, button);
+				const clear =
+					p.left >= 434 || p.left + box.width <= 366 || p.top >= 474 || p.top + box.height <= 406;
+				expect(clear, JSON.stringify({ target, side, p })).toBe(true);
+			}
+		}
+	});
+
+	it('takes the free corner nearest the control when no side is free', () => {
+		const button = { top: 410, left: 370, width: 60, height: 60 };
+		const pairs = { top: 422, left: 4, width: 74, height: 44 };
+		// Wide enough to reach the capture button from every side of the control.
+		const p = placeTourBox(pairs, 'left', { width: 500, height: 330 }, VIEW, 12, button);
+		expect(p).toEqual({ left: 12, top: 12, side: p.side });
+	});
+
+	it('keeps the requested side when every place covers the target alike', () => {
 		const huge = { top: 0, left: 0, width: 800, height: 480 };
 		const p = placeTourBox(huge, 'left', BOX, VIEW);
 		expect(p.side).toBe('left');

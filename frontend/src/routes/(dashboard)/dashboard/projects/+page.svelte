@@ -297,7 +297,6 @@
 			{#if canCreate && projects.length > 0}
 				<button
 					class="btn-primary s-routes-dashboard-projects-page"
-					data-tour="nuevo-proyecto"
 					onclick={() => (showCreateModal = true)}
 				>
 					<svg

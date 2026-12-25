@@ -860,7 +860,6 @@
 									{#if canReview}
 										<button
 											class="btn-review approve s-routes-dashboard-projects-project-id-volumes-volume-id-left-sidebar"
-											data-tour="aprobar"
 											disabled={!currentRecord ||
 												notReviewable ||
 												currentRecord.status === 'approved' ||

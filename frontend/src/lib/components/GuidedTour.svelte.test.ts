@@ -1,234 +1,218 @@
-// The guided tour's box (NEH-318): the counter and the step shown follow the
-// unit's mode, so that dropping the project step leaves "1 / 5", not a
-// count of six with a step the operator cannot do.
+// The guided tour on the page (NEH-95, NEH-318): the first-time dialog, the
+// steps whose control is there, the tour that opens by itself on a screen's
+// first visit, and stepping aside for an open panel or dialog.
 //
-// Version: 0.3.0
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// Version: 0.5.1
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
-const pageUrl = vi.hoisted(() => ({ href: 'http://localhost/dashboard' }));
+const nav = vi.hoisted(() => ({ go: (_href: string) => {} }));
 vi.mock('$app/stores', async () => {
-	const { readable } = await import('svelte/store');
-	return {
-		page: readable({
-			get url() {
-				return new URL(pageUrl.href);
-			}
-		})
-	};
+	const { writable } = await import('svelte/store');
+	const store = writable({ url: new URL('http://localhost/dashboard') });
+	nav.go = (href) => store.set({ url: new URL(href, 'http://localhost') });
+	return { page: { subscribe: store.subscribe } };
 });
-
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
-import { userEvent } from 'vitest/browser';
-import { volumesApi, systemApi, type VolumeOffsiteState } from '$lib/api';
-import VolumeOffsiteIndicator from './VolumeOffsiteIndicator.svelte';
-import { locale } from '$lib/i18n';
-import { es } from '$lib/i18n/es';
 import { get } from 'svelte/store';
+import { en } from '$lib/i18n/en';
+import { locale } from '$lib/i18n';
 import { tour } from '$lib/tour';
-import { unitState, type UnitState } from '$lib/unit-mode';
-import { authStore, type UserRole } from '$lib/stores/auth';
+import { unitState } from '$lib/unit-mode';
+import { authStore } from '$lib/stores/auth';
 import GuidedTour from './GuidedTour.svelte';
 
-function state(over: Partial<UnitState> = {}): UnitState {
-	return {
-		mode: 'offline',
+const CAPTURE = '/live-preview?projectId=1&volumeId=5';
+const CAPTURE_TARGETS = [
+	'imagenes-camaras',
+	'revisar-camaras',
+	'boton-captura',
+	'pares-capturados',
+	'ir-a-revisar'
+];
+let made: HTMLElement[] = [];
+
+function put(...targets: string[]) {
+	for (const target of targets) {
+		const el = document.createElement('button');
+		el.dataset.tour = target;
+		el.textContent = target;
+		document.body.append(el);
+		made.push(el);
+	}
+	return made[made.length - 1];
+}
+
+const heading = (name: string) => expect.element(page.getByRole('heading', { name, exact: true }));
+const box = () => document.querySelector('.tour-box');
+const settle = () => new Promise((r) => setTimeout(r, 150));
+
+function clearMarks() {
+	for (const key of Object.keys(localStorage))
+		if (key.startsWith('captua_tour')) localStorage.removeItem(key);
+}
+
+beforeEach(() => {
+	locale.set('en');
+	clearMarks();
+	nav.go('/dashboard');
+	authStore.setSession({ id: 3, username: 'op', email: null, role: 'operator', is_active: true });
+});
+
+afterEach(() => {
+	tour.stop();
+	unitState.set(null);
+	authStore.clearSession();
+	clearMarks();
+	made.forEach((el) => el.remove());
+	made = [];
+});
+
+describe('the first-time dialog', () => {
+	it('starts the overview tour on "Take the tour", and is not shown again', async () => {
+		put('camaras', 'ayuda');
+		render(GuidedTour);
+		tour.offerIfFirstTime(3);
+		await heading(en.tour_invite_title).toBeVisible();
+		expect(box()).toBeNull();
+		await page.getByRole('button', { name: en.tour_invite_accept }).click();
+		await heading(en.tour_cameras_title).toBeVisible();
+		tour.stop();
+		tour.offerIfFirstTime(3);
+		expect(get(tour).offeredTo).toBeNull();
+	});
+
+	it.each(['button', 'Escape'])('declined with %s: no tour opens by itself', async (how) => {
+		put(...CAPTURE_TARGETS);
+		render(GuidedTour);
+		tour.offerIfFirstTime(3);
+		await heading(en.tour_invite_title).toBeVisible();
+		if (how === 'Escape') await userEvent.keyboard('{Escape}');
+		else await page.getByRole('button', { name: en.tour_invite_decline }).click();
+		await expect.poll(() => document.querySelector('.ti-card')).toBeNull();
+		nav.go(CAPTURE);
+		await settle();
+		expect(box()).toBeNull();
+		tour.offerIfFirstTime(3);
+		expect(get(tour).offeredTo).toBeNull();
+	});
+
+	it('asks again after a reload without an answer', () => {
+		tour.offerIfFirstTime(3);
+		tour.stop();
+		tour.offerIfFirstTime(3);
+		expect(get(tour).offeredTo).toBe(3);
+	});
+});
+
+describe('the steps', () => {
+	it('are those whose control is on the page, each with its highlight', async () => {
+		put('paginas', 'capturar', 'exportar'); // no Send for review
+		nav.go('/dashboard/projects/1/volumes/5');
+		render(GuidedTour);
+		tour.start('volume');
+		for (const [n, title] of [
+			en.tour_pages_title,
+			en.tour_continue_title,
+			en.tour_export_title
+		].entries()) {
+			await heading(title).toBeVisible();
+			await expect.element(page.getByText(`${n + 1} / 3`)).toBeVisible();
+			expect(document.querySelector('.tour-spot')).not.toBeNull();
+			await page.getByRole('button', { name: n < 2 ? en.tour_next : en.tour_finish }).click();
+		}
+		await expect.poll(box).toBeNull();
+		expect(get(tour).active).toBe(false);
+	});
+
+	it('wait, with nothing shown, until a control appears', async () => {
+		render(GuidedTour);
+		tour.start('overview');
+		await settle();
+		expect(box()).toBeNull();
+		put('camaras');
+		await heading(en.tour_cameras_title).toBeVisible();
+	});
+
+	it('go back and forth with the arrow keys', async () => {
+		put('camaras', 'ayuda');
+		render(GuidedTour);
+		tour.start('overview');
+		await heading(en.tour_cameras_title).toBeVisible();
+		await userEvent.keyboard('{ArrowRight}');
+		await heading(en.tour_help_title).toBeVisible();
+		await userEvent.keyboard('{ArrowLeft}');
+		await heading(en.tour_cameras_title).toBeVisible();
+	});
+});
+
+describe('a screen’s first visit, once the tours were accepted', () => {
+	function accept() {
+		tour.offerIfFirstTime(3);
+		tour.accept();
+	}
+
+	it('opens the capture tour once, and ends the one before', async () => {
+		put('camaras', ...CAPTURE_TARGETS);
+		render(GuidedTour);
+		accept();
+		await heading(en.tour_cameras_title).toBeVisible();
+		nav.go(CAPTURE);
+		await heading(en.tour_pictures_title).toBeVisible();
+		nav.go('/dashboard');
+		await expect.poll(box).toBeNull();
+		nav.go(CAPTURE);
+		await settle();
+		expect(box()).toBeNull();
+	});
+
+	it('leaves the capture screen without a volume alone', async () => {
+		put(...CAPTURE_TARGETS);
+		render(GuidedTour);
+		accept();
+		nav.go('/live-preview');
+		await settle();
+		expect(box()).toBeNull();
+	});
+
+	it('is not used up while a dialog hides the tour', async () => {
+		put(...CAPTURE_TARGETS);
+		const dialog = document.createElement('div');
+		dialog.setAttribute('aria-modal', 'true');
+		document.body.append(dialog);
+		made.push(dialog);
+		render(GuidedTour);
+		accept();
+		nav.go(CAPTURE);
+		await settle();
+		expect(box()).toBeNull();
+		nav.go('/dashboard');
+		await settle();
+		dialog.remove();
+		nav.go(CAPTURE);
+		await heading(en.tour_pictures_title).toBeVisible();
+	});
+});
+
+it('steps aside while the control it points at is open, and comes back', async () => {
+	const line = put('fisqua-estado');
+	unitState.set({
+		mode: 'fisqua',
 		projectsEnabled: false,
 		projectsShown: false,
 		defaultProjectId: null,
 		prerequisites: { backup: [], fisqua: [] },
-		keptVolumes: [],
-		...over
-	};
-}
-
-afterEach(() => {
-	vi.restoreAllMocks();
-	pageUrl.href = 'http://localhost/dashboard';
-	tour.stop();
-	unitState.set(null);
-	authStore.clearSession();
-});
-
-function signIn(role: UserRole) {
-	authStore.setSession({ id: 1, username: role, email: null, role, is_active: true });
-}
-
-describe('GuidedTour', () => {
-	it('shows the six steps while projects are shown', async () => {
-		locale.set('es');
-		unitState.set(state({ projectsEnabled: true, projectsShown: true }));
-		tour.start();
-		render(GuidedTour);
-		await expect.element(page.getByRole('heading', { name: es.tour_s1_title })).toBeInTheDocument();
-		await expect.element(page.getByText('1 / 6')).toBeInTheDocument();
+		keptVolumes: []
 	});
-
-	it('starts at the volume and counts five while projects are hidden', async () => {
-		locale.set('es');
-		unitState.set(state());
-		tour.start();
-		render(GuidedTour);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s2_vol_title }))
-			.toBeInTheDocument();
-		await expect.element(page.getByText(es.tour_s2_vol_where)).toBeInTheDocument();
-		await expect.element(page.getByText('1 / 5')).toBeInTheDocument();
-	});
-
-	it('starts at Cola in Fisqua mode for an operator', async () => {
-		locale.set('es');
-		signIn('operator');
-		unitState.set(state({ mode: 'fisqua' }));
-		tour.start();
-		render(GuidedTour);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s2_fisqua_title }))
-			.toBeInTheDocument();
-		await expect.element(page.getByText('1 / 5')).toBeInTheDocument();
-	});
-
-	it('follows the review, then ends on export, in Fisqua mode for an operator', async () => {
-		locale.set('es');
-		signIn('operator');
-		unitState.set(state({ mode: 'fisqua' }));
-		tour.start();
-		tour.next();
-		render(GuidedTour);
-		await expect.element(page.getByText(es.tour_s3_fisqua_body)).toBeInTheDocument();
-		await expect.element(page.getByText(es.tour_s2_fisqua_where)).toBeInTheDocument();
-		await expect.element(page.getByText('2 / 5')).toBeInTheDocument();
-		tour.goTo(3);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s5_fisqua_title }))
-			.toBeInTheDocument();
-		await expect.element(page.getByText('4 / 5')).toBeInTheDocument();
-		tour.goTo(4);
-		await expect.element(page.getByRole('heading', { name: es.tour_s6_title })).toBeInTheDocument();
-		await expect.element(page.getByText(es.tour_s6_where_vol)).toBeInTheDocument();
-		await expect.element(page.getByText('5 / 5')).toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: es.tour_finish })).toBeInTheDocument();
-	});
-
-	it('starts at Nuevo volumen in Fisqua mode for an administrator', async () => {
-		locale.set('es');
-		signIn('admin');
-		unitState.set(state({ mode: 'fisqua' }));
-		tour.start();
-		render(GuidedTour);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s2_vol_title }))
-			.toBeInTheDocument();
-		await expect.element(page.getByText(es.tour_s2_vol_where)).toBeInTheDocument();
-		await expect.element(page.getByText('1 / 5')).toBeInTheDocument();
-	});
-
-	it('stays on the volume step when the hidden state arrives with the tour open', async () => {
-		locale.set('es');
-		unitState.set(null);
-		tour.start();
-		tour.next();
-		render(GuidedTour);
-		await expect.element(page.getByRole('heading', { name: es.tour_s2_title })).toBeInTheDocument();
-		await expect.element(page.getByText('2 / 6')).toBeInTheDocument();
-		unitState.set(state());
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s2_vol_title }))
-			.toBeInTheDocument();
-		await expect.element(page.getByText(es.tour_s2_vol_where)).toBeInTheDocument();
-		await expect.element(page.getByText('1 / 5')).toBeInTheDocument();
-	});
-});
-
-// The Fisqua line's details panel opens below the line, where the follow
-// step's box would be, and every side of a line at the left of the top bar
-// is taken by the panel or the screen's edge. While the panel is open the
-// tour steps aside, as it does for a dialog, and comes back when it closes.
-describe('GuidedTour on the follow step, with the Fisqua line', () => {
-	const MID = '7f0c1f9e-2b1a-4f3e-9a51-3d1f0a2b9c11';
-	const refused: VolumeOffsiteState = {
-		volume_id: 7,
-		filename_stem: 'co-ahrb-aht-003',
-		uploadable: true,
-		total: 10,
-		verified: 10,
-		pending: 0,
-		refused: 0,
-		last_verified_at: null,
-		received: true,
-		refusals: [],
-		freed_files: 0,
-		freed_bytes: 0,
-		fisqua: {
-			environment: 'production',
-			config_error: null,
-			status: null,
-			outbox: [
-				{
-					manifest_id: MID,
-					stem: 'co-ahrb-aht-003',
-					state: 'refused',
-					created_at: '2026-10-24T14:30:00',
-					attempts: 1,
-					next_attempt_at: null,
-					last_attempt_at: '2026-10-24T14:31:00',
-					last_error: null,
-					refusal: 'fisqua',
-					problems: [{ rule: 'run-started', message: 'x' }],
-					response: null,
-					external_id: null,
-					delivered_at: null
-				}
-			]
-		}
-	} as unknown as VolumeOffsiteState;
-
-	async function onFollowStep() {
-		locale.set('es');
-		pageUrl.href = 'http://localhost/dashboard/projects/4/volumes/7';
-		vi.spyOn(systemApi, 'getCatalogueBackup').mockReturnValue(new Promise(() => {}));
-		vi.spyOn(volumesApi, 'getOffsiteState').mockResolvedValue(refused);
-		signIn('operator');
-		unitState.set(state({ mode: 'fisqua' }));
-		const line = render(VolumeOffsiteIndicator, { volumeId: 7 });
-		await expect.poll(() => line.container.querySelector('button[data-fisqua]')).not.toBeNull();
-		tour.start();
-		tour.goTo(3);
-		render(GuidedTour);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s5_fisqua_title }))
-			.toBeInTheDocument();
-		await expect.poll(() => document.querySelector('.tour-spot')).not.toBeNull();
-		return line.container.querySelector('button[data-fisqua]') as HTMLButtonElement;
-	}
-
-	it('hides the box while the details panel is open, and shows it again when it closes', async () => {
-		const trigger = await onFollowStep();
-		trigger.click();
-		await expect.poll(() => document.querySelector('.fisqua-panel')).not.toBeNull();
-		await expect.poll(() => document.querySelector('.tour-box')).toBeNull();
-		expect(document.querySelector('.tour-spot')).toBeNull();
-		trigger.click();
-		await expect.poll(() => document.querySelector('.fisqua-panel')).toBeNull();
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s5_fisqua_title }))
-			.toBeInTheDocument();
-		expect(get(tour)).toEqual({ active: true, index: 3 });
-	});
-
-	it('leaves Escape to the panel, keeping the tour open', async () => {
-		const trigger = await onFollowStep();
-		trigger.focus();
-		await userEvent.keyboard('{Enter}');
-		await expect.poll(() => document.querySelector('.fisqua-panel')).not.toBeNull();
-		await expect.poll(() => document.querySelector('.tour-box')).toBeNull();
-		await userEvent.keyboard('{Escape}');
-		await expect.poll(() => document.querySelector('.fisqua-panel')).toBeNull();
-		expect(get(tour).active).toBe(true);
-		await expect
-			.element(page.getByRole('heading', { name: es.tour_s5_fisqua_title }))
-			.toBeInTheDocument();
-	});
+	render(GuidedTour);
+	tour.start('volume');
+	await heading(en.tour_follow_title).toBeVisible();
+	line.setAttribute('aria-expanded', 'true');
+	await expect.poll(box).toBeNull();
+	await userEvent.keyboard('{Escape}');
+	expect(get(tour).active).toBe(true);
+	line.setAttribute('aria-expanded', 'false');
+	await heading(en.tour_follow_title).toBeVisible();
 });

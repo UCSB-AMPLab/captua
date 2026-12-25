@@ -638,6 +638,7 @@
 					</div>
 					<button
 						class="film-toggle s-routes-live-preview-page"
+						data-tour="pares-capturados"
 						aria-expanded={film}
 						aria-label={`${screen.records.length} ${$m.lv_film(screen.records.length)}`}
 						onclick={() => (film = !film)}
