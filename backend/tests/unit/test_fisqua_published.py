@@ -22,9 +22,11 @@ import httpx
 import pytest
 
 from tests.unit.test_capture_manifest_export import TENANT, StagedVolume, _as, tenant, vol  # noqa: F401
-from tests.unit.test_fisqua_decisions import Fisqua, _decide, _refresh, _reject, handed  # noqa: F401
-from tests.unit.test_fisqua_http import _transport
-from tests.unit.test_fisqua_outbox import FakeTransport, _entry, _status, fisqua  # noqa: F401
+from tests.unit.test_fisqua_decisions import Fisqua, _approve, _decide, _refresh, _reject, handed  # noqa: F401
+from tests.unit.test_fisqua_http import Server, _ok, _send, _transport
+from tests.unit.test_fisqua_outbox import (  # noqa: F401
+    FakeTransport, _entry, _handover, _rows, _status, _take_back, fisqua,
+)
 
 T0 = datetime(2026, 12, 21, 12, 0, 0)
 TICK = timedelta(minutes=10)
@@ -202,6 +204,52 @@ def test_a_published_volume_with_a_retake_returns_to_the_ten_minute_poll(client,
     assert _refresh(db_session, a).status == "rejected"
     assert vol.stem in volumes_to_poll(db_session)
     assert _poll(db_session, _transport(fake), T0 + HOUR + TICK)["calls"] == 1
+
+
+@pytest.mark.unit
+def test_a_volume_in_review_returns_to_retakes_with_a_new_decisions_set(client, db_session, handed):
+    """Contract 1.12 §9.3: review_pending -> retakes_requested with a new decisionsId, on a volume never published."""
+    vol, (a, b), row, fake = handed
+    _decide(fake, row, [_approve(a), _approve(b)], decisions_id="d-qc")
+    assert fake.status["state"] == "review_pending"
+    assert _poll(db_session, _transport(fake), T0)["decisions_applied"] == 1
+    assert [_refresh(db_session, r).status for r in (a, b)] == ["approved", "approved"]
+
+    _decide(fake, row, [_reject(a), _approve(b)], decisions_id="d-review")
+    assert fake.status["state"] == "retakes_requested"
+    result = _poll(db_session, _transport(fake), T0 + TICK)
+    assert (result["calls"], result["decisions_applied"]) == (1, 1)
+    assert [_refresh(db_session, r).status for r in (a, b)] == ["rejected", "approved"]
+    status = _status_row(db_session, vol.col.id)
+    assert (status.status, status.decisions_id, status.published_manifest_id) == (
+        "retakes_requested", "d-review", None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rule, message", [
+    ("published-opening-missing", "The volume is published with pages this handover lacks: record {}"),
+    ("published-order-changed", "The volume is published with these openings in another order: record {}"),
+])
+def test_a_refusal_over_published_openings_is_kept_and_a_corrected_manifest_is_sent(
+        client, db_session, vol, fisqua, rule, message):
+    """Contract 1.12 §9.2: 422 with either rule is a plain refusal; a corrected manifest goes under a new id."""
+    rec = vol.record(status="captured")
+    _handover(client, vol.col)
+    problem = {"rule": rule, "message": message.format(rec.id), "stem": vol.stem,
+               "referenceCode": vol.col.external_id, "captuaRecordIds": [rec.id]}
+    _send(db_session, Server(httpx.Response(422, json={"problems": [problem]})))
+    [refused] = _rows(db_session, vol.col)
+    assert (refused.state, refused.refusal, refused.problems) == ("refused", "fisqua", [problem])
+    shown = _as(client, "reviewer").get(f"/volumes/{vol.col.id}/offsite").json()["fisqua"]
+    assert shown["config_error"] is None
+    assert shown["outbox"][0]["problems"] == [problem]
+
+    _take_back(client, vol.col)
+    _handover(client, vol.col)
+    _send(db_session, Server(_ok()))
+    rows = _rows(db_session, vol.col)
+    assert sorted(r.state for r in rows) == ["delivered", "refused"]
+    assert len({r.manifest_id for r in rows}) == 2
 
 
 # ---------------------------------------------------------------------------

@@ -200,6 +200,32 @@ describe('volumeFisquaView', () => {
 		]);
 	});
 
+	it.each([
+		[
+			'published-opening-missing',
+			'The volume is published with pages this handover lacks: record 41'
+		],
+		[
+			'published-order-changed',
+			'The volume is published with these openings in another order: records 41, 43'
+		]
+	])("shows Fisqua's %s refusal in its words, which name the records", (rule, message) => {
+		const problems = [{ rule, message, stem: 'v', referenceCode: 'v', captuaRecordIds: [41] }];
+		const view = volumeFisquaView(
+			fisqua({ outbox: [row({ state: 'refused', refusal: 'fisqua', problems, attempts: 1 })] }),
+			NOW,
+			'en',
+			en
+		)!;
+		expect(view.kind).toBe('refused_by_fisqua');
+		expect(view.tone).toBe('attention');
+		expect(view.problemsKind).toBe('problems');
+		expect(view.incident).toBeNull();
+		expect(view.problems).toEqual([
+			{ text: en.fisqua_problem_from_fisqua(message), records: null, fromFisqua: true }
+		]);
+	});
+
 	it("shows Fisqua's object-missing refusal as an incident, with each missing key", () => {
 		const problems = [
 			{
