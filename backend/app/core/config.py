@@ -218,8 +218,7 @@ class Settings(BaseSettings):
     # not final (contract §9.3): the poll asks about it at its first tick
     # after the backend starts and then once this interval has passed, at the
     # next tick.
-    FISQUA_PUBLISHED_POLL_INTERVAL_SECONDS: int = Field(
-        default=3600, validation_alias=_names("FISQUA_PUBLISHED_POLL_INTERVAL"))
+    FISQUA_PUBLISHED_POLL_INTERVAL_SECONDS: int = Field(default=3600, validation_alias=_names("FISQUA_PUBLISHED_POLL_INTERVAL"))
     # Read and write timeout of each call; connecting has ten seconds.
     FISQUA_TIMEOUT_SECONDS: float = Field(default=60.0, validation_alias=_names("FISQUA_TIMEOUT"))
     # On: each image in a capture manifest carries `rotateDeg`, its recorded
