@@ -12,7 +12,7 @@ and no reorder may change their relative order.
 
     python -m pytest tests/unit/test_fisqua_published.py
 
-Version: 0.5.0
+Version: 0.5.1
 """
 
 import uuid

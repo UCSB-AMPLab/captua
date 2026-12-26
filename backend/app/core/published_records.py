@@ -37,7 +37,7 @@ relative order and are not refused.
 
 Tests: python -m pytest tests/unit/test_fisqua_published.py
 
-Version: 0.5.0
+Version: 0.5.1
 """
 
 from typing import List

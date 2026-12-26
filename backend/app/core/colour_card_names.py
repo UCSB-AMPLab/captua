@@ -8,7 +8,7 @@ which imports these names, so its callers are unchanged.
 
 Its tests are in backend/tests/unit/test_colour_card.py.
 
-Version: 0.5.0
+Version: 0.5.1
 """
 import re
 from typing import Optional

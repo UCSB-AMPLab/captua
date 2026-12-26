@@ -6,7 +6,7 @@
 // stops asking when the page is left, when a sign-in starts, on a 4xx, and
 // on an answer of another release.
 //
-// Version: 0.5.0
+// Version: 0.5.1
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';

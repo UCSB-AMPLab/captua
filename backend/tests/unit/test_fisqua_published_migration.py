@@ -7,7 +7,7 @@ status rows.
 
 Run with: python -m pytest tests/unit/test_fisqua_published_migration.py
 
-Version: 0.5.0
+Version: 0.5.1
 """
 
 import importlib.util
