@@ -81,7 +81,7 @@
 	import { getVolumeTopbar } from '$lib/volume-topbar';
 	import { retakeUrl } from '$lib/queue';
 	import { dismissible, trapFocus } from '$lib/dialog';
-	import { excludedRefusalText, fileHoldText } from '$lib/volume-refusals';
+	import { excludedRefusalText, fileHoldText, publishedRefusalText } from '$lib/volume-refusals';
 	import { freedExportText, freedZipText } from '$lib/offsite-free';
 	import { reconcileInspected, selectionAfterLoad } from '$lib/record-selection';
 	import {
@@ -333,7 +333,10 @@
 			// The backend's English text goes to the console only.
 			console.error('[Gallery] Error deleting record:', err);
 			deleteRecordError =
-				fileHoldText(err, $m) ?? excludedRefusalText(err, $m) ?? $m.vol_delete_record_retry;
+				fileHoldText(err, $m) ??
+				publishedRefusalText(err, $m) ??
+				excludedRefusalText(err, $m) ??
+				$m.vol_delete_record_retry;
 		} finally {
 			inspectedRecord = null;
 		}
@@ -694,7 +697,10 @@
 			/>
 		{/if}
 
-		<div class="center-column s-routes-dashboard-projects-project-id-volumes-volume-id-page">
+		<div
+			class="center-column s-routes-dashboard-projects-project-id-volumes-volume-id-page"
+			data-tour={records.length > 0 ? 'paginas' : undefined}
+		>
 			{#if isLoading}
 				<div class="loading-state s-routes-dashboard-projects-project-id-volumes-volume-id-page">
 					<div class="spinner s-routes-dashboard-projects-project-id-volumes-volume-id-page"></div>

@@ -1,6 +1,7 @@
 // The live alignment view's arithmetic (NEH-462): the limits, the aim
-// meter's zones and marker, the aim and turn advice, the cameras in tab
-// order, the status line, and a preview frame that failed.
+// meter's zones and marker, the aim and turn advice, the aim card's arrows
+// (NEH-512), the cameras in tab order, the status line, and a preview frame
+// that failed.
 //
 // Version: 0.5.0
 
@@ -9,6 +10,7 @@ import { en } from './i18n/en';
 import { es } from './i18n/es';
 import {
 	aimMarker,
+	alignmentArrows,
 	aimView,
 	aimZones,
 	cameraOfRole,
@@ -118,6 +120,43 @@ describe('turnAdvice', () => {
 	});
 });
 
+describe('alignmentArrows', () => {
+	const limits = DEFAULT_LIVE_LIMITS;
+	const view = (aim_mm: number, aim_band?: 'good' | 'acceptable' | 'adjust') =>
+		aimView({ read: true, aim_mm, aim_band }, limits);
+
+	it('draws the turn on the drawing when a photograph asks for one, and the aim on the meter', () => {
+		expect(alignmentArrows(view(-9, 'acceptable'), 'toward_front')).toEqual({
+			drawing: 'toward_front',
+			meter: 'toward_back'
+		});
+		expect(alignmentArrows(view(1, 'good'), 'toward_back')).toEqual({
+			drawing: 'toward_back',
+			meter: null
+		});
+	});
+
+	it('draws the aim on the drawing and the meter when there is no turn and the aim is not good', () => {
+		expect(alignmentArrows(view(8.4, 'acceptable'), null)).toEqual({
+			drawing: 'toward_front',
+			meter: 'toward_front'
+		});
+		expect(alignmentArrows(view(-18, 'adjust'), null)).toEqual({
+			drawing: 'toward_back',
+			meter: 'toward_back'
+		});
+	});
+
+	it('draws no arrow when the aim is good and there is no turn, or the card was not read', () => {
+		expect(alignmentArrows(view(2, 'good'), null)).toEqual({ drawing: null, meter: null });
+		expect(alignmentArrows(view(-4), null)).toEqual({ drawing: null, meter: null });
+		expect(alignmentArrows(aimView({ read: false, why: 'no_markers' }, limits), null)).toEqual({
+			drawing: null,
+			meter: null
+		});
+	});
+});
+
 describe('the cameras', () => {
 	it('lists the left camera first: role right is the left camera', () => {
 		expect(LIVE_ROLES).toEqual(['right', 'left']);
@@ -174,35 +213,58 @@ describe('isLiveFrameFailed', () => {
 });
 
 describe('the live messages', () => {
-	it('gives the aim in mm and inches, toward the front or the back, in each language', () => {
+	it('gives the aim in mm and inches, toward you or away from you, in each language', () => {
 		expect(en.align_aim(8.36, 'toward_front')).toBe(
-			'Point the camera 8.4 mm (0.33 in) toward the front: slide it, or turn it on its screw.'
+			'Point the camera 8.4 mm (0.33 in) toward you: slide it, or turn it on its screw.'
 		);
 		expect(en.align_aim(25.4, 'toward_back')).toBe(
-			'Point the camera 25.4 mm (1 in) toward the back: slide it, or turn it on its screw.'
+			'Point the camera 25.4 mm (1 in) away from you: slide it, or turn it on its screw.'
 		);
 		expect(es.align_aim(8.36, 'toward_front')).toBe(
-			'Haz que la cámara apunte 8,4 mm (0,33 in) más hacia el frente: desliza la cámara o gírala sobre el tornillo.'
+			'Apunta la cámara 8,4 mm (0,33 in) más hacia ti: deslízala o gírala sobre el tornillo.'
 		);
 		expect(es.align_aim(12, 'toward_back')).toBe(
-			'Haz que la cámara apunte 12 mm (0,47 in) más hacia el fondo: desliza la cámara o gírala sobre el tornillo.'
+			'Apunta la cámara 12 mm (0,47 in) más lejos de ti: deslízala o gírala sobre el tornillo.'
 		);
 		expect(en.align_aim_ok).toBe('The camera points at the middle of the page');
 	});
 
-	it('words the turn toward the front or the back', () => {
+	it('gives the figure from where the operator stands: positive away from you, negative toward you', () => {
+		expect(en.align_aim_figure(18)).toBe('18 mm farther away from you');
+		expect(en.align_aim_figure(-8.36)).toBe('8.4 mm toward you');
+		expect(en.align_aim_figure(0.01)).toBe('0 mm');
+		expect(es.align_aim_figure(18)).toBe('18 mm más lejos de ti');
+		expect(es.align_aim_figure(-8.36)).toBe('8,4 mm hacia ti');
+		expect(es.align_aim_figure(-0.01)).toBe('0 mm');
+	});
+
+	it('words the turn toward you or away from you', () => {
 		expect(en.align_live_turn('toward_front')).toBe(
-			'Turn the camera on its screw so that it points more toward the front.'
+			'Turn the camera on its screw so that it points more toward you.'
 		);
 		expect(en.align_live_turn('toward_back')).toBe(
-			'Turn the camera on its screw so that it points more toward the back.'
+			'Turn the camera on its screw so that it points farther away from you.'
 		);
 		expect(es.align_live_turn('toward_front')).toBe(
-			'Gira la cámara sobre el tornillo para que apunte más hacia el frente.'
+			'Gira la cámara sobre el tornillo para que apunte más hacia ti.'
 		);
 		expect(es.align_live_turn('toward_back')).toBe(
-			'Gira la cámara sobre el tornillo para que apunte más hacia el fondo.'
+			'Gira la cámara sobre el tornillo para que apunte más lejos de ti.'
 		);
+	});
+
+	it('words the advice from where the operator stands, never by the clock', () => {
+		for (const msgs of [en, es]) {
+			const lines = [
+				msgs.align_aim(3, 'toward_front'),
+				msgs.align_aim(3, 'toward_back'),
+				msgs.align_live_turn('toward_front'),
+				msgs.align_live_turn('toward_back'),
+				msgs.align_aim_figure(9),
+				msgs.align_aim_figure(-9)
+			].join(' ');
+			expect(lines).not.toMatch(/front|back|frente|fondo|clockwise|reloj/i);
+		}
 	});
 
 	it('never names an end by a letter, nor says ahead or behind', () => {

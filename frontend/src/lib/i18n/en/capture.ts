@@ -260,6 +260,19 @@ export const capture: typeof captureEs = {
 		'Captua captured nothing: the storage is nearly full and Captua needs what is left to keep working; free space in Settings › Storage',
 	lv_err_storage_reserve:
 		'Captua captured nothing: the storage is nearly full and Captua needs what is left to keep working; ask an administrator or an operator to free space',
+	cc_recover: 'Skipped · Take photos',
+	cc_recover_hint:
+		'The color card photos were skipped. The ones you take now will be recorded after the pages already captured.',
+	cc_skip_again:
+		'Captua discards the photos from this attempt. The color card photos stay on record as skipped.',
+	lv_guide: 'Help',
+	lv_start_hint: 'Frame the pages and press the white button.',
+	lv_review_hint: 'Check that the pages are legible. When you finish, press "Review".',
+	// Follows the count of captures, in lower case.
+	lv_film: (n: number) => (n === 1 ? 'capture' : 'captures'),
+	lv_screen_zoom: 'Screen zoom',
+	lv_test_focal: 'From the last test capture',
+	lv_optical: 'Lens zoom',
 	lv_capture_btn: 'Capture',
 	lv_zoom_in: 'Zoom in',
 	lv_zoom_out: 'Zoom out',
@@ -551,11 +564,14 @@ export const capture: typeof captureEs = {
 	align_aim_figure: (mm: number) =>
 		Math.abs(mm) < 0.05
 			? '0 mm'
-			: `${formatDecimal(Math.abs(mm), 'en', 1)} mm toward the ${mm > 0 ? 'back' : 'front'}`,
+			: `${formatDecimal(Math.abs(mm), 'en', 1)} mm ${mm > 0 ? 'farther away from you' : 'toward you'}`,
+	// The figure and the advice are worded from the front of the scanner,
+	// where the person stands: toward the front is toward you, toward the
+	// back away from you. The drawing and the meter keep front and back.
 	align_aim: (mm: number, direction: 'toward_front' | 'toward_back') =>
-		`Point the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) toward the ${direction === 'toward_front' ? 'front' : 'back'}: slide it, or turn it on its screw.`,
+		`Point the camera ${formatDecimal(mm, 'en', 1)} mm (${formatDecimal(mm / 25.4, 'en', 2)} in) ${direction === 'toward_front' ? 'toward you' : 'away from you'}: slide it, or turn it on its screw.`,
 	align_live_turn: (direction: 'toward_front' | 'toward_back') =>
-		`Turn the camera on its screw so that it points more toward the ${direction === 'toward_front' ? 'front' : 'back'}.`,
+		`Turn the camera on its screw so that it points ${direction === 'toward_front' ? 'more toward you' : 'farther away from you'}.`,
 	align_live_front: 'front',
 	align_live_back: 'back',
 	align_live_centered: 'centered',

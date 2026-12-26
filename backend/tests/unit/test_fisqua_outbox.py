@@ -43,6 +43,9 @@ def fisqua(monkeypatch, tenant, tmp_path):
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget())
     monkeypatch.setattr(fisqua_outbox_status, "_status_cursor", None)
     monkeypatch.setattr(fisqua_outbox_status, "_decisions_cursor", None)
+    # Each test starts as a new process does, with no round of published volumes asked for.
+    monkeypatch.setattr(fisqua_outbox_status, "_published_round_at", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_published_owed", None)
     return ENV
 
 
@@ -145,8 +148,8 @@ def test_the_amended_volume_states_are_known_and_not_final():
     assert fc.STATES == ("received", "registered", "preparing_review", "in_capture_qc", "retakes_requested",
                          "approved", "queued", "running", "review_pending", "published", "refused",
                          "superseded", "failed", "unknown")
-    assert fc.FINAL_STATES == ("published", "refused", "superseded")
-    for state in ("preparing_review", "in_capture_qc", "approved", "retakes_requested"):
+    assert fc.FINAL_STATES == ("refused", "superseded")
+    for state in ("preparing_review", "in_capture_qc", "approved", "retakes_requested", "published"):
         assert state in fc.STATES and state not in fc.FINAL_STATES
 
 
@@ -907,7 +910,7 @@ def test_the_poll_asks_by_the_reference_the_manifest_carries(client, db_session,
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("final", ["published", "refused", "superseded"])
+@pytest.mark.parametrize("final", ["refused", "superseded"])
 def test_a_final_state_stops_the_poll(client, db_session, vol, fisqua, final):
     vol.record(status="captured")
     _handover(client, vol.col)

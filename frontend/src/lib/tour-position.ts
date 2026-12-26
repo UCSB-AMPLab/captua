@@ -3,11 +3,16 @@
 // The unit's screen is 800x480, so the box often cannot sit on the side a
 // step asks for: clamping it inside the viewport can push it back over the
 // control it is pointing at, which then cannot be seen or tapped. When that
-// happens the opposite side is tried before giving up.
+// happens the other sides and the corners are tried before giving up. The
+// highlighted area can be most of the screen (the camera pictures, the page
+// list); the box then goes over the part of it that hides least.
+//
+// `avoid` is a control the box must leave free whatever the step points at:
+// the capture button.
 //
 // Pure, so that the placement can be tested without a browser.
 //
-// Version: 0.1.0-beta
+// Version: 0.5.1
 
 export type TourSide = 'top' | 'bottom' | 'left' | 'right';
 
@@ -57,24 +62,27 @@ function clamp(
 	};
 }
 
-function overlaps(p: { left: number; top: number }, boxW: number, boxH: number, r: TourRect) {
-	const rl = r.left - SPOT_PAD;
-	const rt = r.top - SPOT_PAD;
-	const rr = r.left + r.width + SPOT_PAD;
-	const rb = r.top + r.height + SPOT_PAD;
-	return p.left < rr && p.left + boxW > rl && p.top < rb && p.top + boxH > rt;
+/** The area, in square pixels, that the box would cover of a control and its ring. */
+function covered(p: { left: number; top: number }, boxW: number, boxH: number, r: TourRect) {
+	const w =
+		Math.min(p.left + boxW, r.left + r.width + SPOT_PAD) - Math.max(p.left, r.left - SPOT_PAD);
+	const h = Math.min(p.top + boxH, r.top + r.height + SPOT_PAD) - Math.max(p.top, r.top - SPOT_PAD);
+	return w > 0 && h > 0 ? w * h : 0;
 }
 
 /**
- * Position of the tour box. Without a target the box sits centred at the
- * bottom, where it still explains the step and says where to go.
+ * Position of the tour box: the first place that leaves the control and
+ * `avoid` free, trying the side the step asks for, the opposite one, the
+ * other two and the screen's corners, nearest first; or else the one that covers least of
+ * `avoid`, then of the control. Without a target it is centred at the bottom.
  */
 export function placeTourBox(
 	rect: TourRect | null,
 	side: TourSide,
 	box: { width: number; height: number },
 	view: { width: number; height: number },
-	gap = 12
+	gap = 12,
+	avoid: TourRect | null = null
 ): TourPlacement {
 	const { width: boxW, height: boxH } = box;
 	const { width: viewW, height: viewH } = view;
@@ -87,14 +95,36 @@ export function placeTourBox(
 		};
 	}
 
-	const first = clamp(raw(rect, side, boxW, boxH, gap), boxW, boxH, viewW, viewH, gap);
-	if (!overlaps(first, boxW, boxH, rect)) return { ...first, side };
+	const others = (Object.keys(OPPOSITE) as TourSide[]).filter(
+		(s) => s !== side && s !== OPPOSITE[side]
+	);
+	const right = viewW - boxW - gap;
+	const bottom = viewH - boxH - gap;
+	const centre = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+	const distance = (p: { left: number; top: number }) =>
+		Math.hypot(p.left + boxW / 2 - centre.x, p.top + boxH / 2 - centre.y);
+	const corners = [
+		{ left: right, top: bottom },
+		{ left: gap, top: bottom },
+		{ left: right, top: gap },
+		{ left: gap, top: gap }
+	].sort((a, b) => distance(a) - distance(b));
+	const places: TourPlacement[] = [
+		...[side, OPPOSITE[side], ...others].map((s) => ({
+			...clamp(raw(rect, s, boxW, boxH, gap), boxW, boxH, viewW, viewH, gap),
+			side: s
+		})),
+		...corners.map((p) => ({ ...clamp(p, boxW, boxH, viewW, viewH, gap), side: null }))
+	];
 
-	const other = OPPOSITE[side];
-	const second = clamp(raw(rect, other, boxW, boxH, gap), boxW, boxH, viewW, viewH, gap);
-	if (!overlaps(second, boxW, boxH, rect)) return { ...second, side: other };
-
-	// Neither side fits. Keep the side the step asked for: the operator can
-	// still read the box, and the control stays reachable once it is closed.
-	return { ...first, side };
+	let best = places[0];
+	let bestCost = [Infinity, Infinity];
+	for (const place of places) {
+		const cost = [avoid ? covered(place, boxW, boxH, avoid) : 0, covered(place, boxW, boxH, rect)];
+		if (cost[0] < bestCost[0] || (cost[0] === bestCost[0] && cost[1] < bestCost[1])) {
+			best = place;
+			bestCost = cost;
+		}
+	}
+	return best;
 }

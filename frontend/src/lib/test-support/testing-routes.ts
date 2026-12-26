@@ -142,6 +142,7 @@ export const ROUTES: [Method, string, boolean][] = [
 	['POST', '/volumes/{volume_id}/colour-card/sets', true],
 	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/shots', true],
 	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/complete', true],
+	['POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/discard', true],
 	['POST', '/volumes/{volume_id}/colour-card/skip', true],
 	['GET', '/volumes/{volume_id}/colour-card/shots/{shot_id}/preview', true],
 	['GET', '/volumes/{volume_id}/hierarchy', true],

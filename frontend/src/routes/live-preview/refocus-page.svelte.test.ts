@@ -524,7 +524,7 @@ describe('the check waits for any open dialog (NEH-339)', () => {
 	it('the capture key captures while the guided tour is shown, and the tour is not counted as a dialog', async () => {
 		recordFocusActivity(USER, Date.now());
 		const captures = serve(true);
-		tour.start();
+		tour.start('capture');
 		render(GuidedTour);
 		render(LivePreview);
 		await expect.poll(() => captureButton()?.disabled).toBe(false);

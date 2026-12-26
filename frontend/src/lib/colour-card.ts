@@ -212,6 +212,7 @@ export type ColourCardRefusal =
 	| 'not_connected'
 	| 'capture_failed'
 	| 'set_gone'
+	| 'first_set'
 	| 'shots_missing'
 	| 'not_enabled'
 	| 'stem'
@@ -232,6 +233,8 @@ const CODE_REFUSALS = new Map<string, ColourCardRefusal>([
 	['colour_card_set_closed', 'set_gone'],
 	['colour_card_set_not_found', 'set_gone'],
 	['colour_card_camera_not_in_set', 'set_gone'],
+	// The first set of a volume, which the unit does not discard (NEH-515).
+	['colour_card_first_set', 'first_set'],
 	['colour_card_shots_missing', 'shots_missing'],
 	['colour_card_not_enabled', 'not_enabled'],
 	['stem_required', 'stem'],
@@ -267,6 +270,7 @@ const REFUSAL_KEYS: Partial<Record<ColourCardRefusal, keyof Messages>> = {
 	volume_gone: 'cc_err_volume_gone',
 	adopted_away: 'adopt_closed_refusal',
 	set_gone: 'cc_err_set_gone',
+	first_set: 'cc_err_first_set',
 	shots_missing: 'cc_err_shots_missing',
 	timeout: 'cc_err_timeout',
 	camera_busy: 'cc_err_camera_busy',

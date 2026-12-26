@@ -263,6 +263,11 @@ export const network = {
 	cc_skip_body:
 		'Captua le pondrá a este volumen una marca que indica que no tiene fotos de la tarjeta de color.',
 	cc_skip_confirm: 'Omitir las fotos',
+	cc_discard_title: '¿Descartar las fotos de este intento?',
+	cc_discard_body:
+		'Captua borrará las fotos que tomaste en este intento. Las fotos de la tarjeta de color seguirán registradas como omitidas.',
+	cc_discard_confirm: 'Descartar las fotos',
+	cc_discard_keep: 'Conservar las fotos',
 	cc_opening: 'Captua está preparando las fotos de la tarjeta de color…',
 	cc_needed: 'Toma u omite las fotos de la tarjeta de color antes de capturar.',
 	cc_err_camera_busy:
@@ -273,6 +278,8 @@ export const network = {
 		`No se tomó ninguna foto con ${camera}. Vuelve a intentarlo con esa cámara.`,
 	cc_err_set_gone:
 		'En otra pantalla ya se tomaron u omitieron estas fotos de la tarjeta de color. Esta pantalla muestra ahora lo que hay en el equipo.',
+	cc_err_first_set:
+		'Captua no puede cancelar, porque este volumen no tiene fotos anteriores de la tarjeta de color a las que volver. Toma las fotos u omítelas.',
 	cc_err_shots_missing: 'Antes de continuar, toma una foto con cada cámara.',
 	cc_err_volume_gone: 'Este volumen ya no está en el equipo.',
 	cc_err_timeout:
@@ -344,6 +351,10 @@ export const network = {
 		`No coincide con lo elegido para el equipo: ${settings}.`,
 	exposure_camera_unconfirmed: (settings: string) =>
 		`Captua no pudo fijar estos valores: ${settings}.`,
+	// White balance or ISO left to cameras that read it as automatic (NEH-513);
+	// `n` counts the settings named.
+	exposure_stays_automatic: (settings: string, n: number) =>
+		`Las cámaras seguirán con ${n === 1 ? 'este ajuste' : 'estos ajustes'} en automático: ${settings}. Cada cámara ajusta ${n === 1 ? 'ese valor' : 'esos valores'} por su cuenta en cada foto, así que las páginas pueden salir con brillo y color distintos.`,
 	exposure_names: (keys: string[]) => {
 		const names = keys.map(
 			(k) =>
@@ -354,8 +365,10 @@ export const network = {
 					aperture: 'apertura'
 				})[k] ?? k
 		);
-		return names.length <= 1
-			? (names[0] ?? '')
-			: `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+		if (names.length <= 1) return names[0] ?? '';
+		// "e" before an /i/ sound: "balance de blancos e ISO".
+		const last = names[names.length - 1];
+		const conj = /^(i|hi)(?![aeou])/i.test(last) ? 'e' : 'y';
+		return `${names.slice(0, -1).join(', ')} ${conj} ${last}`;
 	}
 };

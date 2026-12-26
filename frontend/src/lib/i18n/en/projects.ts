@@ -231,6 +231,10 @@ export const projects: typeof projectsEs = {
 		n === 1
 			? 'One record has files already stored offsite under this volume, so it cannot be moved to another volume.'
 			: `${formatCount(n, 'en')} records have files already stored offsite under this volume, so they cannot be moved to another volume.`,
+	vol_err_move_published: (n: number): string =>
+		n === 1
+			? 'Fisqua has published one record of this volume, so Captua cannot move it to another volume. Captua has to keep including it each time it sends this volume to Fisqua again. Captua did not move any record.'
+			: `Fisqua has published ${formatCount(n, 'en')} records of this volume, so Captua cannot move them to another volume. Captua has to keep including them each time it sends this volume to Fisqua again. Captua did not move any record.`,
 	pd_member_implicit: 'Implicit access (cannot be removed)',
 	pd_member_remove: 'Remove collaborator',
 	pd_member_add: 'Add collaborator',
@@ -393,8 +397,20 @@ export const projects: typeof projectsEs = {
 		'Records were added to or removed from this volume while you were reordering it, so Captua did not save the new order. Captua has loaded the saved order again.',
 	vol_reorder_error:
 		'Captua could not save the new order. Captua has loaded the saved order again.',
+	vol_reorder_published:
+		'Fisqua has published some records of this volume, so Captua cannot change their order relative to each other. New records can go anywhere between them. Captua has loaded the saved order again.',
 	vol_delete_record_error_title: 'Could not delete the record',
 	vol_delete_record_retry: 'Try again in a moment.',
+	vol_delete_published:
+		'Fisqua has published this record, so Captua cannot delete it. Captua has to keep including it each time it sends the volume to Fisqua again.',
+	vol_delete_image_published:
+		"Fisqua has published this record, so Captua cannot delete the record's images. To change an image, capture the record again. The new capture replaces the earlier image.",
+	vol_role_published:
+		'Fisqua has published this record, so Captua cannot change which page an image belongs to. To make that change, capture the record again.',
+	vol_upload_published:
+		'Fisqua has published this record, so Captua cannot add images to the record. To add or change an image, capture the record again.',
+	vol_missing_page_published:
+		"Fisqua has published this record, so Captua cannot mark a page of the record as missing. To change a page's image, capture the record again.",
 	vol_prev: 'Previous',
 	vol_next: 'Next',
 	vol_left_page_short: 'Right camera · even/verso',

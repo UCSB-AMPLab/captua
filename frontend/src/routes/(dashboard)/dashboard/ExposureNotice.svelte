@@ -7,7 +7,14 @@
 	//   to Settings > Cameras;
 	// - once chosen, each open camera that did not take a chosen value, with
 	//   the settings it did not take, and that captures go on with the
-	//   cameras' own settings.
+	//   cameras' own settings;
+	// - once chosen, when every camera took the chosen values: each open
+	//   camera that chooses its own white balance or ISO for every picture,
+	//   because the unit's value is left to it and it reads that setting as
+	//   automatic, or because the unit's value is itself automatic; with
+	//   those settings, and a link to Settings > Cameras (NEH-513). A setting
+	//   the unit chose with another value, and shutter speed and aperture,
+	//   are not named.
 	// Nothing for a unit whose cameras take no choice from Captua (the device
 	// rows say so), and nothing when the read fails.
 	//
@@ -72,6 +79,27 @@
 			</p>
 		{/each}
 		<p class="notice-body">{$m.dash_exposure_unconfirmed_body}</p>
+		<p class="notice-body">
+			<a class="alert-link on-own-line" href="/dashboard/config?section=cameras"
+				>{$m.dash_exposure_link}</a
+			>
+		</p>
+	</AttentionNotice>
+{:else if isAdmin && attention?.kind === 'automatic'}
+	<AttentionNotice icon="warn">
+		<p class="notice-title" data-exposure-notice="automatic">
+			{$m.dash_exposure_automatic_title}
+		</p>
+		{#each attention.cameras as cam (cam.index)}
+			<p class="notice-body">
+				{$m.dash_exposure_automatic_camera(
+					cameraName($m, cam.role, cam.index),
+					settingNames($m, cam.warned),
+					cam.warned.length
+				)}
+			</p>
+		{/each}
+		<p class="notice-body">{$m.dash_exposure_automatic_body}</p>
 		<p class="notice-body">
 			<a class="alert-link on-own-line" href="/dashboard/config?section=cameras"
 				>{$m.dash_exposure_link}</a

@@ -40,6 +40,7 @@
 	import type { CaptureAllowance } from '$lib/alignment';
 	import { powerControlOpen } from '$lib/stores/power';
 	import PowerControl from '$lib/components/PowerControl.svelte';
+	import CameraReading from './CameraReading.svelte';
 	import ExposureLine from './ExposureLine.svelte';
 	import LiveViewportBanners from './LiveViewportBanners.svelte';
 	import LiveViewportControls from './LiveViewportControls.svelte';
@@ -49,6 +50,11 @@
 	import { createViewportCapture } from './live-viewport-capture.svelte';
 
 	let {
+		layout,
+		focals = {},
+		onZoomReady,
+		onCameraSettings,
+		onCameraCheck,
 		cameraMode,
 		projectId,
 		projectName,
@@ -82,6 +88,11 @@
 		retakeLast,
 		retakeLastId = null
 	}: {
+		layout?: 'compact' | 'wide';
+		focals?: Record<string, number | null>;
+		onZoomReady?: () => void;
+		onCameraSettings?: () => void;
+		onCameraCheck?: () => void;
 		cameraMode: 'single' | 'double';
 		projectId: number;
 		projectName: string;
@@ -304,6 +315,23 @@
 	let feedW1 = $state(0);
 	let feedH1 = $state(0);
 
+	// The first listing can predate CHDK shooting mode. Ask once per
+	// body when a frame arrives, never once per preview poll.
+	const queriedZoom = new Set<string>();
+	$effect(() => {
+		if (!onZoomReady || !layout) return;
+		const ready = devices.filter(
+			(d) =>
+				d.zoom_step == null &&
+				!d.not_answering &&
+				!queriedZoom.has(d.hardware_id) &&
+				feed.shownUrl(d.index)
+		);
+		if (!ready.length) return;
+		for (const d of ready) queriedZoom.add(d.hardware_id);
+		untrack(onZoomReady);
+	});
+
 	// NEH-222: natural size (px) of the frame shown in each panel (0 = left,
 	// 1 = right). The viewport takes its shape from these frames rather than
 	// from a fixed 4:3 — see `viewportAspect` and `fitBox` below.
@@ -335,7 +363,8 @@
 	);
 
 	// Pixel box that gives the viewport that shape within the measured board.
-	let viewportBox = $derived(fitBox(viewportAspect, boardW, boardH));
+	let rail = $derived(layout === 'wide' ? 204 : layout === 'compact' ? 82 : 0);
+	let viewportBox = $derived(fitBox(viewportAspect, Math.max(1, boardW - 2 * rail), boardH));
 
 	// Each panel's flex-grow factor in double mode is its own frame's
 	// shape, so no panel is clipped even when only one is rotated. A panel
@@ -518,6 +547,75 @@
 	onblur={capture.clearChordLatch}
 />
 
+{#snippet lastActions()}
+	{#if feed.lastPair && feed.framesAvailable}
+		<!-- NEH-334: one live frame from each camera, never a capture. -->
+		<button
+			class="float-btn refresh-preview-btn s-routes-live-preview-live-viewport"
+			onclick={feed.refreshPreview}
+			disabled={feed.framesInFlight > 0 || camerasBusy}
+			aria-label={$m.lv_refresh_preview}
+			title={$m.lv_refresh_preview}
+		>
+			{#if layout === 'wide'}{$m.lv_refresh_preview}{:else}<span
+					class="material-symbols-outlined refresh-preview-icon s-routes-live-preview-live-viewport"
+					aria-hidden="true">refresh</span
+				>{/if}
+		</button>
+	{/if}
+	{#if retakeLast && !setupView}
+		{#if capture.retakeConfirming}
+			<div
+				class="retake-last-confirm s-routes-live-preview-live-viewport"
+				style={layout === 'wide'
+					? undefined
+					: `width: ${retakeWidth}px; max-height: ${Math.max(0, boardH - 32)}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
+				role="group"
+				aria-labelledby="retake-last-q"
+			>
+				<p id="retake-last-q" class="retake-last-q s-routes-live-preview-live-viewport">
+					{$m.lvm_retake_confirm}
+				</p>
+				<div class="retake-last-btns s-routes-live-preview-live-viewport">
+					<button
+						class="btn btn-secondary s-routes-live-preview-live-viewport"
+						bind:this={capture.retakeCancelBtn}
+						onclick={capture.cancelRetakeLast}>{$m.common_cancel}</button
+					>
+					<button
+						class="btn btn-danger s-routes-live-preview-live-viewport"
+						onclick={capture.confirmRetakeLast}
+						disabled={capture.isCapturing || !canCapture}
+					>
+						<span
+							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+							aria-hidden="true">check</span
+						>
+						{$m.common_confirm}
+					</button>
+				</div>
+			</div>
+		{:else}
+			<button
+				class="retake-last-btn s-routes-live-preview-live-viewport"
+				bind:this={capture.retakeLastBtn}
+				style={layout === 'wide'
+					? undefined
+					: `max-width: ${retakeWidth}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
+				onclick={capture.askRetakeLast}
+				disabled={capture.isCapturing || !canCapture}
+			>
+				<span
+					class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
+					aria-hidden="true">refresh</span
+				>
+				<span class="s-routes-live-preview-live-viewport"
+					>{$m.lv_retake_last(cameraMode !== 'double')}</span
+				>
+			</button>
+		{/if}
+	{/if}
+{/snippet}
 <div class="viewport-outer s-routes-live-preview-live-viewport">
 	<div
 		class="mat-board s-routes-live-preview-live-viewport"
@@ -547,6 +645,7 @@
 
 			<div
 				class="camera-feeds-wrapper s-routes-live-preview-live-viewport"
+				data-tour="imagenes-camaras"
 				style="transform: scale({zoom})"
 			>
 				<LiveViewportPane
@@ -566,6 +665,7 @@
 					{devices}
 					{rotateDeg}
 					{onRotateDegChange}
+					rotateBesideLabel={layout !== undefined}
 					onWbSample={(e) => handleWbSampleClick(leftIdx, e)}
 					onRestart={() => power?.ask('reboot')}
 					bind:feedW={feedW0}
@@ -593,6 +693,7 @@
 						{devices}
 						{rotateDeg}
 						{onRotateDegChange}
+						rotateBesideLabel={layout !== undefined}
 						onWbSample={(e) => handleWbSampleClick(rightIdx, e)}
 						onRestart={() => power?.ask('reboot')}
 						bind:feedW={feedW1}
@@ -645,22 +746,110 @@
 			{/if}
 
 			<!-- What each pane's camera is on, read from it (NEH-346). -->
-			<div class="metadata-bar s-routes-live-preview-live-viewport">
-				<ExposureLine {devices} indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]} />
-			</div>
+			{#if !layout}<div class="metadata-bar s-routes-live-preview-live-viewport">
+					<ExposureLine {devices} indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]} />
+				</div>{/if}
 		</div>
 		<!-- /camera-viewport -->
-
-		<LiveViewportControls
-			{boardH}
-			{cameraMode}
-			{swapLocked}
-			{zoomIn}
-			{zoomOut}
-			{resetZoom}
-			onGridSettings={() => (showGridModal = true)}
-			bind:swapped
-		/>
+		{#if layout}
+			{#each cameraMode === 'double' ? [leftIdx, rightIdx] : [0] as index, side (index)}
+				<CameraReading
+					{devices}
+					{index}
+					second={side === 1}
+					wide={layout === 'wide'}
+					{focals}
+					{zoom}
+				/>
+			{/each}
+		{/if}
+		{#if layout === 'wide'}
+			<div class="capture-last s-routes-live-preview-live-viewport">{@render lastActions()}</div>
+			<div class="capture-tools s-routes-live-preview-live-viewport">
+				<section class="capture-tools-group s-routes-live-preview-live-viewport">
+					<strong class="capture-tools-title s-routes-live-preview-live-viewport"
+						>{$m.lv_screen_zoom}</strong
+					>
+					<div class="magnification s-routes-live-preview-live-viewport">
+						<button
+							class="capture-tool magnification-step s-routes-live-preview-live-viewport"
+							onclick={zoomOut}
+							aria-label={$m.lv_zoom_out}
+							disabled={zoom <= 0.5}
+							><span
+								class="material-symbols-outlined s-routes-live-preview-live-viewport"
+								aria-hidden="true">remove</span
+							></button
+						><output class="magnification-value s-routes-live-preview-live-viewport"
+							>{Math.round(zoom * 100)}%</output
+						><button
+							class="capture-tool magnification-step s-routes-live-preview-live-viewport"
+							onclick={zoomIn}
+							aria-label={$m.lv_zoom_in}
+							disabled={zoom >= 3}
+							><span
+								class="material-symbols-outlined s-routes-live-preview-live-viewport"
+								aria-hidden="true">add</span
+							></button
+						>
+					</div>
+					<button class="capture-tool s-routes-live-preview-live-viewport" onclick={resetZoom}
+						>{$m.vol_fit_screen_aria}</button
+					>
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						aria-pressed={showGrid}
+						onclick={() => (showGrid = !showGrid)}
+						>{$m.lv_grid}<span class="capture-tool-state s-routes-live-preview-live-viewport"
+							>{showGrid ? gridRows + ' × ' + gridCols : '—'}</span
+						></button
+					>
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						aria-pressed={showGuides}
+						onclick={() => (showGuides = !showGuides)}
+						>{$m.lv_guides}{#if showGuides}<span
+								class="material-symbols-outlined icon-sm capture-tool-state s-routes-live-preview-live-viewport"
+								aria-hidden="true">check</span
+							>{:else}<span class="capture-tool-state s-routes-live-preview-live-viewport">—</span
+							>{/if}</button
+					>
+					{#if cameraMode === 'double' && !swapLocked}<button
+							class="capture-tool s-routes-live-preview-live-viewport"
+							onclick={() => (swapped = !swapped)}
+							aria-pressed={swapped}>{$m.lv_swap_orientation}</button
+						>{/if}
+				</section>
+				<section class="capture-tools-group s-routes-live-preview-live-viewport">
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						data-tour="revisar-camaras"
+						onclick={onCameraCheck}
+						disabled={camerasBusy}>{$m.camcheck_open}</button
+					>
+					{#if onRefocus}<button
+							class="capture-tool s-routes-live-preview-live-viewport"
+							onclick={onRefocus}
+							disabled={camerasBusy}>{$m.focus_refocus}</button
+						>{/if}
+					<button
+						class="capture-tool s-routes-live-preview-live-viewport"
+						onclick={onCameraSettings}>{$m.cam_panel_expand_aria}</button
+					>
+				</section>
+			</div>
+		{:else}
+			<LiveViewportControls
+				compact={layout === 'compact'}
+				{boardH}
+				{cameraMode}
+				{swapLocked}
+				{zoomIn}
+				{zoomOut}
+				{resetZoom}
+				onGridSettings={() => (showGridModal = true)}
+				bind:swapped
+			/>{/if}
 
 		<div
 			class="capture-btn-wrapper s-routes-live-preview-live-viewport"
@@ -669,6 +858,7 @@
 			{#if !setupView}
 				<button
 					class="capture-btn s-routes-live-preview-live-viewport"
+					data-tour="boton-captura"
 					bind:this={capture.captureBtn}
 					class:capturing={capture.isCapturing}
 					onclick={capture.handleCapture}
@@ -681,72 +871,8 @@
 					<div class="capture-circle s-routes-live-preview-live-viewport"></div>
 				</button>
 			{/if}
-			{#if feed.lastPair && feed.framesAvailable}
-				<!-- NEH-334: one live frame from each camera, never a capture. It sits
-             beside the capture button, smaller and in the panel's colours. -->
-				<button
-					class="float-btn refresh-preview-btn s-routes-live-preview-live-viewport"
-					onclick={feed.refreshPreview}
-					disabled={feed.framesInFlight > 0 || camerasBusy}
-					aria-label={$m.lv_refresh_preview}
-					title={$m.lv_refresh_preview}
-				>
-					<span
-						class="material-symbols-outlined s-routes-live-preview-live-viewport"
-						style="font-size:22px"
-						aria-hidden="true">refresh</span
-					>
-				</button>
-			{/if}
-			{#if retakeLast && !setupView}
-				{#if capture.retakeConfirming}
-					<div
-						class="retake-last-confirm s-routes-live-preview-live-viewport"
-						style={`width: ${retakeWidth}px; max-height: ${Math.max(0, boardH - 32)}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
-						role="group"
-						aria-labelledby="retake-last-q"
-					>
-						<p id="retake-last-q" class="retake-last-q s-routes-live-preview-live-viewport">
-							{$m.lvm_retake_confirm}
-						</p>
-						<div class="retake-last-btns s-routes-live-preview-live-viewport">
-							<button
-								class="btn btn-secondary s-routes-live-preview-live-viewport"
-								bind:this={capture.retakeCancelBtn}
-								onclick={capture.cancelRetakeLast}>{$m.common_cancel}</button
-							>
-							<button
-								class="btn btn-danger s-routes-live-preview-live-viewport"
-								onclick={capture.confirmRetakeLast}
-								disabled={capture.isCapturing || !canCapture}
-							>
-								<span
-									class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
-									aria-hidden="true">check</span
-								>
-								{$m.common_confirm}
-							</button>
-						</div>
-					</div>
-				{:else}
-					<button
-						class="retake-last-btn s-routes-live-preview-live-viewport"
-						bind:this={capture.retakeLastBtn}
-						style={`max-width: ${retakeWidth}px; right: calc(100% + ${onRefocus ? 76 : 16}px);`}
-						onclick={capture.askRetakeLast}
-						disabled={capture.isCapturing || !canCapture}
-					>
-						<span
-							class="material-symbols-outlined icon-sm s-routes-live-preview-live-viewport"
-							aria-hidden="true">refresh</span
-						>
-						<span class="s-routes-live-preview-live-viewport"
-							>{$m.lv_retake_last(cameraMode !== 'double')}</span
-						>
-					</button>
-				{/if}
-			{/if}
-			{#if onRefocus}
+			{#if layout !== 'wide'}{@render lastActions()}{/if}
+			{#if onRefocus && layout !== 'wide'}
 				<!-- NEH-339: the focus check, on the other side of the capture button,
              in the same panel style. Not while the cameras are capturing. -->
 				<button

@@ -24,7 +24,7 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { m } from '$lib/i18n';
-	import { tour } from '$lib/tour';
+	import { tour, tourScreenOf } from '$lib/tour';
 	import { authStore } from '$lib/stores/auth';
 	import {
 		changesOwnPassword,
@@ -142,7 +142,7 @@
 					role="menuitem"
 					onclick={() => {
 						open = false;
-						tour.start();
+						tour.start(tourScreenOf(window.location.pathname) ?? 'overview');
 					}}
 				>
 					<svg

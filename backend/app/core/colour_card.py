@@ -113,7 +113,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -122,7 +121,6 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.paths import RAW_SIDECAR_SUFFIX, RAW_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +158,9 @@ NO_PREVIEW = "colour_card_no_preview"
 NO_PREVIEW_MESSAGE = "This colour card shot has no image a browser can show."
 PENDING = "colour_card_pending"
 PENDING_MESSAGE = "This volume's colour card shots come before its pages. Take them or skip them, then capture."
+FIRST_SET = "colour_card_first_set"
+FIRST_SET_MESSAGE = ("This is the volume's first set of colour card shots, so it cannot be discarded. "
+                     "Take the shots or skip them.")
 FOLDER_UNREADABLE = "colour_card_folder_unreadable"
 FOLDER_UNREADABLE_MESSAGE = ("This volume's calibration folder or manifest could not be read, so the next set's number "
                              "is not known. Check the projects drive and try again.")
@@ -831,59 +832,45 @@ def complete(db: Session, volume_id: int, set_id: int, user):
     return card_set
 
 
-# A shot's name: `<stem>{SHOT_MARK}<nn>{CAMERA_MARK}<n>`, then its suffix (module header).
-SHOT_MARK, CAMERA_MARK = "-cal_", "_c"
+def discard(db: Session, volume_id: int, set_id: int, user) -> dict:
+    """Delete an open set that follows a closed one, with its shots and their files; committed.
 
-
-def shot_stem(stem: str, number: int, camera_index: int) -> str:
-    return f"{stem}{SHOT_MARK}{number:02d}{CAMERA_MARK}{camera_index}"
-
-
-# The highest set number counted from a name or a manifest line. A volume
-# has a handful of sets; a higher number in a name is not a set Captua made.
-# The bound is far below the INTEGER column of colour_card_sets.number, so a
-# name cannot bring the numbers the rows then continue from near its end.
-SET_NUMBER_MAX = 9999
-
-# What follows a shot_stem in the names take_shot and _save_shot write: a
-# master's or an extra file's suffix (the capture encodings of CameraConfig,
-# a RAW suffix, a raw sidecar's `.raw`), `_preview.jpg`, a backup name's
-# `.old-<hex>` before either, or a temporary name's `.part-<hex>` before
-# either (the backend may change the temporary master's suffix).
-_SHOT_SUFFIX = "|".join(sorted({"jpg", "jpeg", "png", "bmp", "rgb", "yuv420", RAW_SIDECAR_SUFFIX.lstrip(".")}
-                               | {suffix.lstrip(".") for suffix in RAW_SUFFIXES}))
-_HEX = "[0-9a-f]{8}"
-_SHOT_TAIL = re.compile(
-    rf"(?:\.part-{_HEX})?(?:_preview(?:\.old-{_HEX})?\.jpg|(?:\.old-{_HEX})?\.(?i:{_SHOT_SUFFIX}))")
-
-
-def shot_set_number(stem: str, name: str) -> Optional[int]:
-    """The set number in `name` when it is a name Captua writes for a shot of `stem`; else None.
-
-    The name must be a shot_stem of `stem` exactly (the number and camera
-    read from it, put back through shot_stem, give the same characters),
-    followed by one of the tails Captua writes (_SHOT_TAIL): a suffix,
-    `_preview.jpg`, or a temporary or backup name's `.part-<hex>` or
-    `.old-<hex>`, so every file a shot leaves keeps its number. Any other
-    file in the folder (a note, a copy under another name) is ignored, and
-    so is a number above SET_NUMBER_MAX.
+    The operator cancels a later attempt at a volume's shots with it
+    (NEH-515): no outcome is recorded, and the volume's earlier sets stay as
+    they were. Refused 404 `colour_card_set_not_found` for a set of another
+    volume, 409 `colour_card_set_closed` for a set taken or skipped, and 409
+    `colour_card_first_set` while no earlier set of the volume is closed, so
+    the volume's first request is answered only by its shots or a skip. The
+    set's number is not given again when its shots left names or manifest
+    lines (module header).
     """
-    head = f"{stem}{SHOT_MARK}"
-    if not name.startswith(head):
-        return None
-    digits, mark, rest = name[len(head):].partition(CAMERA_MARK)
-    if not mark or not (digits.isascii() and digits.isdigit()):
-        return None
-    camera = rest[:len(rest) - len(rest.lstrip("0123456789"))]
-    if not camera:
-        return None
-    number = int(digits)
-    end = len(head) + len(digits) + len(mark) + len(camera)
-    if name[:end] != shot_stem(stem, number, int(camera)):
-        return None
-    if number > SET_NUMBER_MAX or not _SHOT_TAIL.fullmatch(name[end:]):
-        return None
-    return number
+    from app.models.colour_card import ColourCardSet
+
+    volume = _locked_volume(db, volume_id)
+    _refuse_unless_asked(db, volume)
+    card_set = _set_of(db, volume_id, set_id)
+    if card_set.outcome is not None:
+        db.rollback()
+        raise refusal(409, SET_CLOSED, SET_CLOSED_MESSAGE)
+    earlier = (db.query(ColourCardSet.id)
+               .filter(ColourCardSet.volume_id == volume_id, ColourCardSet.number < card_set.number,
+                       ColourCardSet.outcome.isnot(None))
+               .first())
+    if earlier is None:
+        db.rollback()
+        raise refusal(409, FIRST_SET, FIRST_SET_MESSAGE)
+    number = card_set.number
+    removed = [f for shot in card_set.shots for f in _shot_files(shot)]
+    db.delete(card_set)
+    db.commit()
+    _remove_files(removed)
+    logger.info(f"Colour card: set {number} discarded in volume {volume_id} by {user.username}")
+    return {"id": set_id, "number": number, "discarded": True}
+
+
+from app.core.colour_card_names import (  # noqa: F401  (re-exported)
+    CAMERA_MARK, SET_NUMBER_MAX, SHOT_MARK, shot_set_number, shot_stem,
+)
 
 
 def shot_of(db: Session, volume_id: int, shot_id: int):

@@ -33,6 +33,7 @@ from app.models.record import Record, RecordImage
 # One definition of whether a record may change parents, and the loader that
 # locks the row the decision is made from (NEH-260).
 from app.api.records_status import _images_without_raw_exif, _locked_record, assert_movable
+from app.core.published_records import refuse_published_move
 from app.models.volume import Volume, stem_directory_collision
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectBase, ProjectUpdate
@@ -253,6 +254,7 @@ def add_record_to_project(
     if not r:
         raise HTTPException(status_code=404, detail="Record not found")
     if (r.project_id, r.volume_id) != (p.id, None):
+        refuse_published_move(db, r)
         assert_movable(r)
         # Not between testing and real work (app.core.testing_space).
         from app.core import testing_space

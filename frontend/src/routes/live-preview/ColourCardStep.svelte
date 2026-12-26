@@ -48,6 +48,34 @@
 	// An open, a shot or a skip refused because another person's quick scan
 	// holds the cameras (NEH-354) names that person.
 	//
+	// Recovering a skipped card (NEH-515): the operator asks for the shots
+	// after the volume's request was skipped (`recovering`), and the step
+	// knows the sets the unit held at that moment (`recoveredFrom`).
+	// - The step never sets need to false over a verdict the unit gave: an
+	//   outcome ends the step, and the unit's needed decides.
+	// - While a set is shown, only that set's state on the unit decides the
+	//   step. A read after a lost reply (a shot, a completion, a skip) finds
+	//   it still open, and the step carries on with it; closed, and that is
+	//   the outcome, handed over with the read, whose needed decides; or
+	//   gone, and the recovery ends with no outcome. With no
+	//   set shown, a set closed since the operator asked is the outcome (a
+	//   skip whose reply was lost). No other set is opened.
+	// - Cancel, offered only when a set closed before this attempt, discards
+	//   the open set and its shots (POST .../sets/{id}/discard); no skip is
+	//   recorded and the earlier sets stay as they were. Cancel deletes only
+	//   a set this screen has shown, only after the operator confirms in the
+	//   skip's dialog (dismissed, the set stays as it was), and never says
+	//   shots are not needed:
+	//   the recovery ends with no outcome (`onEndRecovery`), the check reads
+	//   the volume again, and the unit's verdict decides whether the step
+	//   stays. With no set shown, Cancel discards nothing and ends the
+	//   recovery the same way. A discard that failed or timed out is read
+	//   again, apart from the step's retry, and the read goes to the check
+	//   (a reply the check refuses as older is not acted on, and the check's
+	//   sets, `heldState`, decide instead): that set, matched by id and still
+	//   open, is shown again with Cancel; gone or closed, the recovery ends.
+	//   No set is opened.
+	//
 	// Version: 0.5.0
 
 	import { untrack } from 'svelte';
@@ -67,6 +95,7 @@
 		colourCardRereads,
 		setComplete,
 		type ColourCardReason,
+		type ColourCardRefusal,
 		type ColourCardState,
 		type ColourCardSet
 	} from '$lib/colour-card';
@@ -82,6 +111,11 @@
 		captureGate,
 		stamp,
 		onEvidence,
+		recovering = false,
+		previousSkip = false,
+		recoveredFrom = [],
+		onEndRecovery,
+		heldState,
 		need,
 		onLeave,
 		onBusy,
@@ -111,6 +145,16 @@
 			need?: boolean;
 			outcome?: boolean;
 		}) => boolean;
+		// The operator's own request for the shots after a skip (NEH-515).
+		recovering?: boolean;
+		previousSkip?: boolean;
+		// The sets the unit held when the operator asked, and whether each was closed.
+		recoveredFrom?: readonly { id: number; closed: boolean }[];
+		// Ends the recovery with no outcome, when Cancel finds nothing of this
+		// attempt's to discard; the check then reads the volume again.
+		onEndRecovery?: (discarded?: number) => void;
+		// The volume's state as the check holds it, for a reply it refused as older.
+		heldState?: () => ColourCardState | null;
 		need: () => boolean;
 		onLeave?: () => void;
 		// A shot is in flight: the capture screen asks the cameras for no
@@ -133,7 +177,10 @@
 	let error = $state<string | null>(null);
 	// The volume is no longer on the unit: only "Leave" is offered.
 	let gone = $state(false);
-	let confirmingSkip = $state(false);
+	// The confirmation open: a skip, or the discard of the set shown (Cancel).
+	let confirming = $state<'skip' | 'discard' | null>(null);
+	// The set whose discard was asked for (Cancel), until the step goes.
+	let discarding = $state<number | null>(null);
 	// Shots whose image the browser could not show, by capture id.
 	let unshown = $state<Record<string, true>>({});
 
@@ -143,6 +190,7 @@
 	let order = $derived(set ? cameraOrder(set, leftIndex) : []);
 	let nextCamera = $derived(order.find((c) => !set?.shots.some((s) => s.camera_index === c)));
 	let complete = $derived(set !== null && setComplete(set));
+	let cancellable = $derived(recovering && recoveredFrom.some((s) => s.closed));
 
 	// Only while mounted; the capture screen clears both when the step goes.
 	$effect(() => {
@@ -167,23 +215,33 @@
 	}
 
 	// What a refusal or a failure shows, and what the step does next.
-	function refused(err: unknown, cam: number | null = null) {
+	// `rereadOnFailed`: a skip or a discard that fails with no answer may
+	// still have reached the unit, so its state is read, as after a timeout.
+	function refused(err: unknown, cam: number | null = null, rereadOnFailed = false) {
+		const kind = shownRefusal(err, cam);
+		if (kind === null) return;
+		if (colourCardRereads(kind) || (rereadOnFailed && kind === 'failed')) void readAgain();
+	}
+
+	// Shows what a refusal or a failure says; null when nothing more follows
+	// (the cameras held by another person's quick scan, or not enabled).
+	function shownRefusal(err: unknown, cam: number | null): ColourCardRefusal | null {
 		const kind = colourCardRefusal(err);
 		// The backend's English goes to the console only.
 		console.error('[ColourCard] Request refused or failed:', err);
 		const held = cameraHoldText(err, $m);
 		if (held !== null) {
 			error = held;
-			return;
+			return null;
 		}
 		const name = cam === null ? '' : cameraName(cam);
 		if (kind === 'not_enabled') {
 			onEvidence({ at: stamp(), need: false });
-			return;
+			return null;
 		}
 		if (kind === 'volume_gone' || kind === 'adopted_away') gone = true;
 		error = colourCardRefusalText(kind, $m, name, canFreeVolumes($userRole));
-		if (colourCardRereads(kind)) void readAgain();
+		return kind;
 	}
 
 	async function openSet() {
@@ -219,6 +277,9 @@
 			// The check decides whether the step stays; the step goes on with a
 			// set only from an answer the check applied, while it says needed.
 			if (!onEvidence({ at, state }) || !need()) return;
+			// A lost reply (a shot, a completion, a skip) may have reached the
+			// unit: what it decided is followed, and no other set is opened.
+			if (recovering && recoveryFollows(state)) return;
 			shownReason = state.reason;
 			const open = [...state.sets].reverse().find((s) => s.outcome === null);
 			if (open) {
@@ -231,6 +292,124 @@
 		} catch (err) {
 			if (!op.current()) return;
 			// A failed read leaves the step as it was, with a line saying so.
+			console.error('[ColourCard] Could not read the volume again:', err);
+			const kind = colourCardRefusal(err);
+			if (kind === 'volume_gone') {
+				gone = true;
+				error = $m.cc_err_volume_gone;
+			} else if (kind === 'not_enabled') onEvidence({ at: stamp(), need: false });
+			else error = $m.cc_err_unread;
+		} finally {
+			if (op.current()) working = false;
+		}
+	}
+
+	// While recovering (NEH-515), what a read decides; false when the step
+	// goes on as for any read. While a set is shown, only that set's state on
+	// the unit decides the step: still open, it is shown and the step carries
+	// on; closed, that is the outcome; gone, the recovery ends with no
+	// outcome. With no set shown, a set closed since the operator asked is
+	// the outcome (a skip whose reply was lost).
+	function recoveryFollows(state: ColourCardState): boolean {
+		if (set !== null) {
+			const shown = state.sets.find((s) => s.id === set?.id);
+			if (shown && shown.outcome === null) {
+				set = shown;
+				shownReason = state.reason;
+				return true;
+			}
+			if (shown) return !outcomeRead(state);
+			endRecovery();
+			return true;
+		}
+		const closedBefore = new Set(recoveredFrom.filter((s) => s.closed).map((s) => s.id));
+		if (!state.sets.some((s) => s.outcome !== null && !closedBefore.has(s.id))) return false;
+		return !outcomeRead(state);
+	}
+
+	// An outcome found by a read. The step never sets need to false over a
+	// verdict the unit gave: with needed true or false the outcome carries
+	// the read, and the unit's needed decides; only with needed null does the
+	// outcome end the step. Returns whether the step goes on, as for any read.
+	function outcomeRead(state: ColourCardState): boolean {
+		if (state.needed === null) {
+			onEvidence({ at: stamp(), need: false, outcome: true });
+			return false;
+		}
+		onEvidence({ at: stamp(), state, outcome: true });
+		return state.needed && need();
+	}
+
+	// Ends the recovery with no outcome: the check reads the volume again, and
+	// the unit's verdict decides whether the step stays.
+	// `discarded`: the set whose discard the unit confirmed, which the check
+	// drops from its history.
+	function endRecovery(discarded?: number) {
+		set = null;
+		onEndRecovery?.(discarded);
+	}
+
+	// Cancel asks first when there is a set to discard; with none shown it
+	// ends the recovery at once, since nothing is discarded.
+	function askCancel() {
+		if (busy || gone || !cancellable) return;
+		if (set === null) void cancel();
+		else confirming = 'discard';
+	}
+
+	// Cancel (NEH-515): discard the open set on screen and return to capture.
+	// Cancel deletes only a set this screen has shown.
+	async function cancel() {
+		if (busy || gone || !cancellable) return;
+		// With no set shown there is nothing of this screen's to discard: the
+		// recovery ends with no outcome, and the check reads the volume again.
+		if (set === null) {
+			onEndRecovery?.();
+			return;
+		}
+		const op = life.begin('set');
+		working = true;
+		error = null;
+		try {
+			discarding = set.id;
+			await colourCardApi.discard(volumeId, set.id, op.signal);
+			if (!op.current()) return;
+			confirming = null;
+			// Cancel never says shots are not needed: the unit's verdict does.
+			endRecovery(discarding ?? undefined);
+		} catch (err) {
+			if (!op.current()) return;
+			confirming = null;
+			// A discard that failed or timed out may still have reached the
+			// unit: its sets decide, off the step's retry path.
+			const kind = shownRefusal(err, null);
+			if (kind !== null && (colourCardRereads(kind) || kind === 'failed')) void cancelReadAgain();
+		} finally {
+			if (op.current()) working = false;
+		}
+	}
+
+	// After a discard that failed: the read goes to the check, stamped when it
+	// started, so its needed decides. The set whose discard was asked for,
+	// still open, did not reach the unit and is shown again with Cancel; gone
+	// or closed, the recovery ends with no outcome. It never opens a set.
+	async function cancelReadAgain() {
+		const op = life.begin('set');
+		const at = stamp();
+		working = true;
+		try {
+			const held = await colourCardApi.state(volumeId, { readCameras: true }, op.signal);
+			if (!op.current()) return;
+			// A reply the check finds older than what it holds is not acted on:
+			// the check's current sets decide, if it holds any.
+			const sets = onEvidence({ at, state: held }) ? held : heldState?.();
+			if (!sets) return;
+			const asked = sets.sets.find((s) => s.id === discarding && s.outcome === null);
+			if (asked) set = asked;
+			else if (sets.sets.some((s) => s.id === discarding)) endRecovery();
+			else endRecovery(discarding ?? undefined);
+		} catch (err) {
+			if (!op.current()) return;
 			console.error('[ColourCard] Could not read the volume again:', err);
 			const kind = colourCardRefusal(err);
 			if (kind === 'volume_gone') {
@@ -298,7 +477,7 @@
 		if (busy || gone) return;
 		const release = gate.acquire('test');
 		if (!release) {
-			confirmingSkip = false;
+			confirming = null;
 			error = $m.cc_err_busy;
 			return;
 		}
@@ -308,12 +487,12 @@
 		try {
 			await colourCardApi.skip(volumeId, body(), op.signal);
 			if (!op.current()) return;
-			confirmingSkip = false;
+			confirming = null;
 			onEvidence({ at: stamp(), need: false, outcome: true });
 		} catch (err) {
 			if (!op.current()) return;
-			confirmingSkip = false;
-			refused(err);
+			confirming = null;
+			refused(err, null, true);
 		} finally {
 			release();
 			if (op.current()) working = false;
@@ -365,7 +544,7 @@
 				<h2 class="cc-q s-routes-live-preview-colour-card-step" id="cc-heading">{$m.cc_heading}</h2>
 				{#if !gone}
 					<p class="sf-small s-routes-live-preview-colour-card-step">
-						{#if shownReason === 'start'}{$m.cc_reason_start}{:else if shownReason === 'begun_without'}{$m.cc_reason_begun_without}{:else if shownReason === 'settings_changed'}{$m.cc_reason_settings_changed}{/if}
+						{#if recovering && previousSkip}{$m.cc_recover_hint}{:else if shownReason === 'start'}{$m.cc_reason_start}{:else if shownReason === 'begun_without'}{$m.cc_reason_begun_without}{:else if shownReason === 'settings_changed'}{$m.cc_reason_settings_changed}{/if}
 						{$m.cc_how}
 					</p>
 				{/if}
@@ -448,6 +627,14 @@
 				>
 			{/if}
 			{#if !gone}
+				{#if cancellable}
+					<button
+						class="btn btn-ghost s-routes-live-preview-colour-card-step"
+						data-cc-cancel
+						onclick={askCancel}
+						disabled={busy}>{$m.common_cancel}</button
+					>
+				{/if}
 				{#if set === null && !working}
 					<button
 						class="btn btn-secondary s-routes-live-preview-colour-card-step"
@@ -456,7 +643,7 @@
 				{/if}
 				<button
 					class="btn btn-secondary s-routes-live-preview-colour-card-step"
-					onclick={() => (confirmingSkip = true)}
+					onclick={() => (confirming = 'skip')}
 					disabled={busy}>{$m.cc_skip}</button
 				>
 				<button
@@ -469,37 +656,43 @@
 	</div>
 </div>
 
-{#if confirmingSkip}
+{#if confirming}
 	<div
 		class="cc-backdrop s-routes-live-preview-colour-card-step"
 		use:toBody
-		use:dismissible={{ onDismiss: () => !working && (confirmingSkip = false) }}
+		use:dismissible={{ onDismiss: () => !working && (confirming = null) }}
 	>
 		<div
 			class="cc-confirm dialog-fit s-routes-live-preview-colour-card-step"
 			role="dialog"
 			aria-modal="true"
 			tabindex="-1"
-			aria-labelledby="cc-skip-title"
-			aria-describedby="cc-skip-body"
+			aria-labelledby="cc-confirm-title"
+			aria-describedby="cc-confirm-body"
 			use:trapFocus
 		>
-			<h3 class="cc-confirm-title s-routes-live-preview-colour-card-step" id="cc-skip-title">
-				{$m.cc_skip_title}
+			<h3 class="cc-confirm-title s-routes-live-preview-colour-card-step" id="cc-confirm-title">
+				{confirming === 'discard' ? $m.cc_discard_title : $m.cc_skip_title}
 			</h3>
-			<p class="cc-confirm-body s-routes-live-preview-colour-card-step" id="cc-skip-body">
-				{$m.cc_skip_body}
+			<p class="cc-confirm-body s-routes-live-preview-colour-card-step" id="cc-confirm-body">
+				{confirming === 'discard'
+					? $m.cc_discard_body
+					: recovering && previousSkip
+						? $m.cc_skip_again
+						: $m.cc_skip_body}
 			</p>
 			<div class="cc-confirm-actions s-routes-live-preview-colour-card-step">
 				<button
 					class="btn btn-ghost s-routes-live-preview-colour-card-step"
 					disabled={working}
-					onclick={() => (confirmingSkip = false)}>{$m.common_cancel}</button
+					onclick={() => (confirming = null)}
+					>{confirming === 'discard' ? $m.cc_discard_keep : $m.common_cancel}</button
 				>
 				<button
 					class="btn btn-primary s-routes-live-preview-colour-card-step"
 					disabled={working}
-					onclick={skip}>{$m.cc_skip_confirm}</button
+					onclick={confirming === 'discard' ? cancel : skip}
+					>{confirming === 'discard' ? $m.cc_discard_confirm : $m.cc_skip_confirm}</button
 				>
 			</div>
 		</div>

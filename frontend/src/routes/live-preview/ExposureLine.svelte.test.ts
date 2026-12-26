@@ -6,7 +6,7 @@
 // exposure, with what is automatic.
 //
 // Version: 0.5.0
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 
@@ -17,6 +17,8 @@ import type { CameraDevice } from '$lib/api';
 import { locale } from '$lib/i18n';
 import { en } from '$lib/i18n/en';
 import '../../app.css';
+import CameraReading from './CameraReading.svelte';
+import { FocalReadings } from './capture-screen-state.svelte';
 import ExposureLine from './ExposureLine.svelte';
 import ExposureDetails from './ExposureDetails.svelte';
 import ExposureAutomaticNote from './ExposureAutomaticNote.svelte';
@@ -114,4 +116,127 @@ describe('the colour card step', () => {
 		const view = render(ExposureAutomaticNote, { camera: 'Left camera', settings: [] });
 		expect(view.container.querySelector('[data-cc-automatic]')).toBeNull();
 	});
+});
+
+describe('capture readings', () => {
+	it('keeps optical steps and exposure attached to the camera while the display zoom changes', async () => {
+		const devices = [
+			{ ...device(0, { iso: '200' }), zoom_step: 0, zoom_steps: 64 },
+			{ ...device(1, { iso: '400' }), zoom_step: 13, zoom_steps: 32 }
+		];
+		const screen = render(CameraReading, {
+			devices,
+			index: 0,
+			second: false,
+
+			wide: true,
+			focals: {},
+			zoom: 1
+		});
+		expect(screen.container.textContent).toContain('ISO 200');
+		expect(screen.container.textContent).toMatch(/Lens zoom\s+0\s+of 63/);
+		await screen.rerender({ index: 1, zoom: 1.2 });
+		expect(screen.container.textContent).toContain('ISO 400');
+		expect(screen.container.textContent).toMatch(/Lens zoom\s+13\s+of 31/);
+		expect(screen.container.textContent).toContain('120%');
+	});
+	it('a replacement body never inherits the previous test picture’s focal length', async () => {
+		const screen = render(CameraReading, {
+			devices: [device(0, {})],
+			index: 0,
+			second: false,
+
+			wide: true,
+			focals: { canon_0: 35 },
+			zoom: 1
+		});
+		expect(screen.container.textContent).toMatch(/35\s*mm/);
+		await screen.rerender({ devices: [{ ...device(0, {}), hardware_id: 'new' }] });
+		expect(screen.container.textContent).not.toMatch(/35\s*mm/);
+	});
+
+	it('a test reading goes to the body the test started on, even when another body takes its place', () => {
+		let devices = [device(0, {}), device(1, {})];
+		const focals = new FocalReadings(() => devices);
+		const record = focals.start(0);
+		devices = [{ ...device(0, {}), hardware_id: 'canon_new' }, device(1, {})];
+		record(35);
+		expect(focals.values).toEqual({});
+		devices = [device(0, {}), device(1, {})];
+		focals.start(1)(50);
+		expect(focals.values).toEqual({ canon_1: 50 });
+	});
+	it('keeps no reading for a body known only by its position', () => {
+		const devices = [{ ...device(0, {}), hardware_id: 'canoneos1500d_idx0' }];
+		const focals = new FocalReadings(() => devices);
+		focals.start(0)(35);
+		expect(focals.values).toEqual({});
+	});
+	it('a test clears the earlier reading, and a body that leaves takes its reading with it', () => {
+		let devices = [device(0, {}), device(1, {})];
+		const focals = new FocalReadings(() => devices);
+		focals.start(0)(35);
+		focals.start(1)(50);
+		focals.start(0);
+		expect(focals.values).toEqual({ canon_1: 50 });
+		devices = [device(0, {})];
+		focals.prune(devices);
+		expect(focals.values).toEqual({});
+	});
+});
+
+// The lens zoom reading on the capture layout (NEH-514): the label and its
+// value fit the rail, Compact and Wide, in both languages, with no word cut.
+describe('the camera reading fits its rail', () => {
+	for (const [width, height, wide] of [
+		[800, 480, false],
+		[1920, 1080, true]
+	] as const) {
+		for (const lang of ['en', 'es'] as const) {
+			it(`at ${width} × ${height} in ${lang}`, async () => {
+				const original = [window.innerWidth, window.innerHeight] as const;
+				onTestFinished(() => page.viewport(...original));
+				await page.viewport(width, height);
+				locale.set(lang);
+				const devices = [
+					device(
+						0,
+						{ white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' },
+						{}
+					)
+				].map((d) => ({ ...d, zoom_step: 3, zoom_steps: 10 }));
+				const view = render(CameraReading, {
+					devices,
+					index: 0,
+					second: false,
+					wide,
+					focals: {},
+					zoom: 1
+				});
+				const wrapper = document.createElement('div');
+				wrapper.className = `live-preview-wrapper capturing-volume${wide ? ' wide' : ''} s-routes-live-preview-page`;
+				wrapper.style.setProperty('--capture-scale', '1');
+				document.body.append(wrapper);
+				onTestFinished(() => wrapper.remove());
+				const reading = view.container.querySelector<HTMLElement>('.camera-reading')!;
+				wrapper.append(reading);
+				const zoom = reading.querySelector<HTMLElement>('.camera-reading-zoom')!;
+				const label = lang === 'en' ? 'Lens zoom' : 'Zoom del lente';
+				expect(zoom.textContent).toContain(label);
+				expect(reading.scrollWidth).toBeLessThanOrEqual(reading.clientWidth + 1);
+				expect(reading.scrollHeight).toBeLessThanOrEqual(reading.clientHeight + 1);
+				// Each word of the label stays on one line.
+				const text = zoom.firstChild as Text;
+				let at = 0;
+				for (const word of label.split(' ')) {
+					const start = text.data.indexOf(word, at);
+					const range = document.createRange();
+					range.setStart(text, start);
+					range.setEnd(text, start + word.length);
+					expect(range.getClientRects().length, word).toBe(1);
+					at = start + word.length;
+				}
+			});
+		}
+	}
 });

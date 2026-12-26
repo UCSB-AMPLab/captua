@@ -280,6 +280,19 @@ export const capture = {
 		'Captua no hizo la captura: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando; libera espacio en Configuración › Almacenamiento',
 	lv_err_storage_reserve:
 		'Captua no hizo la captura: el almacenamiento está casi lleno y Captua necesita lo que queda para seguir funcionando; pide a un administrador o a un operario que libere espacio',
+	cc_recover: 'Omitidas · Tomar fotos',
+	cc_recover_hint:
+		'Se omitieron las fotos de la tarjeta de color. Las que tomes ahora quedarán registradas después de las páginas ya capturadas.',
+	cc_skip_again:
+		'Captua descartará las fotos de este intento. Las fotos de la tarjeta de color seguirán registradas como omitidas.',
+	lv_guide: 'Ayuda',
+	lv_start_hint: 'Encuadra las páginas y presiona el botón blanco.',
+	lv_review_hint: 'Comprueba que las páginas se puedan leer. Al terminar, presiona "Revisar".',
+	// Follows the count of captures, in lower case.
+	lv_film: (n: number): string => (n === 1 ? 'captura' : 'capturas'),
+	lv_screen_zoom: 'Zoom de pantalla',
+	lv_test_focal: 'En la última prueba',
+	lv_optical: 'Zoom del lente',
 	lv_capture_btn: 'Capturar',
 	lv_zoom_in: 'Acercar',
 	lv_zoom_out: 'Alejar',
@@ -594,11 +607,14 @@ export const capture = {
 	align_aim_figure: (mm: number): string =>
 		Math.abs(mm) < 0.05
 			? '0 mm'
-			: `${formatDecimal(Math.abs(mm), 'es', 1)} mm hacia ${mm > 0 ? 'el fondo' : 'el frente'}`,
+			: `${formatDecimal(Math.abs(mm), 'es', 1)} mm ${mm > 0 ? 'más lejos de ti' : 'hacia ti'}`,
+	// The figure and the advice are worded from the front of the scanner,
+	// where the person stands: toward the front is toward you, toward the
+	// back away from you. The drawing and the meter keep front and back.
 	align_aim: (mm: number, direction: 'toward_front' | 'toward_back'): string =>
-		`Haz que la cámara apunte ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}: desliza la cámara o gírala sobre el tornillo.`,
+		`Apunta la cámara ${formatDecimal(mm, 'es', 1)} mm (${formatDecimal(mm / 25.4, 'es', 2)} in) ${direction === 'toward_front' ? 'más hacia ti' : 'más lejos de ti'}: deslízala o gírala sobre el tornillo.`,
 	align_live_turn: (direction: 'toward_front' | 'toward_back'): string =>
-		`Gira la cámara sobre el tornillo para que apunte más hacia ${direction === 'toward_front' ? 'el frente' : 'el fondo'}.`,
+		`Gira la cámara sobre el tornillo para que apunte ${direction === 'toward_front' ? 'más hacia ti' : 'más lejos de ti'}.`,
 	align_live_front: 'frente',
 	align_live_back: 'fondo',
 	align_live_centered: 'centrada',

@@ -1,0 +1,618 @@
+/* ============================================================================
+   Captua styles — routes-live-preview-capture-layout
+   Scoped component sections, the capture layout of a volume (NEH-377): the
+   capture screen in two sizes, Compact and Wide, scaled to the screen.
+   Loaded by ../app.css, in order.
+   ============================================================================ */
+/* Version: 0.5.1 */
+
+/* The layout fits the camera frames between two rails and puts the shutter
+   above a full-width filmstrip. Camera and overlay coordinates stay in design
+   pixels, including at 2x on a 4K kiosk: the wrapper is scaled with CSS zoom
+   (--capture-scale, set by +page.svelte), so every length below is a design
+   pixel of the 800x480 (Compact) or 1920x1080 (Wide) layout.
+
+   Every rule names the wrapper with its scope and state classes
+   (.live-preview-wrapper.capturing-volume.s-routes-live-preview-page), so it
+   outweighs each component's own rule for the same element by specificity,
+   never by its place in app.css. */
+
+/* ============================================================================
+   routes/live-preview/+page.svelte, scoped by .s-routes-live-preview-page
+   ============================================================================ */
+/* The screen's alerts (orientation save, upside-down camera, records not
+   read), under the viewer. */
+.capture-alerts.s-routes-live-preview-page {
+	flex-shrink: 0;
+}
+
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page {
+	/* The rails beside the camera frames, the filmstrip, and how far the
+	   open filmstrip lifts what stands on the bottom edge. */
+	--rail: 82px;
+	--strip: 106px;
+	--lift: 0px;
+	/* The capture height, in design pixels. */
+	--capture-h: calc((100dvh - var(--banner-h, 0px)) / var(--capture-scale));
+	--capture-topbar-h: 56px;
+	/* The least of the viewer an open capture instruction leaves above the
+	   filmstrip's place, which it keeps whether the strip is open or not.
+	   Compact keeps the 306px of viewer the 800x480 screen kept before the
+	   capture layout, for the rails' panels; Wide keeps the labelled
+	   controls under their 228px offset with room for two of them. */
+	--capture-min-preview: 200px;
+	/* The inset of a panel from the screen's edge, and the space between
+	   the parts of a panel. */
+	--capture-inset: 10px;
+	--capture-gap: 4px;
+	--capture-pad: 8px;
+	--capture-panel-w: calc(var(--rail) - 2 * var(--capture-inset));
+	--capture-text: 15px;
+	--capture-text-sm: var(--text-sm);
+	/* Where the rails' panels start, under the readings. */
+	--capture-tools-top: 228px;
+	/* Where the Compact floating controls start. */
+	--capture-controls-top: 110px;
+	/* The space between groups of a rail's panels, and the inner padding
+	   of the guide and of the labelled controls. */
+	--capture-group-gap: 16px;
+	--capture-tip-pad: 12px;
+	--capture-tool-pad: 6px;
+	zoom: var(--capture-scale);
+	width: calc(100vw / var(--capture-scale));
+	height: var(--capture-h);
+	position: relative;
+}
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page {
+	--rail: 204px;
+	--strip: 140px;
+	--capture-topbar-h: 72px;
+	--capture-min-preview: 340px;
+	/* The least height of the left rail's panels under their offset: the
+	   guide's toggle and the colour card control with its recovery button. */
+	--capture-rail-min: 240px;
+	/* Where the last capture's actions stand above the bottom edge, and above
+	   the open filmstrip, and the height kept for them. */
+	--capture-last-bottom: 92px;
+	--capture-last-lift: 14px;
+	--capture-last-h: 188px;
+}
+.live-preview-wrapper.capturing-volume.film-open.s-routes-live-preview-page {
+	--lift: var(--strip);
+}
+
+/* The viewer fills the screen; the shutter stands above the filmstrip. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.viewport-outer.s-routes-live-preview-live-viewport {
+	padding: 0;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.mat-board.s-routes-live-preview-live-viewport {
+	border-radius: 0;
+	background: var(--color-bg);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-btn-wrapper.s-routes-live-preview-live-viewport {
+	bottom: calc(var(--lift) + var(--capture-inset));
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-btn.s-routes-live-preview-live-viewport {
+	background: color-mix(in srgb, var(--color-bg) 67%, transparent);
+	border-radius: 50%;
+}
+
+/* The filmstrip, over the bottom of the viewer, the full width. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.thumbnail-area.s-routes-live-preview-page {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	width: 100%;
+	height: var(--strip);
+	z-index: 54;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.thumbnail-strip.s-routes-live-preview-thumbnail-strip {
+	padding-left: calc(var(--rail) + var(--capture-gap));
+}
+
+/* The alerts stand between the rails, above the open filmstrip. Their
+   margin then keeps the filmstrip's height out of the viewer, so the
+   viewer's own parts stand on its bottom edge and lift no further. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-alerts.s-routes-live-preview-page {
+	margin: 0 var(--rail) var(--lift);
+}
+.live-preview-wrapper.capturing-volume.film-open.s-routes-live-preview-page:has(
+		.capture-alerts.s-routes-live-preview-page
+	)
+	.viewport-outer.s-routes-live-preview-live-viewport {
+	--lift: 0px;
+}
+
+/* The camera panel over the left rail (Compact) or the right one (Wide). */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.sidebar-wrapper.s-routes-live-preview-camera-controls {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 65;
+	height: 100%;
+	pointer-events: none;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.sidebar-wrapper.s-routes-live-preview-camera-controls
+	> * {
+	pointer-events: auto;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.icon-strip.s-routes-live-preview-camera-controls {
+	height: auto;
+	width: var(--rail);
+	position: absolute;
+	top: 117px;
+	background: none;
+	border: none;
+	padding: 0;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.strip-btn.s-routes-live-preview-camera-controls,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.btn-circle.s-routes-live-preview-top-bar {
+	width: var(--touch-target-min);
+	height: var(--touch-target-min);
+}
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page
+	.icon-strip.s-routes-live-preview-camera-controls {
+	display: none;
+}
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page
+	.sidebar-wrapper.s-routes-live-preview-camera-controls {
+	left: auto;
+	right: 0;
+}
+/* On the right, the panel collapses toward the right edge. */
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page
+	.collapse-btn.s-routes-live-preview-camera-controls
+	svg.s-routes-live-preview-camera-controls {
+	transform: scaleX(-1);
+}
+
+/* The guide and the colour card, on the left rail. */
+.capture-helpers.s-routes-live-preview-page {
+	position: absolute;
+	top: var(--capture-tools-top);
+	left: var(--capture-inset);
+	bottom: calc(var(--lift) + 76px);
+	width: var(--capture-panel-w);
+	z-index: 42;
+	overflow: auto;
+	scrollbar-width: thin;
+}
+.capture-tip.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card-recover.s-routes-live-preview-page,
+.film-toggle.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card.s-routes-live-preview-page
+	.vcc-open.s-volume-colour-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--capture-gap);
+	background: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-lg);
+	padding: var(--capture-pad);
+	color: var(--color-light);
+	font-size: var(--capture-text);
+}
+.capture-tip.s-routes-live-preview-page {
+	background: var(--color-surface-alt-2);
+	padding: 0;
+}
+.capture-tip-toggle.s-routes-live-preview-page {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: var(--touch-target-min);
+	border: 0;
+	color: inherit;
+	background: none;
+	border-radius: var(--radius-md);
+	padding: 0 var(--capture-tip-pad);
+	font: inherit;
+	font-weight: var(--fw-bold);
+	text-align: left;
+	cursor: pointer;
+}
+.capture-tip-text.s-routes-live-preview-page {
+	padding: 0 var(--capture-tip-pad) var(--capture-tip-pad);
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: 1.45;
+}
+.capture-card.s-routes-live-preview-page {
+	margin-top: var(--capture-group-gap);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card-recover.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card.s-routes-live-preview-page
+	.vcc-open.s-volume-colour-card {
+	width: 100%;
+	min-height: var(--touch-target-min);
+	align-items: flex-start;
+	justify-content: center;
+	padding: 12px;
+	white-space: normal;
+	text-align: left;
+	cursor: pointer;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card-recover.s-routes-live-preview-page:disabled {
+	cursor: default;
+	opacity: 0.55;
+}
+.capture-card-state.s-routes-live-preview-page {
+	color: var(--color-highlight);
+	font-size: 13px;
+}
+.vcc-open.s-volume-colour-card .capture-card-state.s-routes-live-preview-page {
+	color: var(--color-light-grey);
+}
+.capture-card-title.s-routes-live-preview-page {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--capture-gap);
+}
+.capture-tip-toggle.s-routes-live-preview-page:hover,
+.film-toggle.s-routes-live-preview-page:hover,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card-recover.s-routes-live-preview-page:hover:not(:disabled),
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.capture-card.s-routes-live-preview-page
+	.vcc-open.s-volume-colour-card:hover {
+	background: var(--color-surface-alt-2);
+}
+
+/* How many captures the volume has; opens and closes the filmstrip. */
+.film-toggle.s-routes-live-preview-page {
+	position: absolute;
+	left: var(--capture-inset);
+	bottom: 12px;
+	width: var(--capture-panel-w);
+	min-height: var(--touch-target-min);
+	z-index: 55;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	cursor: pointer;
+}
+.film-toggle-count.s-routes-live-preview-page {
+	font-size: 18px;
+}
+
+/* Wide: the guide's text sits above the last-capture actions, which move
+   up with the open filmstrip only as far as they need to clear it. */
+.live-preview-wrapper.capturing-volume.wide.s-routes-live-preview-page
+	.capture-helpers.s-routes-live-preview-page {
+	bottom: calc(
+		max(var(--capture-last-bottom), calc(var(--lift) + var(--capture-last-lift))) +
+			var(--capture-last-h)
+	);
+}
+
+/* Compact: a lower top bar and narrower panels. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.topbar.s-routes-live-preview-top-bar {
+	height: var(--capture-topbar-h);
+	padding: 0 var(--capture-inset);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.topbar-right.s-routes-live-preview-top-bar {
+	gap: var(--capture-pad);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.btn-review.s-routes-live-preview-top-bar {
+	padding: 6px 12px;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-helpers.s-routes-live-preview-page {
+	top: 166px;
+	left: var(--capture-gap);
+	width: calc(var(--rail) - 2 * var(--capture-gap));
+	bottom: 68px;
+	z-index: 55;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-tip.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-card.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.film-toggle.s-routes-live-preview-page {
+	width: calc(var(--rail) - 2 * var(--capture-gap));
+	font-size: var(--capture-text-sm);
+	z-index: 55;
+	padding: 0;
+	line-height: 1.2;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-tip-toggle.s-routes-live-preview-page {
+	padding: 0 6px;
+	width: 100%;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-card.s-routes-live-preview-page {
+	margin: var(--capture-gap) 0 0;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-card-recover.s-routes-live-preview-page,
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-card.s-routes-live-preview-page
+	.vcc-open.s-volume-colour-card {
+	font-size: var(--capture-text-sm);
+	padding: var(--capture-gap);
+	text-align: center;
+	align-items: center;
+	line-height: 1.15;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.capture-card-state.s-routes-live-preview-page {
+	font-size: var(--capture-text-sm);
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.film-toggle.s-routes-live-preview-page {
+	bottom: 14px;
+	left: var(--capture-gap);
+}
+
+/* Compact: the floating controls, one scrollable column on the right. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.floating-controls.s-routes-live-preview-live-viewport {
+	right: 12px;
+	top: var(--capture-controls-top);
+	gap: 0;
+	padding: 2px;
+	display: flex;
+	flex-direction: column;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.float-divider.s-routes-live-preview-live-viewport {
+	flex: none;
+	margin: var(--capture-gap) 0;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.floating-controls.s-routes-live-preview-live-viewport:not(.collapsed) {
+	max-height: max(54px, calc(100% - var(--lift) - var(--capture-controls-top)));
+	overflow: auto;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page:not(.wide)
+	.floating-controls.s-routes-live-preview-live-viewport
+	.float-btn.s-routes-live-preview-live-viewport {
+	flex: none;
+}
+
+/* The top bar's instruction, beside the back button (Compact). */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.topbar-left.s-routes-live-preview-top-bar:has(.capture-hint.s-routes-live-preview-top-bar) {
+	display: grid;
+	grid-template-columns: var(--touch-target-min) minmax(0, 1fr) auto;
+	grid-template-rows: auto auto;
+	gap: 0 var(--capture-inset);
+	align-content: center;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.topbar-left.s-routes-live-preview-top-bar:has(.capture-hint.s-routes-live-preview-top-bar)
+	.btn-circle.s-routes-live-preview-top-bar {
+	grid-area: 1 / 1 / 3 / 2;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.topbar-left.s-routes-live-preview-top-bar:has(.capture-hint.s-routes-live-preview-top-bar)
+	.breadcrumb.s-routes-live-preview-top-bar {
+	grid-area: 1 / 2;
+	line-height: 16px;
+}
+
+/* Rotation sits beside the camera badge, away from the shutter. */
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.feed-rotate-overlay.s-routes-live-preview-live-viewport {
+	top: 6px;
+	bottom: auto;
+	left: auto;
+	right: var(--capture-pad);
+	transform: none;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.feed-label.right:is(.s-page-camera-label, .s-routes-live-preview-live-viewport)
+	~ .feed-rotate-overlay.s-routes-live-preview-live-viewport {
+	left: var(--capture-pad);
+	right: auto;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.camera-feed.s-routes-live-preview-live-viewport
+	.feed-source.s-routes-live-preview-live-viewport {
+	top: 56px;
+}
+.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+	.camera-feed.s-routes-live-preview-live-viewport {
+	container-type: inline-size;
+}
+@container (width < 310px) {
+	.live-preview-wrapper.capturing-volume.s-routes-live-preview-page
+		.feed-rotate-overlay.s-routes-live-preview-live-viewport {
+		top: 88px;
+	}
+}
+
+/* ============================================================================
+   routes/live-preview/CameraReading.svelte, scoped by .s-routes-live-preview-camera-reading
+   ============================================================================ */
+/* Each camera's reading, at the top of its rail. */
+.camera-reading.s-routes-live-preview-camera-reading {
+	position: absolute;
+	top: 6px;
+	left: 0;
+	width: var(--rail);
+	padding: 0 3px;
+	text-align: center;
+	font-size: var(--text-sm);
+	line-height: 15px;
+	overflow: auto;
+	max-height: var(--strip);
+	overflow-wrap: anywhere;
+}
+.camera-reading.second.s-routes-live-preview-camera-reading {
+	left: auto;
+	right: 0;
+}
+.camera-reading.s-routes-live-preview-camera-reading .exposure-line-pane {
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0 6px;
+	white-space: normal;
+	font: inherit;
+}
+.camera-reading-zoom.s-routes-live-preview-camera-reading,
+.camera-reading-note.s-routes-live-preview-camera-reading {
+	display: block;
+}
+.camera-reading-zoom.s-routes-live-preview-camera-reading {
+	color: var(--color-highlight);
+}
+.camera-reading-note.s-routes-live-preview-camera-reading {
+	font-size: inherit;
+	color: var(--color-light-grey);
+}
+.camera-reading.wide.s-routes-live-preview-camera-reading {
+	top: 20px;
+	font-size: var(--capture-text);
+	line-height: 23px;
+	max-height: 198px;
+	padding: 0 var(--capture-inset);
+}
+.camera-reading-model.s-routes-live-preview-camera-reading {
+	display: block;
+	font-size: var(--text-base);
+	margin-bottom: var(--capture-pad);
+}
+.camera-reading.wide.s-routes-live-preview-camera-reading
+	.camera-reading-zoom.s-routes-live-preview-camera-reading {
+	font-size: 18px;
+	margin-top: 6px;
+}
+
+/* ============================================================================
+   routes/live-preview/LiveViewport.svelte (capture layout), scoped by .s-routes-live-preview-live-viewport
+   ============================================================================ */
+/* Wide: the viewer's controls, labelled, on the right rail. */
+.capture-tools.s-routes-live-preview-live-viewport {
+	position: absolute;
+	top: var(--capture-tools-top);
+	right: var(--capture-inset);
+	bottom: calc(var(--lift) + 12px);
+	width: var(--capture-panel-w);
+	z-index: 42;
+	overflow: auto;
+	scrollbar-width: thin;
+}
+.capture-tools-group.s-routes-live-preview-live-viewport {
+	display: flex;
+	flex-direction: column;
+	gap: var(--capture-gap);
+	background: var(--color-surface);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-lg);
+	padding: var(--capture-pad);
+	color: var(--color-light);
+	font-size: var(--capture-text);
+}
+.capture-tools-group.s-routes-live-preview-live-viewport
+	+ .capture-tools-group.s-routes-live-preview-live-viewport {
+	margin-top: var(--capture-group-gap);
+}
+.capture-tools-title.s-routes-live-preview-live-viewport {
+	padding: var(--capture-tool-pad);
+	color: var(--color-light-grey);
+}
+.capture-tool.s-routes-live-preview-live-viewport {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: var(--touch-target-min);
+	border: 0;
+	color: inherit;
+	background: none;
+	border-radius: var(--radius-md);
+	padding: var(--capture-tool-pad);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.capture-tool.s-routes-live-preview-live-viewport:hover,
+.capture-tool.s-routes-live-preview-live-viewport[aria-pressed='true'] {
+	background: var(--color-surface-alt-2);
+}
+.capture-tool.s-routes-live-preview-live-viewport:disabled {
+	cursor: default;
+	opacity: 0.55;
+}
+.magnification.s-routes-live-preview-live-viewport {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background: var(--color-bg);
+	border-radius: var(--radius-md);
+}
+.magnification-step.s-routes-live-preview-live-viewport {
+	width: var(--touch-target-min);
+	justify-content: center;
+}
+
+/* Wide: the last capture's actions, on the left rail above the filmstrip. */
+.capture-last.s-routes-live-preview-live-viewport {
+	position: absolute;
+	left: var(--capture-inset);
+	width: var(--capture-panel-w);
+	bottom: max(var(--capture-last-bottom), calc(var(--lift) + var(--capture-last-lift)));
+	display: grid;
+	gap: var(--capture-pad);
+	z-index: 51;
+}
+.capture-last.s-routes-live-preview-live-viewport
+	.refresh-preview-btn.s-routes-live-preview-live-viewport,
+.capture-last.s-routes-live-preview-live-viewport
+	.retake-last-btn.s-routes-live-preview-live-viewport,
+.capture-last.s-routes-live-preview-live-viewport
+	.retake-last-confirm.s-routes-live-preview-live-viewport {
+	position: static;
+	transform: none;
+	width: 100%;
+	min-height: var(--touch-target-min);
+	height: auto;
+	font-size: 14px;
+	white-space: normal;
+	border-radius: var(--radius-md);
+	padding: var(--capture-pad);
+}
+.capture-last.s-routes-live-preview-live-viewport
+	.retake-last-btns.s-routes-live-preview-live-viewport {
+	flex-direction: column;
+}
+.capture-last.s-routes-live-preview-live-viewport
+	.retake-last-btns.s-routes-live-preview-live-viewport
+	.btn.s-routes-live-preview-live-viewport {
+	min-height: var(--touch-target-min);
+}
+
+/* ============================================================================
+   routes/live-preview/TopBar.svelte (capture layout), scoped by .s-routes-live-preview-top-bar
+   ============================================================================ */
+/* Compact: what to do next, under the breadcrumb. */
+.capture-hint.s-routes-live-preview-top-bar {
+	grid-area: 2 / 2;
+	font-size: 13px;
+	line-height: 16px;
+	color: var(--color-light);
+	max-height: 32px;
+	overflow: auto;
+}

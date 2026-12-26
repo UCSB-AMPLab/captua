@@ -141,6 +141,7 @@ ROLE_LISTS_BEFORE = {
     ('POST', '/volumes/{volume_id}/colour-card/sets'): (('admin', 'operator'),),
     ('POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/shots'): (('admin', 'operator'),),
     ('POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/complete'): (('admin', 'operator'),),
+    ('POST', '/volumes/{volume_id}/colour-card/sets/{set_id}/discard'): (('admin', 'operator'),),
     ('POST', '/volumes/{volume_id}/colour-card/skip'): (('admin', 'operator'),),
     ('GET', '/volumes/{volume_id}/colour-card/shots/{shot_id}/preview'): (('admin', 'operator', 'reviewer'),),
     ('GET', '/volumes/{volume_id}/hierarchy'): (('admin', 'operator', 'reviewer'),),
@@ -1735,6 +1736,8 @@ ADMIN_READS = {
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
     ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/shots"): lambda w, r: r.status_code == 422,
     ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/complete"): lambda w, r: (
+        r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
+    ("POST", "/volumes/{volume_id}/colour-card/sets/{set_id}/discard"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),
     ("POST", "/volumes/{volume_id}/colour-card/skip"): lambda w, r: (
         r.status_code, r.json()["detail"]["code"]) == (409, "colour_card_not_enabled"),

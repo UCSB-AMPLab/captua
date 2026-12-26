@@ -122,8 +122,9 @@ def _metadata():
 
 # Columns the models hold that revisions after this one add: a schema
 # migrated only as far as this revision lacks them, and the drift guard
-# leaves them out. b2d4f6a8c0e5 adds record_images.sharpness (NEH-302).
-LATER_COLUMNS = {("record_images", "sharpness")}
+# leaves them out. b2d4f6a8c0e5 adds record_images.sharpness (NEH-302), and
+# c1e3a5b7d9f2 fisqua_status.published_manifest_id (NEH-517).
+LATER_COLUMNS = {("record_images", "sharpness"), ("fisqua_status", "published_manifest_id")}
 
 
 def _without_later_columns(diffs):

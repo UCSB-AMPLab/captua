@@ -25,6 +25,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { authStore } from '$lib/stores/auth';
 import { locale } from '$lib/i18n';
+import { en } from '$lib/i18n/en';
 import { layoutSettled } from '$lib/test-support/layout-settled';
 import '../../app.css';
 import LivePreview from './+page.svelte';
@@ -36,9 +37,10 @@ function json(body: unknown, status = 200) {
 	});
 }
 
-function serve() {
+function serve({ recordsFail = false } = {}) {
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 		const path = new URL(String(input), 'http://localhost').pathname;
+		if (recordsFail && path.endsWith('/records/')) return json({ detail: 'down' }, 500);
 		if (path.endsWith('/imports/digitisation-lists')) return json([]);
 		if (path.endsWith('/volumes/9')) {
 			return json({
@@ -182,4 +184,75 @@ describe('floating controls fit the viewport (NEH-323)', () => {
 		expect(panel.querySelector('.float-divider')).toBeNull();
 		expect(buttons[0].r.bottom).toBeLessThanOrEqual(outer.bottom);
 	});
+});
+
+describe('capture layouts', () => {
+	for (const [width, height] of [
+		[800, 480],
+		[1280, 720],
+		[1920, 1080],
+		[3840, 2160]
+	]) {
+		it(`keeps the shutter centred above the full filmstrip at ${width} × ${height}`, async () => {
+			await browserPage.viewport(width, height);
+			const screen = render(LivePreview);
+			const rect = (selector: string) =>
+				screen.container.querySelector(selector)!.getBoundingClientRect();
+			await layoutSettled(['.capture-btn', '.mat-board', '.film-toggle']);
+			const closed = rect('.capture-btn');
+			expect(rect('.thumbnail-area').height).toBe(0);
+			expect(rect('.mat-board').height).toBeGreaterThan(height * 0.8);
+			if (width >= 1920) {
+				expect(rect('.capture-tools').left).toBeGreaterThanOrEqual(
+					rect('.camera-viewport').right - 1
+				);
+				expect(rect('.capture-helpers').right).toBeLessThanOrEqual(
+					rect('.camera-viewport').left + 1
+				);
+				await screen.getByRole('button', { name: 'Zoom in' }).click();
+				expect(document.querySelector('.magnification output')?.textContent).toBe('120%');
+				// The camera panel opens on the right, and its chevron points there.
+				await screen.getByRole('button', { name: en.cam_panel_expand_aria, exact: true }).click();
+				await expect.poll(() => document.querySelector('.collapse-btn svg')).not.toBeNull();
+				expect(getComputedStyle(document.querySelector('.collapse-btn svg')!).transform).toBe(
+					'matrix(-1, 0, 0, 1, 0, 0)'
+				);
+				await screen.getByRole('button', { name: en.cam_panel_collapse, exact: true }).click();
+			}
+			await screen.getByRole('button', { name: '0 captures', exact: true }).click();
+			await layoutSettled(['.capture-btn', '.thumbnail-area']);
+			const open = rect('.capture-btn'),
+				film = rect('.thumbnail-area');
+			expect(film.width).toBeCloseTo(width, 0);
+			expect(open.bottom).toBeLessThan(film.top);
+			expect(closed.top - open.top).toBeCloseTo(film.height, 0);
+			expect(open.left + open.width / 2).toBeCloseTo(width / 2, 0);
+		});
+	}
+
+	for (const [width, height] of [
+		[800, 480],
+		[1920, 1080]
+	]) {
+		it(`at ${width} × ${height}, the open filmstrip leaves the screen's alerts and their actions above it`, async () => {
+			vi.restoreAllMocks();
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			serve({ recordsFail: true });
+			await browserPage.viewport(width, height);
+			const screen = render(LivePreview);
+			await expect.poll(() => document.querySelector('.lv-records-unread')).not.toBeNull();
+			await screen.getByRole('button', { name: /captures/i }).click();
+			await layoutSettled(['.thumbnail-area', '.lv-records-unread', '.capture-btn']);
+			const alert = document.querySelector('.lv-records-unread')!.getBoundingClientRect();
+			const film = document.querySelector('.thumbnail-area')!.getBoundingClientRect();
+			expect(film.height).toBeGreaterThan(0);
+			expect(alert.bottom).toBeLessThanOrEqual(film.top + 0.5);
+			const retry = document.querySelector<HTMLElement>('.lv-records-unread button')!;
+			const r = retry.getBoundingClientRect();
+			const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			expect(hit && retry.contains(hit)).toBe(true);
+			const shutter = document.querySelector('.capture-btn')!.getBoundingClientRect();
+			expect(shutter.bottom).toBeLessThanOrEqual(film.top + 0.5);
+		});
+	}
 });

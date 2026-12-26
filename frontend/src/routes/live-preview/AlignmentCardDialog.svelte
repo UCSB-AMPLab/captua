@@ -7,7 +7,9 @@
 	// bar, and shows the frame with the card's outline; where the camera
 	// points along the gutter (the aim) as a figure, one meter from the front
 	// to the back and the advice (src/lib/alignment-live.ts), beside a still
-	// drawing of the camera from above that marks the front and the back;
+	// drawing of the camera from above that marks the front and the back,
+	// with an arrow around the screw and one on the meter that show which
+	// way to turn the camera (NEH-512);
 	// where the gutter falls; and what the scanner fixes. One photograph then
 	// confirms the reading; its band is the verdict, and when it puts the
 	// camera's turn in the band adjust, the turn advice is added. Two uses:
@@ -65,6 +67,7 @@
 		LIVE_ROLES,
 		aimView,
 		aimZones,
+		alignmentArrows,
 		liveLimits,
 		liveStatus,
 		otherRole,
@@ -332,6 +335,10 @@
 	);
 	// A photograph whose aim is good and whose turn is to adjust: the turn is the headline.
 	let turnLeads = $derived(turn !== null && aim.band === 'good');
+	// The arrows of the aim card: the drawing's swing of the lens, and the meter's way to the centre.
+	let arrows = $derived(alignmentArrows(aim, turn));
+	// The camera the drawing shows, as seen from above.
+	let drawnCamera = $derived(cameraOfRole(selected));
 
 	let statusLine = $derived.by((): string => {
 		if (phase === 'photographing') return $m.align_taking;
@@ -493,15 +500,42 @@
 					class:al-live-card-dim={dim}
 					data-alignment-aim={aim.band ?? 'none'}
 				>
-					<!-- The camera from above, still: it marks the front and the back. -->
-					<svg class="al-live-drawing" viewBox="0 0 240 170" aria-hidden="true">
-						<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
+					<!-- The camera from above, still: it marks the front and the back. The
+					     arrow around the screw shows which way the lens is to swing; it is
+					     drawn toward the front and mirrored for the back. The drawing is the
+					     right camera's, lens up; the left camera stands on the operator's
+					     left, so its mount is reflected about y = 81, lens down and clear of
+					     the labels, which stay as they are. -->
+					<svg
+						class="al-live-drawing"
+						viewBox="0 0 240 170"
+						aria-hidden="true"
+						data-alignment-camera={drawnCamera}
+					>
 						<line class="al-live-centre" x1="120" y1="20" x2="120" y2="150" />
-						<g class="al-live-camera">
-							<rect x="68" y="86" width="104" height="50" rx="8" />
-							<rect x="98" y="40" width="44" height="46" />
+						<g
+							class="al-live-mount"
+							transform={drawnCamera === 'left' ? 'translate(0 162) scale(1 -1)' : undefined}
+						>
+							<rect class="al-live-bar" x="14" y="98" width="212" height="26" rx="4" />
+							<g class="al-live-camera">
+								<rect x="68" y="86" width="104" height="50" rx="8" />
+								<rect x="98" y="40" width="44" height="46" />
+							</g>
+							<circle class="al-live-screw" cx="120" cy="111" r="7" />
+							{#if arrows.drawing}
+								<g
+									class="al-live-arrow"
+									data-alignment-arrow={arrows.drawing}
+									transform={arrows.drawing === 'toward_back'
+										? 'translate(240 0) scale(-1 1)'
+										: undefined}
+								>
+									<path d="M 149.1 31.1 A 85 85 0 0 0 71.2 41.4" />
+									<polygon points="61.4,48.3 75.2,47.1 67.2,35.7" />
+								</g>
+							{/if}
 						</g>
-						<circle class="al-live-screw" cx="120" cy="111" r="7" />
 						<text class="al-live-end" x="14" y="160">{$m.align_live_front}</text>
 						<text class="al-live-end" x="226" y="160" text-anchor="end">{$m.align_live_back}</text>
 					</svg>
@@ -533,6 +567,14 @@
 									class="al-live-marker"
 									data-alignment-marker={aim.marker}
 									style:left="{aim.marker}%"
+								></span>
+							{/if}
+							{#if arrows.meter && aim.marker !== null}
+								<span
+									class="al-live-meter-arrow al-live-meter-arrow-{arrows.meter}"
+									data-alignment-meter-arrow={arrows.meter}
+									style:left="{Math.min(aim.marker, 50)}%"
+									style:width="{Math.abs(aim.marker - 50)}%"
 								></span>
 							{/if}
 						</div>

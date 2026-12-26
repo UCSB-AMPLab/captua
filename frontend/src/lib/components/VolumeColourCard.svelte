@@ -36,10 +36,12 @@
 	let {
 		volumeId,
 		summary,
+		trigger,
 		canOpen = false
 	}: {
 		volumeId: number;
 		summary: ColourCardSummary | null | undefined;
+		trigger?: import('svelte').Snippet;
 		canOpen?: boolean;
 	} = $props();
 
@@ -107,9 +109,10 @@
 {#if enabled}
 	{#if canOpen}
 		<button type="button" class="vcc-open s-volume-colour-card" onclick={show}>
-			{#if flag}<ColourCardFlag {summary} {volumeId} />{:else}<span
-					class="vcc-plain s-volume-colour-card">{$m.cc_sets_open}</span
-				>{/if}
+			{#if trigger}{@render trigger()}{:else if flag}<ColourCardFlag
+					{summary}
+					{volumeId}
+				/>{:else}<span class="vcc-plain s-volume-colour-card">{$m.cc_sets_open}</span>{/if}
 		</button>
 	{:else}
 		<ColourCardFlag {summary} {volumeId} />

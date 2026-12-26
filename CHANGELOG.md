@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project uses pre-1.0 semantic versioning.
 
+## [0.5.1-beta] - 2026-12-26
+
+A new capture screen layout, a guided tour of each main screen, color card photos that can be taken after they were skipped, and fixes from the first day of use at a new site.
+
+### Added
+- A guided tour for each of three screens: the Overview, the capture screen and the volume page. Captua offers the tours in a dialog the first time an account signs in, and each step highlights a control on the screen. "Help" in the account menu opens the current screen's tour. These replace the single tour (NEH-95).
+- When the color card photos of a volume were skipped, the operator can take them later from the capture screen. "Cancel" discards the photos of that attempt, after a confirmation. The volume stays marked as skipped, because its earlier pages were captured without them (NEH-515).
+- Beside each camera's preview, the capture screen shows that camera's exposure and its zoom: the zoom step on a Canon PowerShot A2500, and on a Canon EOS the focal length from the last test capture (NEH-514).
+- In the camera alignment view, arrows show which way to turn the camera, and the advice says "toward you" or "away from you", as seen from the front of the scanner (NEH-512).
+- Captua warns when white balance or ISO is on automatic, in the Overview and in Settings › Cameras. Canon PowerShot A2500 cameras are not covered (NEH-513).
+- Captua asks Fisqua about published volumes when it starts and then about every hour, so a retake requested after publication reaches the unit (migration c1e3a5b7d9f2) (NEH-517).
+
+### Changed
+- The capture screen has a new layout in two sizes, one for small screens and one for screens of 1920 × 1080 or more. The capture button is centered, with the captured pairs below it and the instructions and the color card on the left. On large screens the controls on the right have labels (NEH-377).
+- Once Fisqua has published a record, Captua refuses, for every role, to delete it or its images, move it to another volume, change its order relative to other published records, change an image's page, upload an image to it, or mark a page as missing. The odd and even pages of its volume cannot be exchanged. To change a page, the operator captures the record again (NEH-517).
+
+### Fixed
+- When the sign-in page is opened before the backend is ready, Captua keeps asking until the backend answers, and opens the set-up on a unit with no account. The page used to stay on the sign-in form (NEH-511).
+
 ## [0.5.0-beta] - 2026-12-14
 
 Captua checks each camera's alignment against a printed card, sets one exposure on both cameras, takes quick-scan pictures outside volumes, and warns when a camera's zoom or focus changes during a volume. The API now uses the interface's name for a volume, the backend refuses writes from an interface of another version, and the interface stops on an answer from a backend of another version.

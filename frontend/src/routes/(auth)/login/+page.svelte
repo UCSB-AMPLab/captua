@@ -2,8 +2,11 @@
 	// Login page. Before it opens a session it validates the role that
 	// `/users/me` returns (NEH-117), and it tells bad credentials, a login
 	// lockout, a deactivated account and an unreachable backend apart, so each
-	// gets its own message.
-	// The footer shows whether the backend answers.
+	// gets its own message, shown in the page's current language. An answer
+	// to the unit's status does not clear a sign-in failure: the status route
+	// can answer while sign-in still fails.
+	// The footer shows whether the backend answers: a health check on
+	// arrival, and any answer to the unit's status (NEH-511), set it.
 	// A saved user is sent on at once. With none, the page asks `/users/me`
 	// once on arrival, with the cookie the browser has (stores/session.ts,
 	// NEH-415): a 200 opens the session and sends the person on; a 401, or no
@@ -13,18 +16,25 @@
 	// The page has no language picker: it is shown in the unit's language
 	// (hooks.server.ts renders it so; on a client-side visit, after a sign-out,
 	// the store is set from `/auth/setup/status`). A unit with no account yet
-	// goes to the first-run wizard. After sign-in, a person's stored language
-	// is written to the cookie, and the dashboard is loaded in it; a person with
-	// none is asked once, on this page, and the choice is stored with
-	// PUT /users/me/language (NEH-336). A failure to store it does not hold the
-	// sign-in back: the person goes on in the language chosen and is asked
-	// again at the next sign-in. Once a sign-in has started, the unit's
-	// language is never applied: its request is aborted and its answer
-	// ignored, also after the page is gone. The dashboard is loaded anew in
-	// the person's language only when this browser kept the signed-in user
-	// (read back from storage); otherwise the cookie and the language are set
-	// and the page goes on without a reload (lib/language-switch.ts). The
-	// footer links to the credits page.
+	// goes to the first-run wizard. While the backend gives no answer (a
+	// failed request, a time limit, a 5xx from the backend or from nginx),
+	// `/auth/setup/status` is asked again every 3 s until an answer arrives,
+	// the page is left or a sign-in starts, so a kiosk that opens this page
+	// before the backend is up still reaches the wizard (NEH-511). A sign-in
+	// that ends without a session shows the form again and starts the asking
+	// again. After a 4xx, an answer of another release, or an answer with
+	// nothing in it, nothing more is asked. After sign-in, a person's stored
+	// language is written to the cookie, and the dashboard is loaded in it; a
+	// person with none is asked once, on this page, and the choice is stored
+	// with PUT /users/me/language (NEH-336). A failure to store it does not
+	// hold the sign-in back: the person goes on in the language chosen and is
+	// asked again at the next sign-in. While a sign-in runs, and once it has
+	// opened a session, the unit's language is never applied: its request is
+	// aborted and its answer ignored, also after the page is gone. The
+	// dashboard is loaded anew in the person's language only when this
+	// browser kept the signed-in user (read back from storage); otherwise the
+	// cookie and the language are set and the page goes on without a reload
+	// (lib/language-switch.ts). The footer links to the credits page.
 	// After a person's own password change the app ends the session and opens
 	// this page with loginNotice set: the confirmation is shown above the form,
 	// as a status region, and the notice is cleared when the page is left, so
@@ -36,12 +46,12 @@
 
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { authApi, healthApi, usersApi, type User } from '$lib/api';
+	import { ApiError, authApi, healthApi, usersApi, type User } from '$lib/api';
 	import { classifyLoginError, describeLockout } from '$lib/login-error';
 	import { authStore } from '$lib/stores/auth';
 	import { checkSession, savedUser } from '$lib/stores/session';
 	import { get } from 'svelte/store';
-	import { m, locale, storeLanguage, isLocale, type Locale } from '$lib/i18n';
+	import { m, locale, storeLanguage, isLocale, type Locale, type Messages } from '$lib/i18n';
 	import { switchLanguage } from '$lib/language-switch';
 	import { homeFor } from '$lib/unit-mode';
 	import { pageLife, type Operation } from '$lib/page-life';
@@ -55,7 +65,14 @@
 	let showPassword = $state(false);
 
 	let isLoading = $state(false);
-	let errorMessage = $state(''); // empty = no error
+	// The message under the form, kept as a function of the catalogue so that
+	// it follows the page's language (the unit's language can be applied
+	// after a failed sign-in).
+	let shownError = $state<{ text: (msgs: Messages) => string } | null>(null);
+	const errorMessage = $derived(shownError ? shownError.text($m) : ''); // empty = no error
+	function showError(text: (msgs: Messages) => string) {
+		shownError = { text };
+	}
 	let isConnected = $state(false);
 
 	let showForgotPopup = $state(false);
@@ -73,6 +90,10 @@
 	// ($lib/page-life): the page is mounted and no newer one of its kind has
 	// started. A sign-in stops the unit's status read.
 	const life = pageLife();
+
+	// The wait between two reads of the unit's status while the backend gives
+	// no answer.
+	const UNIT_RETRY_MS = 3_000;
 
 	onDestroy(() => loginNotice.set(null));
 
@@ -103,24 +124,65 @@
 	});
 
 	// A unit with no account goes to the wizard; otherwise the page takes the
-	// unit's language. A failed read changes nothing.
+	// unit's language. While the backend gives no answer (NEH-511) the status
+	// is asked again every UNIT_RETRY_MS, until an answer arrives, the page is
+	// left or a sign-in starts; handleLogin calls this again when a sign-in
+	// ends without a session. An answer also marks the backend as connected in
+	// the footer. Any other failure of the request, and an answer with nothing
+	// in it (an empty body, null), change nothing and end the asking.
 	async function followUnit() {
 		const op = life.begin('unit');
-		try {
-			const status = await authApi.setupStatus(op.signal);
-			if (!op.current()) return;
-			if (status.needs_setup) {
-				goto('/setup');
-				return;
+		let status: Awaited<ReturnType<typeof authApi.setupStatus>> | undefined;
+		for (;;) {
+			try {
+				status = await authApi.setupStatus(op.signal);
+				break;
+			} catch (error) {
+				// The page stays in the language the server rendered.
+				if (!op.current() || !backendSilent(error)) return;
 			}
-			const unitLanguage = status.default_language;
-			if (isLocale(unitLanguage) && unitLanguage !== get(locale)) {
-				locale.set(unitLanguage);
-				document.documentElement.lang = unitLanguage;
-			}
-		} catch {
-			// The page stays in the language the server rendered.
+			if (!(await pause(UNIT_RETRY_MS, op))) return;
 		}
+		if (!op.current()) return;
+		// The backend answers: the footer says so, and a health check still
+		// unanswered no longer decides it.
+		life.stop('health');
+		isConnected = true;
+		if (typeof status !== 'object' || status === null) return;
+		if (status.needs_setup) {
+			goto('/setup');
+			return;
+		}
+		const unitLanguage = status.default_language;
+		if (isLocale(unitLanguage) && unitLanguage !== get(locale)) {
+			locale.set(unitLanguage);
+			document.documentElement.lang = unitLanguage;
+		}
+	}
+
+	// No answer from the backend: the request failed or reached its time
+	// limit, or the backend, or nginx in front of it, answered with a 5xx. A
+	// 4xx is an answer, and so is one of another release (BackendChangedError,
+	// which is no ApiError): neither is asked again.
+	function backendSilent(error: unknown): boolean {
+		if (error instanceof ApiError) return (error.status ?? 0) >= 500;
+		if (error instanceof DOMException) return error.name === 'TimeoutError';
+		return error instanceof TypeError;
+	}
+
+	// Resolves true after `ms`, or false as soon as `op` is no longer current.
+	function pause(ms: number, op: Operation): Promise<boolean> {
+		return new Promise((resolve) => {
+			const onAbort = () => {
+				clearTimeout(timer);
+				resolve(false);
+			};
+			const timer = setTimeout(() => {
+				op.signal.removeEventListener('abort', onAbort);
+				resolve(op.current());
+			}, ms);
+			op.signal.addEventListener('abort', onAbort, { once: true });
+		});
 	}
 
 	// Into the dashboard in `language`: the cookie is written, and the page
@@ -178,7 +240,7 @@
 		await authApi.logout();
 		if (!op.current()) return false;
 		console.error('[Login] Unrecognized role:', userData.role);
-		errorMessage = $m.login_error_unknown_role;
+		showError((msgs) => msgs.login_error_unknown_role);
 		return false;
 	}
 
@@ -188,27 +250,27 @@
 	async function showLoginFailure(error: unknown, credentialsChecked: boolean) {
 		const failure = classifyLoginError(error, { credentialsChecked });
 		if (failure === 'credentials') {
-			errorMessage = $m.login_error_bad_credentials;
+			showError((msgs) => msgs.login_error_bad_credentials);
 		} else if (failure === 'throttled') {
 			// The backend locks the account or this device after repeated
 			// failures, says which in the detail code, and says for how long
 			// in Retry-After (seconds).
-			errorMessage = describeLockout(error, $m).text;
+			showError((msgs) => describeLockout(error, msgs).text);
 		} else if (failure === 'inactive') {
 			// The right password of an account an administrator set to Inactive.
-			errorMessage = $m.login_error_account_inactive;
+			showError((msgs) => msgs.login_error_account_inactive);
 		} else {
-			errorMessage = $m.login_error_backend_unavailable;
+			showError((msgs) => msgs.login_error_backend_unavailable);
 			// Keep the footer's connection dot consistent with the message.
 			await checkConnection();
 		}
 	}
 
 	async function handleLogin() {
-		errorMessage = '';
+		shownError = null;
 
 		if (!username.trim() || !password.trim()) {
-			errorMessage = $m.login_error_fill_all_fields;
+			showError((msgs) => msgs.login_error_fill_all_fields);
 			return;
 		}
 
@@ -219,6 +281,9 @@
 		// Flipped once /auth/login returns 200, so a later failure can't be
 		// reported as a bad password.
 		let credentialsChecked = false;
+		// A sign-in that ends without a session shows the form again, and the
+		// unit's status is asked again (followUnit).
+		let sessionOpened = false;
 
 		try {
 			// The backend answers with the httpOnly session cookie, which no
@@ -237,6 +302,7 @@
 			if (!op.current()) return;
 
 			if (!(await openSession(userData, op))) return;
+			sessionOpened = true;
 
 			if (isLocale(userData.language)) enterIn(userData.language);
 			else askLanguage = true;
@@ -245,7 +311,10 @@
 			await showLoginFailure(error, credentialsChecked);
 			console.error('[Login] Error:', error);
 		} finally {
-			if (op.current()) isLoading = false;
+			if (op.current()) {
+				isLoading = false;
+				if (!sessionOpened) void followUnit();
+			}
 		}
 	}
 

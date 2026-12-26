@@ -105,54 +105,47 @@ export const common: typeof commonEs = {
 	nav_help: 'Help',
 	tour_aria: 'Guided tour',
 	tour_skip: 'Skip the tour',
-	tour_next: 'Next step',
-	tour_prev: 'Previous step',
+	tour_next: 'Next',
+	tour_prev: 'Back',
 	tour_finish: 'Finish',
-
-	tour_s1_title: 'Create a project',
-	tour_s1_where: 'Go to Projects › New project.',
-	tour_s1_body:
-		'A project groups what will be digitized from a single fonds. It holds one or more volumes.',
-	tour_s2_title: 'Create a volume',
-	tour_s2_where: 'Go to Projects › your project › New volume.',
-	tour_s2_body:
-		'Each book, box or bundle is a volume belonging to a project. The images are stored inside it.',
-	tour_s3_title: 'Capture',
-	tour_s3_where: 'Go to Projects › your project › your volume › Capture.',
-	tour_s3_body: 'This opens the capture screen for this volume.',
-	tour_s4_title: 'Send for review',
-	tour_s4_where: 'Go to Projects › your project › your volume › Send for review.',
-	tour_s4_body:
-		'When capture is finished, send the volume for review. Until then, capture and naming can still be corrected.',
-	tour_s5_title: 'Review and approve',
-	tour_s5_where: 'Go to Projects › your project › your volume.',
-	tour_s5_body:
-		'Approve the pages that are right and reject, with a reason, those that need retaking. To approve, open the spread view (the open-book icon in the right-hand bar), then Annotations (the speech bubble in the left-hand bar). Only the Reviewer and Administrator roles can approve.',
-	tour_s6_title: 'Export',
-	tour_s6_where:
-		'Go to Projects › your project › your volume, then press the archive-box icon, the last one in the right-hand bar.',
-	tour_s6_body:
-		'With everything approved, the volume is packaged and becomes available to download.',
-	// Without projects (NEH-318): no project step, and every route from Volumes.
-	tour_s2_vol_title: 'Create a volume',
-	tour_s2_vol_where: 'Go to Volumes › New volume.',
-	tour_s2_vol_body: 'Each book, box or bundle is a volume. The images are stored inside it.',
-	// Fisqua mode: volumes come from Fisqua's queue, so the step points at Queue.
-	// Then capture from Queue, and Fisqua's review in place of approve and export.
-	tour_s2_fisqua_title: 'Choose a volume',
-	tour_s2_fisqua_where: 'Go to Queue.',
-	tour_s2_fisqua_body: "Volumes come from Fisqua's queue. Choose a volume in Queue.",
-	tour_s3_fisqua_title: 'Capture',
-	tour_s3_fisqua_body:
-		'In Queue, press Capture beside the volume you chose. You go straight to the capture screen, without going through the volume page.',
-	tour_s5_fisqua_title: 'Follow the review',
-	tour_s5_fisqua_body:
-		'Fisqua does the review. In the top bar of the volume page you can see its state, for example: "Fisqua is reviewing the volume\'s capture". If Fisqua asks for some records to be captured again, you will find them in To retake.',
-	tour_s3_where_vol: 'Go to Volumes › your volume › Capture.',
-	tour_s4_where_vol: 'Go to Volumes › your volume › Send for review.',
-	tour_s5_where_vol: 'Go to Volumes › your volume.',
-	tour_s6_where_vol:
-		'Go to Volumes › your volume, then press the archive-box icon, the last one in the right-hand bar.',
+	tour_invite_title: 'First time using Captua?',
+	tour_invite_body:
+		'Take a short tour of the main screens. You can also take it later, from Help in your account menu.',
+	tour_invite_decline: 'Not now',
+	tour_invite_accept: 'Take the tour',
+	tour_cameras_title: 'Cameras',
+	tour_cameras_body: 'Check here that both cameras are connected before you start.',
+	tour_projects_title: 'Projects',
+	tour_projects_body: 'A project holds one or more volumes. Open Projects to create or choose one.',
+	tour_volumes_title: 'Volumes',
+	tour_volumes_body: 'Each book, box or bundle is a volume. Open Volumes to create or choose one.',
+	tour_queue_title: 'Queue',
+	tour_queue_body: 'The volumes to capture come from Fisqua. Open Queue to choose one.',
+	tour_help_title: 'Help',
+	tour_help_body:
+		'Press your name or initials and choose Help on any screen to see its tour again.',
+	tour_pictures_title: 'The two pages',
+	tour_pictures_body:
+		'Each picture comes from one camera. Check that the whole page is in view and the right way up.',
+	tour_check_title: 'Check cameras',
+	tour_check_body: 'Take a test pair here to check framing and focus. Do this before each session.',
+	tour_shoot_title: 'Capture',
+	tour_shoot_body: 'Press this button or the pedal to photograph both pages.',
+	tour_pairs_title: 'Captured pairs',
+	tour_pairs_body:
+		'Each new pair is added here. Open the list and press a pair to look at it closely or retake it.',
+	tour_review_title: 'Review',
+	tour_review_body: 'When you finish, press Review to go to the volume’s page.',
+	tour_pages_title: 'Pages',
+	tour_pages_body: 'Look through the pages and check that none is missing or blurred.',
+	tour_continue_title: 'Continue capturing',
+	tour_continue_body: 'Press Capture to continue where you stopped.',
+	tour_send_title: 'Send for review',
+	tour_send_body: 'Send the volume when every page has been captured.',
+	tour_follow_title: 'Fisqua’s review',
+	tour_follow_body: 'Fisqua reviews the volume. Its status is shown here.',
+	tour_export_title: 'Export',
+	tour_export_body: 'Download the volume here once all its pages are approved.',
 
 	nav_logout: 'Log out',
 
@@ -218,13 +211,21 @@ export const common: typeof commonEs = {
 			? `1 record of ${name} was sent to review.`
 			: `${formatCount(n, 'en')} records of ${name} were sent to review.`,
 	// "Needs attention", administrators only (NEH-346): the unit's exposure
-	// is not chosen, or a camera did not take a chosen value.
+	// is not chosen, a camera did not take a chosen value, or a camera
+	// chooses its own white balance or ISO (NEH-513).
 	dash_exposure_not_set_title: 'The exposure is not set',
 	dash_exposure_not_set_body:
 		'Each camera sets its own white balance, ISO and shutter speed, so the two cameras can give different colors. Choose the values in Settings › Cameras.',
 	dash_exposure_unconfirmed_title: 'The exposure could not be set',
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
 	dash_exposure_unconfirmed_body: "Until then, captures are made with each camera's own settings.",
+	// Once chosen, a camera that chooses its own white balance or ISO for
+	// every picture (NEH-513); `n` counts the settings named.
+	dash_exposure_automatic_title: 'Some exposure settings are on automatic',
+	dash_exposure_automatic_camera: (camera: string, settings: string, n: number) =>
+		`${camera}: ${settings} ${n === 1 ? 'is' : 'are'} on automatic.`,
+	dash_exposure_automatic_body:
+		'With these settings on automatic, the camera chooses its own value for every picture, so the two pages of an opening, or one opening and the next, can differ in brightness and color. Choose the values in Settings › Cameras.',
 	dash_exposure_link: 'Open the camera settings',
 	dash_storage_alert_p1: 'Storage is at ',
 	dash_storage_alert_p2: (used: string, total: string) => ` (${used} / ${total}). See `,

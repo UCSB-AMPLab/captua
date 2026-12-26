@@ -163,7 +163,6 @@
 		{#if canCreate}
 			<button
 				class="btn-primary s-routes-dashboard-volumes-page"
-				data-tour="nuevo-volumen"
 				onclick={() => {
 					editingVolume = null;
 					showCreateModal = true;

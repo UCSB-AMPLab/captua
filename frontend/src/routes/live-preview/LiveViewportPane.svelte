@@ -35,6 +35,7 @@
 		devices,
 		rotateDeg,
 		onRotateDegChange,
+		rotateBesideLabel = false,
 		onWbSample,
 		onRestart,
 		feedW = $bindable(),
@@ -64,6 +65,9 @@
 		devices: CameraDevice[];
 		rotateDeg: Record<number, number>;
 		onRotateDegChange?: (cam: number, deg: number) => void;
+		// The rotation pill sits at the top, beside the label: the capture
+		// layout of a volume (NEH-377). Elsewhere it sits at the bottom.
+		rotateBesideLabel?: boolean;
 		// A click on the white balance sampling overlay.
 		onWbSample: (event: MouseEvent) => void;
 		// "Restart the unit" (PowerControl).
@@ -234,9 +238,10 @@
 		</div>
 	{/if}
 	{#if paneRoles}
+		<!-- Beside the rotation pill, reserve it (138px) and its spacing. -->
 		<PageCameraLabel
 			role={pane}
-			width={feedW}
+			width={onRotateDegChange && rotateBesideLabel ? Math.max(0, feedW - 154) : feedW}
 			title={cameraName(idx)}
 			class={pane === 'right' ? 'feed-label right' : 'feed-label'}
 		/>

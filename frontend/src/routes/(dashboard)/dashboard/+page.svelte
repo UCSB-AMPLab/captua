@@ -53,8 +53,9 @@
 	// Among the notices of "Needs attention", right above the storage notice,
 	// an administrator sees a move of captures the unit could not settle
 	// (NEH-420, AdoptionNotice). After the volumes to send, an administrator
-	// sees the unit's exposure when it is not chosen or a camera did not take
-	// it (NEH-346, ExposureNotice), then the cameras' alignment when the step
+	// sees the unit's exposure when it is not chosen, a camera did not take
+	// it (NEH-346, ExposureNotice) or a camera chooses its own white balance
+	// or ISO for every picture (NEH-513), then the cameras' alignment when the step
 	// is due or a camera needs adjusting (NEH-462, AlignmentNotice).
 	//
 	// After the retake notice, the roles that send to review (admin and
@@ -672,6 +673,7 @@
 				{#if canSeeCameras}
 					<section
 						class="cameras s-routes-dashboard-page"
+						data-tour="camaras"
 						aria-labelledby="cameras-title"
 						data-camera-block
 					>

@@ -8,6 +8,8 @@ import {
 	isReorderStale,
 	isVolumeBusy,
 	excludedRefusalText,
+	publishedMoveCount,
+	publishedRefusalText,
 	renumberErrorText,
 	reorderErrorText,
 	storedOffsiteCount
@@ -41,6 +43,21 @@ const FILES_CHANGING =
 	'The files of this volume are being moved or renamed. Try the export again in a moment.';
 const STORED_OFFSITE =
 	"This record's files are already stored offsite under this volume, so it cannot be moved to another volume.";
+// The 409s for records Fisqua has published (app/core/published_records.py).
+const PUBLISHED_DELETE =
+	'Cannot delete a record that Fisqua has published: every later manifest of its volume must still hold it.';
+const PUBLISHED_REORDER =
+	'Cannot change the order of records that Fisqua has published. New records can go anywhere between them.';
+const PUBLISHED_IMAGE_DELETE =
+	'Cannot delete an image of a record that Fisqua has published. To replace an image, capture the record again.';
+const PUBLISHED_ROLE =
+	"Fisqua has published this record, so Captua cannot change an image's page role. To change a page, capture the record again.";
+const PUBLISHED_UPLOAD =
+	'Fisqua has published this record, so Captua cannot add an image to it. To change a page, capture the record again.';
+const PUBLISHED_MISSING_PAGE =
+	'Fisqua has published this record, so Captua cannot mark one of its pages missing. To change a page, capture the record again.';
+const PUBLISHED_MOVE =
+	'Cannot move a record that Fisqua has published out of its volume: every later manifest of the volume must still hold it.';
 const storedOffsiteMove = (ids: number[]) =>
 	`Cannot move: ${ids.length} record(s) have files already stored offsite under this volume: [${ids.join(', ')}].`;
 
@@ -56,6 +73,15 @@ describe('reorderErrorText', () => {
 		const err = new ApiError(VOLUME_CHANGED, VOLUME_CHANGED, 409);
 		expect(isVolumeBusy(err)).toBe(true);
 		expect(reorderErrorText(err, es)).toBe(es.vol_err_volume_busy);
+	});
+
+	it('says why for the 409 of an order that moves published records', () => {
+		const err = new ApiError(PUBLISHED_REORDER, PUBLISHED_REORDER, 409);
+		expect(reorderErrorText(err, es)).toBe(es.vol_reorder_published);
+		expect(reorderErrorText(err, en)).toBe(en.vol_reorder_published);
+		expect(reorderErrorText(new ApiError(PUBLISHED_REORDER, undefined, 422), en)).toBe(
+			en.vol_reorder_error
+		);
 	});
 
 	it('gives anything else the generic message, never the backend text', () => {
@@ -184,5 +210,63 @@ describe('excludedRefusalText', () => {
 		expect(excludedRefusalText(new ApiError(locked, undefined, 409), es)).toBeNull();
 		expect(excludedRefusalText(new ApiError(UPLOAD_EXCLUDED, undefined, 422), es)).toBeNull();
 		expect(excludedRefusalText(new Error(UPLOAD_EXCLUDED), es)).toBeNull();
+	});
+});
+
+describe('publishedRefusalText', () => {
+	it('maps the delete 409 of a published record to vol_delete_published', () => {
+		expect(publishedRefusalText(new ApiError(PUBLISHED_DELETE, undefined, 409), es)).toBe(
+			es.vol_delete_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_DELETE, undefined, 409), en)).toBe(
+			en.vol_delete_published
+		);
+	});
+
+	it('maps the image delete 409 of a published record to vol_delete_image_published', () => {
+		expect(publishedRefusalText(new ApiError(PUBLISHED_IMAGE_DELETE, undefined, 409), es)).toBe(
+			es.vol_delete_image_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_IMAGE_DELETE, undefined, 409), en)).toBe(
+			en.vol_delete_image_published
+		);
+	});
+
+	it('maps the page role and upload 409s of a published record', () => {
+		expect(publishedRefusalText(new ApiError(PUBLISHED_ROLE, undefined, 409), es)).toBe(
+			es.vol_role_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_UPLOAD, undefined, 409), en)).toBe(
+			en.vol_upload_published
+		);
+		expect(publishedRefusalText(new ApiError(PUBLISHED_UPLOAD, undefined, 422), en)).toBeNull();
+		expect(publishedRefusalText(new ApiError(PUBLISHED_MISSING_PAGE, undefined, 409), es)).toBe(
+			es.vol_missing_page_published
+		);
+	});
+
+	it('leaves other refusals and other statuses alone', () => {
+		expect(publishedRefusalText(new ApiError(PUBLISHED_REORDER, undefined, 409), es)).toBeNull();
+		expect(publishedRefusalText(new ApiError(PUBLISHED_DELETE, undefined, 422), es)).toBeNull();
+		expect(publishedRefusalText(new Error(PUBLISHED_DELETE), es)).toBeNull();
+		expect(publishedRefusalText('boom', es)).toBeNull();
+	});
+});
+
+describe('publishedMoveCount', () => {
+	it('counts 1 for the single-record move and the blocking ids for move-records', () => {
+		expect(publishedMoveCount(new ApiError(PUBLISHED_MOVE, PUBLISHED_MOVE, 409))).toBe(1);
+		const many = new ApiError(
+			PUBLISHED_MOVE,
+			{ message: PUBLISHED_MOVE, blocking_record_ids: [4, 5, 6] },
+			409
+		);
+		expect(publishedMoveCount(many)).toBe(3);
+	});
+
+	it('is null for any other error', () => {
+		expect(publishedMoveCount(new ApiError(PUBLISHED_MOVE, undefined, 422))).toBeNull();
+		expect(publishedMoveCount(new ApiError(STORED_OFFSITE, undefined, 409))).toBeNull();
+		expect(publishedMoveCount('boom')).toBeNull();
 	});
 });

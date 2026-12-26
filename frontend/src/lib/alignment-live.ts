@@ -18,6 +18,11 @@
 // otherwise. The turn advice is given only for a photograph that puts the
 // yaw in the band adjust; a live frame has no yaw band.
 //
+// The operator stands at the front of the scanner, so the words say toward
+// the front as toward you and toward the back as away from you. The aim
+// card's arrows (alignmentArrows) show the same direction on the drawing
+// and on the meter.
+//
 // The cameras are listed left camera first. A role names a page: the
 // camera that holds role `right` (the odd/recto page) is the left camera,
 // since each camera photographs the page across the gutter.
@@ -154,6 +159,24 @@ export function aimView(r: AlignmentReadingFields, limits: LiveLimits): AimView 
 export function turnAdvice(r: AlignmentReadingFields): AlignmentDirection | null {
 	if (!r.read || r.yaw_band !== 'adjust') return null;
 	return correctionOf(r.yaw_deg ?? 0);
+}
+
+export interface AlignmentArrows {
+	// The curved arrow around the screw on the drawing: which way the lens is to swing.
+	drawing: AlignmentDirection | null;
+	// The arrow on the meter, from the marker toward the centre.
+	meter: AlignmentDirection | null;
+}
+
+/**
+ * The arrows of the aim card. The drawing shows the turn when a photograph
+ * asks for one, else the aim while its band is not good (turning the camera
+ * on its screw moves the aim); the meter shows the aim while its band is not
+ * good. No arrow for a card that was not read.
+ */
+export function alignmentArrows(aim: AimView, turn: AlignmentDirection | null): AlignmentArrows {
+	const aimArrow = aim.read && aim.band !== null && aim.band !== 'good' ? aim.direction : null;
+	return { drawing: turn ?? aimArrow, meter: aimArrow };
 }
 
 export type LiveStatus =

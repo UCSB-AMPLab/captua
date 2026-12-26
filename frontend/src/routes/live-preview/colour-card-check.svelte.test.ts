@@ -319,12 +319,12 @@ describe('evidence: what each item applies', () => {
 		c.destroy();
 	});
 
-	it('needed null after a verdict is not applied and keeps the state; not enabled with needed null is applied', () => {
+	it('needed null after a verdict leaves the verdict and keeps the sets it lists; not enabled with needed null is applied', () => {
 		const c = check();
 		expect(c.evidence({ at: c.stamp(), state: answer(true) })).toBe(true);
 		expect(c.evidence({ at: c.stamp(), state: answer(null) })).toBe(false);
 		expect(c.need).toBe(true);
-		expect(c.state?.needed).toBe(true);
+		expect(c.state?.needed).toBeNull();
 		expect(c.evidence({ at: c.stamp(), state: answer(null, false) })).toBe(true);
 		expect(c.need).toBe(false);
 		expect(c.state?.enabled).toBe(false);
@@ -337,6 +337,87 @@ describe('evidence: what each item applies', () => {
 		expect(c.evidence({ at: c.stamp() })).toBe(true);
 		expect(c.need).toBe(false);
 		expect(c.state?.needed).toBe(true);
+		c.destroy();
+	});
+});
+
+describe('evidence while recovering a skipped colour card (NEH-515)', () => {
+	it('sets from a newer null answer are not replaced by an older answer with a verdict that arrives later', () => {
+		const c = check();
+		const withSets = (needed: boolean | null, id: number) =>
+			readColourCardState({
+				enabled: true,
+				needed,
+				reason: null,
+				status: 'skipped',
+				sets: [
+					{
+						id,
+						number: id,
+						outcome: 'skipped',
+						capture_mode: 'dual',
+						cameras: [],
+						opened_at: '2026-11-22T09:00:00',
+						opened_by: 'operator',
+						completed_at: '2026-11-22T09:00:00',
+						completed_by: 'operator',
+						shots: [],
+						delivery: null,
+						delivery_reason: null
+					}
+				]
+			})!;
+		expect(c.evidence({ at: c.stamp(), state: answer(false) })).toBe(true);
+		const older = c.stamp();
+		const newer = c.stamp();
+		expect(c.evidence({ at: newer, state: withSets(null, 2) })).toBe(false);
+		expect(c.evidence({ at: older, state: withSets(true, 1) })).toBe(true);
+		expect(c.need).toBe(true);
+		expect(c.latest?.id).toBe(2);
+		c.destroy();
+	});
+
+	it('after an outcome, needed null on the automatic path leaves the verdict and keeps the sets', () => {
+		const c = check();
+		expect(c.evidence({ at: c.stamp(), state: answer(true) })).toBe(true);
+		expect(c.evidence({ at: c.stamp(), need: false, outcome: true })).toBe(true);
+		expect(c.state).toBeNull();
+		const sets = readColourCardState({
+			enabled: true,
+			needed: null,
+			reason: null,
+			status: 'skipped',
+			sets: [
+				{
+					id: 4,
+					number: 1,
+					outcome: 'skipped',
+					capture_mode: 'dual',
+					cameras: [],
+					opened_at: '2026-11-22T09:00:00',
+					opened_by: 'operator',
+					completed_at: '2026-11-22T09:00:00',
+					completed_by: 'operator',
+					shots: [],
+					delivery: null,
+					delivery_reason: null
+				}
+			]
+		})!;
+		expect(c.evidence({ at: c.stamp(), state: sets })).toBe(false);
+		expect(c.need).toBe(false);
+		expect(c.latest?.outcome).toBe('skipped');
+		c.destroy();
+	});
+
+	it('while recovering, needed null is applied: the stored sets still decide the step', () => {
+		const c = check();
+		expect(c.evidence({ at: c.stamp(), state: answer(false) })).toBe(true);
+		c.recovering = true;
+		expect(c.evidence({ at: c.stamp(), state: answer(null) })).toBe(true);
+		expect(c.state?.needed).toBeNull();
+		expect(c.need).toBe(false);
+		expect(c.requestedStep).toBe(true);
 		c.destroy();
 	});
 });

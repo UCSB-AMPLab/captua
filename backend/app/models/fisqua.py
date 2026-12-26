@@ -128,3 +128,10 @@ class FisquaStatus(Base):
     # applied nor stale, the volume is polled even in a final state, so a
     # set offered with the final status is not lost to a failed fetch.
     decisions_offered_id = Column(String(255), nullable=True)
+    # The manifest of the volume's latest publication, as Fisqua gave it
+    # (contract §9.3): `publishedManifestId` in any state, or the state
+    # `published` for the newest sent manifest. The status poll sets it, a
+    # later state never clears it, and a later published manifest replaces
+    # it. The records that manifest lists are protected from deletion and
+    # reordering (app.core.published_records).
+    published_manifest_id = Column(String(36), nullable=True)

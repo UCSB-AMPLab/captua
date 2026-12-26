@@ -107,53 +107,50 @@ export const common = {
 	nav_help: 'Ayuda',
 	tour_aria: 'Recorrido guiado',
 	tour_skip: 'Saltar el recorrido',
-	tour_next: 'Paso siguiente',
-	tour_prev: 'Paso anterior',
+	tour_next: 'Siguiente',
+	tour_prev: 'Anterior',
 	tour_finish: 'Terminar',
-
-	tour_s1_title: 'Crear un proyecto',
-	tour_s1_where: 'Ve a Proyectos › Nuevo proyecto.',
-	tour_s1_body:
-		'Un proyecto agrupa lo que se va a digitalizar de un mismo fondo. Agrupa uno o varios volúmenes.',
-	tour_s2_title: 'Crear un volumen',
-	tour_s2_where: 'Ve a Proyectos › tu proyecto › Nuevo volumen.',
-	tour_s2_body:
-		'Cada libro, caja o legajo es un volumen que hace parte de un proyecto. Las imágenes se guardan dentro.',
-	tour_s3_title: 'Capturar',
-	tour_s3_where: 'Ve a Proyectos › tu proyecto › tu volumen › Capturar.',
-	tour_s3_body: 'Desde aquí se abre la pantalla de captura de este volumen.',
-	tour_s4_title: 'Pasar a revisión',
-	tour_s4_where: 'Ve a Proyectos › tu proyecto › tu volumen › Enviar a revisión.',
-	tour_s4_body:
-		'Cuando termines de capturar, envía el volumen a revisión. Antes de enviarlo puedes corregir las capturas y la nomenclatura.',
-	tour_s5_title: 'Revisar y aprobar',
-	tour_s5_where: 'Ve a Proyectos › tu proyecto › tu volumen.',
-	tour_s5_body:
-		'Aprueba las páginas que estén bien y rechaza, con el motivo, las que haya que repetir. Para aprobar, abre la vista libro (ícono del libro abierto, en la barra derecha) y luego Anotaciones (globo de diálogo, en la barra izquierda). Solo pueden aprobar los roles Revisor y Administrador.',
-	tour_s6_title: 'Exportar',
-	tour_s6_where:
-		'Ve a Proyectos › tu proyecto › tu volumen y presiona el ícono de la caja de archivo, el último de la barra derecha.',
-	tour_s6_body: 'Con todo aprobado, el volumen se empaqueta y queda disponible para descargarlo.',
-	// Without projects (NEH-318): no project step, and every route from Volúmenes.
-	tour_s2_vol_title: 'Crear un volumen',
-	tour_s2_vol_where: 'Ve a Volúmenes › Nuevo volumen.',
-	tour_s2_vol_body: 'Cada libro, caja o legajo es un volumen. Las imágenes se guardan dentro.',
-	// Fisqua mode: volumes come from Fisqua's queue, so the step points at Cola.
-	// Then capture from Cola, and Fisqua's review in place of approve and export.
-	tour_s2_fisqua_title: 'Elegir un volumen',
-	tour_s2_fisqua_where: 'Ve a Cola.',
-	tour_s2_fisqua_body: 'Los volúmenes vienen de la cola de Fisqua. Elige un volumen en Cola.',
-	tour_s3_fisqua_title: 'Capturar',
-	tour_s3_fisqua_body:
-		'En Cola, presiona Capturar al lado del volumen que elegiste. Así vas directo a la pantalla de captura, sin pasar por la página del volumen.',
-	tour_s5_fisqua_title: 'Ver cómo va la revisión',
-	tour_s5_fisqua_body:
-		'La revisión la hace Fisqua. En la barra de arriba de la página del volumen ves en qué estado está, por ejemplo: "Fisqua está revisando la captura del volumen". Si Fisqua pide volver a capturar algunos registros, los encuentras en Por recapturar.',
-	tour_s3_where_vol: 'Ve a Volúmenes › tu volumen › Capturar.',
-	tour_s4_where_vol: 'Ve a Volúmenes › tu volumen › Enviar a revisión.',
-	tour_s5_where_vol: 'Ve a Volúmenes › tu volumen.',
-	tour_s6_where_vol:
-		'Ve a Volúmenes › tu volumen y presiona el ícono de la caja de archivo, el último de la barra derecha.',
+	tour_invite_title: '¿Es tu primera vez en Captua?',
+	tour_invite_body:
+		'Haz un recorrido corto por las pantallas principales. También puedes hacerlo después, desde Ayuda, en el menú de tu cuenta.',
+	tour_invite_decline: 'Ahora no',
+	tour_invite_accept: 'Hacer el recorrido',
+	tour_cameras_title: 'Cámaras',
+	tour_cameras_body: 'Antes de empezar, verifica aquí que las dos cámaras estén conectadas.',
+	tour_projects_title: 'Proyectos',
+	tour_projects_body:
+		'Un proyecto agrupa uno o varios volúmenes. Abre Proyectos para crear o elegir uno.',
+	tour_volumes_title: 'Volúmenes',
+	tour_volumes_body:
+		'Cada libro, caja o legajo es un volumen. Abre Volúmenes para crear o elegir uno.',
+	tour_queue_title: 'Cola',
+	tour_queue_body: 'Los volúmenes por capturar vienen de Fisqua. Abre Cola para elegir uno.',
+	tour_help_title: 'Ayuda',
+	tour_help_body:
+		'En cualquier pantalla, presiona tu nombre o tus iniciales y elige Ayuda para repetir el recorrido de esa pantalla.',
+	tour_pictures_title: 'Las dos páginas',
+	tour_pictures_body:
+		'Cada imagen viene de una cámara. Verifica que la página se vea completa y al derecho.',
+	tour_check_title: 'Revisar cámaras',
+	tour_check_body:
+		'Antes de cada sesión, haz aquí capturas de prueba para revisar el encuadre y el enfoque.',
+	tour_shoot_title: 'Capturar',
+	tour_shoot_body: 'Presiona este botón o el pedal para fotografiar las dos páginas.',
+	tour_pairs_title: 'Pares capturados',
+	tour_pairs_body:
+		'Aquí se agrega cada par nuevo. Abre la lista y presiona un par para verlo de cerca o volver a capturarlo.',
+	tour_review_title: 'Revisar',
+	tour_review_body: 'Cuando termines, presiona "Revisar" para ir a la pantalla del volumen.',
+	tour_pages_title: 'Páginas',
+	tour_pages_body: 'Recorre las páginas y verifica que no falte ninguna ni haya imágenes borrosas.',
+	tour_continue_title: 'Seguir capturando',
+	tour_continue_body: 'Presiona "Capturar" para seguir donde quedaste.',
+	tour_send_title: 'Enviar a revisión',
+	tour_send_body: 'Envía el volumen cuando hayas capturado todas las páginas.',
+	tour_follow_title: 'Revisión en Fisqua',
+	tour_follow_body: 'El volumen se revisa en Fisqua. Aquí ves en qué va la revisión.',
+	tour_export_title: 'Exportar',
+	tour_export_body: 'Descarga aquí el volumen cuando todas las páginas estén aprobadas.',
 
 	nav_logout: 'Salir',
 
@@ -219,7 +216,8 @@ export const common = {
 			? `Se envió a revisión 1 registro de ${name}.`
 			: `Se enviaron a revisión ${formatCount(n, 'es')} registros de ${name}.`,
 	// "Por resolver", administrators only (NEH-346): the unit's exposure is
-	// not chosen, or a camera did not take a chosen value.
+	// not chosen, a camera did not take a chosen value, or a camera chooses
+	// its own white balance or ISO (NEH-513).
 	dash_exposure_not_set_title: 'La exposición no está fijada',
 	dash_exposure_not_set_body:
 		'Cada cámara ajusta por su cuenta el balance de blancos, el ISO y la velocidad de obturación, así que las dos pueden dar colores distintos. Elige los valores en Configuración › Cámaras.',
@@ -227,6 +225,13 @@ export const common = {
 	dash_exposure_unconfirmed_camera: (camera: string, settings: string) => `${camera}: ${settings}.`,
 	dash_exposure_unconfirmed_body:
 		'Mientras tanto, las capturas se hacen con la configuración propia de cada cámara.',
+	// Once chosen, a camera that chooses its own white balance or ISO for
+	// every picture (NEH-513); `n` counts the settings named.
+	dash_exposure_automatic_title: 'Algunos ajustes de exposición están en automático',
+	dash_exposure_automatic_camera: (camera: string, settings: string, n: number) =>
+		`${camera}: ${settings} ${n === 1 ? 'está' : 'están'} en automático.`,
+	dash_exposure_automatic_body:
+		'Con estos ajustes en automático, la cámara elige el valor por su cuenta en cada foto, así que las dos páginas de un par, o un par y el siguiente, pueden salir con brillo y color distintos. Elige los valores en Configuración › Cámaras.',
 	dash_exposure_link: 'Abrir la configuración de las cámaras',
 	// Storage alert: fragments around the <strong> and the link to Settings
 	// (the link text reuses nav_settings).

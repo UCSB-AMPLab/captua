@@ -722,30 +722,23 @@ a.backup-pill.s-catalogue-backup-indicator:hover {
 /* ============================================================================
    lib/components/GuidedTour.svelte, scoped by .s-guided-tour
    ============================================================================ */
-.tour-spot.s-guided-tour,
-.tour-veil.s-guided-tour {
+.tour-spot.s-guided-tour {
 	position: fixed;
 	z-index: 900;
 	pointer-events: none;
-	transition: all var(--transition-base);
-}
-.tour-spot.s-guided-tour {
 	border-radius: var(--radius-md);
-	box-shadow: 0 0 0 9999px rgba(10, 10, 9, 0.78);
-	outline: 2px solid var(--color-highlight);
+	box-shadow: 0 0 0 9999px rgba(10, 10, 9, 0.55);
+	outline: 3px solid var(--color-highlight);
 	outline-offset: 2px;
-}
-.tour-veil.s-guided-tour {
-	inset: 0;
-	background-color: rgba(10, 10, 9, 0.78);
+	transition: all var(--transition-base);
 }
 
 .tour-box.s-guided-tour {
 	position: fixed;
 	z-index: 901;
-	width: 264px;
-	padding: 12px;
-	border-radius: var(--radius-md);
+	box-sizing: border-box;
+	padding: 20px;
+	border-radius: var(--radius-xl);
 	background-color: var(--color-surface-alt);
 	border: 1px solid var(--border-color);
 	box-shadow: var(--shadow-lg);
@@ -757,64 +750,49 @@ a.backup-pill.s-catalogue-backup-indicator:hover {
 		left var(--transition-base),
 		top var(--transition-base);
 }
+.tour-head.s-guided-tour {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
 .tour-box.s-guided-tour h3:where(.s-guided-tour) {
-	margin: 0 0 4px;
-	font-size: var(--text-base);
+	margin: 0;
+	font-size: var(--text-h3);
 	font-weight: var(--fw-bold);
 	color: var(--color-light);
 }
 .tour-box.s-guided-tour p:where(.s-guided-tour) {
 	margin: 0;
-	font-size: var(--text-sm);
-	line-height: 1.45;
-	color: var(--color-light-grey);
-}
-.tour-hint.s-guided-tour {
-	margin-top: 8px !important;
-	color: var(--color-highlight) !important;
-}
-
-.tour-foot.s-guided-tour {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	margin-top: 12px;
+	font-size: var(--text-base);
+	line-height: 1.5;
+	color: var(--color-light);
 }
 .tour-count.s-guided-tour {
+	flex-shrink: 0;
 	font-size: var(--text-sm);
 	color: var(--color-light-grey);
 	font-variant-numeric: tabular-nums;
 }
+.tour-foot.s-guided-tour {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	margin-top: 16px;
+}
 .tour-nav.s-guided-tour {
 	display: flex;
-	gap: 6px;
+	gap: 8px;
+	margin-left: auto;
 }
-.tour-nav.s-guided-tour button:where(.s-guided-tour) {
-	width: var(--touch-target-min);
-	height: var(--touch-target-min);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-md);
-	border: 1px solid var(--border-color);
-	background-color: transparent;
-	color: var(--color-light);
-	font-size: 18px;
-	line-height: 1;
-	cursor: pointer;
+.tour-nav.s-guided-tour .btn:where(.s-guided-tour) {
+	min-height: var(--touch-target-min);
 }
-.tour-nav.s-guided-tour button[disabled]:where(.s-guided-tour) {
-	opacity: 0.35;
-	cursor: default;
-}
-.tour-nav.s-guided-tour button.go:where(.s-guided-tour) {
-	background-color: var(--color-primary);
-	border-color: var(--color-primary);
-}
-
 .tour-skip.s-guided-tour {
-	margin-top: 8px;
+	min-height: var(--touch-target-min);
 	padding: 0;
 	border: none;
 	background: none;
@@ -824,4 +802,51 @@ a.backup-pill.s-catalogue-backup-indicator:hover {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 	cursor: pointer;
+}
+
+/* ============================================================================
+   lib/components/TourInvite.svelte, scoped by .s-tour-invite
+   ============================================================================ */
+.ti-backdrop.s-tour-invite {
+	position: fixed;
+	inset: 0;
+	z-index: 400;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background-color: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(4px);
+}
+.ti-card.s-tour-invite {
+	width: 100%;
+	max-width: 460px;
+	box-sizing: border-box;
+	padding: 28px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-xl);
+	background-color: var(--color-surface-alt);
+	box-shadow: var(--shadow-lg);
+}
+.ti-title.s-tour-invite {
+	margin: 0 0 8px;
+	font-size: var(--text-h3);
+	font-weight: var(--fw-bold);
+	color: var(--color-light);
+}
+.ti-body.s-tour-invite {
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: 1.5;
+	color: var(--color-light);
+}
+.ti-actions.s-tour-invite {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 12px;
+	margin-top: 24px;
+}
+.ti-actions.s-tour-invite .btn:where(.s-tour-invite) {
+	min-height: var(--touch-target-min);
 }

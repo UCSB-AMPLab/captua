@@ -4,7 +4,9 @@
 // shown. Each open camera's values are listed, with what is not the unit's
 // choice and what Captua could not set. A unit whose cameras take no choice
 // says so and offers no list. A save refused because another person's quick
-// scan holds the cameras names that person (NEH-354).
+// scan holds the cameras names that person (NEH-354). White balance or ISO
+// left to cameras that read it as automatic is named beside "Save", before
+// and after saving, and saving stays allowed (NEH-513).
 //
 // Version: 0.5.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +96,85 @@ describe('Settings > Cameras: Exposure', () => {
 		await userEvent.click(page.getByRole('button', { name: en.exposure_save }));
 		await expect.element(page.getByText(en.exposure_saved)).toBeVisible();
 		expect(put).toHaveBeenCalledWith(values);
+	});
+
+	it('names the white balance and ISO left to cameras on automatic, before and after saving', async () => {
+		// NEH-513: every setting left to the cameras, both on white balance and ISO Auto.
+		const read = { white_balance: 'Auto', iso: 'Auto', shutter_speed: '1/125', aperture: '5.6' };
+		const camera = { ...report().cameras[0], read, automatic: ['white_balance', 'iso'] };
+		vi.spyOn(camerasApi, 'getExposure').mockResolvedValue(report({ cameras: [camera] }));
+		// The answer differs from the report read first: ISO no longer automatic.
+		const put = vi.spyOn(camerasApi, 'setExposure').mockResolvedValue(
+			report({
+				state: 'set',
+				values: { white_balance: null, iso: null, shutter_speed: null, aperture: null },
+				cameras: [
+					{ ...camera, read: { ...read, iso: '100' }, automatic: ['white_balance'] },
+					{
+						...camera,
+						index: 1,
+						role: 'left',
+						read: { ...read, iso: '100' },
+						automatic: ['white_balance']
+					}
+				]
+			})
+		);
+		render(ExposureSetting);
+		await expect
+			.element(page.getByText(en.exposure_stays_automatic('white balance and ISO', 2)))
+			.toBeVisible();
+		const save = page.getByRole('button', { name: en.exposure_save });
+		await expect.element(save).toBeEnabled();
+		await userEvent.click(save);
+		await expect.element(page.getByText(en.exposure_saved)).toBeVisible();
+		expect(put).toHaveBeenCalled();
+		await expect
+			.element(page.getByText(en.exposure_stays_automatic('white balance', 1)))
+			.toBeVisible();
+	});
+
+	it('names a white balance or ISO chosen as automatic from the list', async () => {
+		const chosenRead = {
+			white_balance: 'Daylight',
+			iso: '100',
+			shutter_speed: '1/125',
+			aperture: '8'
+		};
+		vi.spyOn(camerasApi, 'getExposure').mockResolvedValue(
+			report({ cameras: [{ ...report().cameras[0], read: chosenRead, automatic: [] }] })
+		);
+		const view = render(ExposureSetting);
+		await expect.element(list(en.exposure_iso)).toBeVisible();
+		expect(view.container.querySelector('[data-exposure-automatic]')).toBeNull();
+		await userEvent.selectOptions(list(en.exposure_iso), 'Auto');
+		await expect.element(page.getByText(en.exposure_stays_automatic('ISO', 1))).toBeVisible();
+	});
+
+	it('drops a setting from the warning once a value is chosen for it', async () => {
+		const camera = { ...report().cameras[0], automatic: ['white_balance', 'iso'] };
+		vi.spyOn(camerasApi, 'getExposure').mockResolvedValue(report({ cameras: [camera] }));
+		const view = render(ExposureSetting);
+		await expect
+			.element(page.getByText(en.exposure_stays_automatic('white balance and ISO', 2)))
+			.toBeVisible();
+		await userEvent.selectOptions(list(en.exposure_iso), '100');
+		await expect
+			.element(page.getByText(en.exposure_stays_automatic('white balance', 1)))
+			.toBeVisible();
+		await userEvent.selectOptions(list(en.exposure_white_balance), 'Daylight');
+		await vi.waitFor(() =>
+			expect(view.container.querySelector('[data-exposure-automatic]')).toBeNull()
+		);
+	});
+
+	it('gives no warning for a shutter speed or aperture on automatic', async () => {
+		const read = { white_balance: 'Daylight', iso: '100', shutter_speed: 'auto', aperture: 'Auto' };
+		const camera = { ...report().cameras[0], read, automatic: ['shutter_speed', 'aperture'] };
+		vi.spyOn(camerasApi, 'getExposure').mockResolvedValue(report({ cameras: [camera] }));
+		const view = render(ExposureSetting);
+		await expect.element(list(en.exposure_white_balance)).toBeVisible();
+		expect(view.container.querySelector('[data-exposure-automatic]')).toBeNull();
 	});
 
 	it('says why a value was refused', async () => {

@@ -535,6 +535,11 @@
 	background-color: rgba(26, 24, 21, 0.9);
 	border: 1px solid rgba(90, 140, 98, 0.3);
 	border-radius: 50%;
+	/* The refresh icon, a little under the icon font's 24px. */
+	--refresh-preview-icon-size: 22px;
+}
+.refresh-preview-icon.s-routes-live-preview-live-viewport {
+	font-size: var(--refresh-preview-icon-size);
 }
 
 .refresh-preview-btn.s-routes-live-preview-live-viewport:hover:not(:disabled) {

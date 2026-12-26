@@ -167,6 +167,8 @@ def paired(remote, monkeypatch):  # noqa: F811
     monkeypatch.setattr(fisqua_outbox, "call_budget", fisqua_outbox.CallBudget())
     monkeypatch.setattr(fisqua_outbox_status, "_status_cursor", None)
     monkeypatch.setattr(fisqua_outbox_status, "_decisions_cursor", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_published_round_at", None)
+    monkeypatch.setattr(fisqua_outbox_status, "_published_owed", None)
     monkeypatch.setattr(fisqua_queue, "_operators", fisqua_queue._OperatorsState(due=True))
     return remote
 

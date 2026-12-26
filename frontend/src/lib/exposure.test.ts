@@ -1,10 +1,12 @@
-// NEH-346, NEH-412: the unit's exposure as the screens read it. GET
+// NEH-346, NEH-412, NEH-513: the unit's exposure as the screens read it. GET
 // /cameras/exposure says whether an administrator has chosen, what the
 // cameras offer and what each open camera is on; "Needs attention" shows
-// the exposure not chosen, or the cameras that did not take a chosen value,
-// and nothing on a unit whose cameras take no choice. The line under the
-// preview shows only what was read from a camera. Roles are pages: the
-// left page is the right camera's.
+// the exposure not chosen, the cameras that did not take a chosen value,
+// or, once chosen, the cameras that choose their own white balance or ISO,
+// and nothing on a unit whose cameras take no choice. Settings lists the
+// white balance and ISO left to cameras that read them as automatic. The
+// line under the preview shows only what was read from a camera. Roles are
+// pages: the left page is the right camera's.
 //
 // Version: 0.5.0
 
@@ -13,10 +15,12 @@ import { en } from './i18n/en';
 import { es } from './i18n/es';
 import {
 	cameraName,
+	automaticLeft,
 	exposureAttention,
 	exposureChoiceBody,
 	exposureSaveFailure,
 	readDeviceExposure,
+	isAutomaticValue,
 	readExposureReport,
 	readValues,
 	settingNames
@@ -88,12 +92,175 @@ describe('"Needs attention"', () => {
 		expect(settingNames(en, attention.cameras[0].unconfirmed)).toBe('ISO');
 	});
 
+	// NEH-513: at a unit on 16 December the exposure was saved with every
+	// setting left to the cameras, and both cameras stayed on white balance
+	// and ISO Auto.
+	const unitRead = { white_balance: 'Auto', iso: 'Auto', shutter_speed: '1/125', aperture: '5.6' };
+	const allLeft = () =>
+		report({
+			values: { white_balance: null, iso: null, shutter_speed: null, aperture: null },
+			cameras: [
+				camera(0, 'right', { read: unitRead, automatic: ['white_balance', 'iso'] }),
+				camera(1, 'left', { read: unitRead, automatic: ['white_balance', 'iso'] })
+			]
+		});
+
+	it('names the cameras that choose their own white balance or ISO once set', () => {
+		const attention = exposureAttention(readExposureReport(allLeft()));
+		expect(attention?.kind).toBe('automatic');
+		if (attention?.kind !== 'automatic') return;
+		expect(attention.cameras.map((c) => cameraName(en, c.role, c.index))).toEqual([
+			'Left camera',
+			'Right camera'
+		]);
+		expect(settingNames(en, attention.cameras[0].warned)).toBe('white balance and ISO');
+	});
+
+	it('names every open camera for a white balance or ISO the unit chose as automatic', () => {
+		// The backend leaves a setting chosen as read out of `automatic`.
+		const attention = exposureAttention(
+			readExposureReport(
+				report({
+					values: {
+						white_balance: 'AWB White Priority',
+						iso: 'Auto',
+						shutter_speed: null,
+						aperture: null
+					},
+					cameras: [camera(0, 'right', { read: unitRead }), camera(1, 'left', { read: unitRead })]
+				})
+			)
+		);
+		expect(attention?.kind).toBe('automatic');
+		if (attention?.kind !== 'automatic') return;
+		expect(attention.cameras).toHaveLength(2);
+		expect(attention.cameras.map((c) => c.warned)).toEqual([
+			['white_balance', 'iso'],
+			['white_balance', 'iso']
+		]);
+	});
+
+	it('says nothing of a camera turned to automatic when the unit chose a value', () => {
+		// A body turned to AWB between captures, while the unit's choice is
+		// Daylight: Captua sets Daylight back before the next picture.
+		const attention = exposureAttention(
+			readExposureReport(
+				report({
+					cameras: [
+						camera(0, 'right', {
+							read: { ...unitRead, iso: '100' },
+							automatic: ['white_balance'],
+							differs: ['white_balance']
+						}),
+						camera(1, 'left')
+					]
+				})
+			)
+		);
+		expect(attention).toBeNull();
+	});
+
+	it('puts a camera that did not take a chosen value before one on automatic', () => {
+		const raw = allLeft();
+		raw.cameras[1] = camera(1, 'left', { unconfirmed: ['aperture'] });
+		expect(exposureAttention(readExposureReport(raw))?.kind).toBe('unconfirmed');
+	});
+
+	it('says nothing of a shutter speed or aperture on automatic', () => {
+		const attention = exposureAttention(
+			readExposureReport(
+				report({
+					cameras: [
+						camera(0, 'right', { automatic: ['shutter_speed', 'aperture'] }),
+						camera(1, 'left')
+					]
+				})
+			)
+		);
+		expect(attention).toBeNull();
+	});
+
+	it('keeps the not-set notice when nothing was chosen, whatever the cameras read', () => {
+		expect(exposureAttention(readExposureReport(allLeft()))).not.toEqual({ kind: 'not_set' });
+		const raw = { ...allLeft(), state: 'not_set', values: null };
+		expect(exposureAttention(readExposureReport(raw))).toEqual({ kind: 'not_set' });
+	});
+
 	it('shows nothing once set and taken, and nothing for cameras that take no choice', () => {
 		expect(exposureAttention(readExposureReport(report()))).toBeNull();
 		expect(
 			exposureAttention(readExposureReport(report({ state: 'unsupported', settable: [] })))
 		).toBeNull();
 		expect(exposureAttention(null)).toBeNull();
+	});
+});
+
+describe('settings left to the cameras (NEH-513)', () => {
+	it('reads a value as automatic as the backend does', () => {
+		expect(isAutomaticValue('iso', 'Auto')).toBe(true);
+		expect(isAutomaticValue('iso', ' AUTO ')).toBe(true);
+		expect(isAutomaticValue('aperture', 'implicit auto')).toBe(true);
+		expect(isAutomaticValue('white_balance', 'AWB White Priority')).toBe(true);
+		expect(isAutomaticValue('white_balance', 'awb')).toBe(true);
+		expect(isAutomaticValue('iso', 'AWB')).toBe(false);
+		expect(isAutomaticValue('white_balance', 'Daylight')).toBe(false);
+		expect(isAutomaticValue('iso', 'autofocus')).toBe(false);
+		expect(isAutomaticValue('iso', '')).toBe(false);
+		expect(isAutomaticValue('iso', null)).toBe(false);
+	});
+
+	it('lists a white balance or ISO chosen as automatic, whatever the cameras read', () => {
+		const r = readExposureReport(report({ cameras: [camera(0, 'right')] }));
+		const chosen = {
+			white_balance: 'AWB White Priority',
+			iso: 'Auto',
+			shutter_speed: 'auto',
+			aperture: ''
+		};
+		expect(automaticLeft(r, chosen)).toEqual(['white_balance', 'iso']);
+		expect(automaticLeft(r, { ...chosen, white_balance: 'Daylight', iso: '100' })).toEqual([]);
+	});
+
+	const left = { white_balance: '', iso: '', shutter_speed: '', aperture: '' };
+	const parsed = (cameras: object[]) => readExposureReport(report({ cameras }));
+
+	it('lists white balance and ISO left to cameras that read them as automatic', () => {
+		const r = parsed([
+			camera(0, 'right', { automatic: ['white_balance', 'iso', 'shutter_speed'] })
+		]);
+		expect(automaticLeft(r, left)).toEqual(['white_balance', 'iso']);
+	});
+
+	it('leaves out a setting with a chosen value, and one no camera reads as automatic', () => {
+		const r = parsed([
+			camera(0, 'right', { automatic: ['white_balance'] }),
+			camera(1, 'left', { automatic: ['iso'] })
+		]);
+		expect(automaticLeft(r, { ...left, iso: '100' })).toEqual(['white_balance']);
+		expect(automaticLeft(parsed([camera(0, 'right')]), left)).toEqual([]);
+	});
+
+	it('keeps a setting left to cameras that read it as automatic after the unit chose it so', () => {
+		// The unit saved Auto and the camera reads Auto back, so `automatic`
+		// leaves ISO out; clearing the choice still leaves it automatic.
+		const r = parsed([
+			camera(0, 'right', {
+				read: { white_balance: 'Daylight', iso: 'Auto', shutter_speed: '1/125', aperture: '8' }
+			})
+		]);
+		expect(automaticLeft(r, left)).toEqual(['iso']);
+	});
+
+	it('lists nothing for a unit whose cameras take no choice, or without a report', () => {
+		const r = readExposureReport(
+			report({
+				state: 'unsupported',
+				settable: [],
+				cameras: [camera(0, 'right', { automatic: ['white_balance', 'iso'] })]
+			})
+		);
+		expect(automaticLeft(r, left)).toEqual([]);
+		expect(automaticLeft(null, left)).toEqual([]);
 	});
 });
 
@@ -108,7 +275,7 @@ describe('names', () => {
 		expect(settingNames(en, ['iso', 'shutter_speed', 'aperture'])).toBe(
 			'ISO, shutter speed and aperture'
 		);
-		expect(settingNames(es, ['white_balance', 'iso'])).toBe('balance de blancos y ISO');
+		expect(settingNames(es, ['white_balance', 'iso'])).toBe('balance de blancos e ISO');
 	});
 });
 
@@ -224,5 +391,16 @@ describe('readExposureReport, field by field', () => {
 			role: 'left'
 		});
 		expect(readExposureReport(report({ cameras: 'x' }))!.cameras).toEqual([]);
+	});
+});
+
+describe('naming the settings in a sentence', () => {
+	it('joins the last name with "e" before an /i/ sound in Spanish, "y" otherwise', () => {
+		expect(es.exposure_names(['white_balance', 'iso'])).toBe('balance de blancos e ISO');
+		expect(es.exposure_names(['iso', 'aperture'])).toBe('ISO y apertura');
+		expect(es.exposure_names(['white_balance', 'shutter_speed', 'iso'])).toBe(
+			'balance de blancos, velocidad de obturación e ISO'
+		);
+		expect(en.exposure_names(['white_balance', 'iso'])).toBe('white balance and ISO');
 	});
 });

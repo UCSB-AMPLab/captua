@@ -15,7 +15,13 @@
 //   and the move-records refusal in app/api/volumes.py);
 // - the 409s for a record Fisqua excluded (contract 1.6, app/api/records.py):
 //   an image added to it, refused for every role, and a delete of the record
-//   or of one of its images, refused for every role but admin.
+//   or of one of its images, refused for every role but admin;
+// - the 409s for records Fisqua has published (contract §9.2,
+//   app/core/published_records.py): a delete of one or of one of its
+//   images, a change of an image's page role, an upload to one, marking one
+//   of its pages missing, a move of
+//   one out of its volume, and a reorder that changes their relative order,
+//   refused for every role.
 //
 // The backend sends these as fixed English text with no code, so they are
 // matched on status plus the exact text (or its fixed start), as
@@ -57,6 +63,24 @@ const DELETE_RECORD_EXCLUDED_MESSAGE =
 const DELETE_IMAGE_EXCLUDED_MESSAGE =
 	"Cannot delete an image from a record with status 'excluded': Fisqua excluded it from the volume, and only an admin can delete it.";
 
+// The 409s for records Fisqua has published, from app/core/published_records.py.
+const PUBLISHED_DELETE_MESSAGE =
+	'Cannot delete a record that Fisqua has published: every later manifest of its volume must still hold it.';
+const PUBLISHED_REORDER_MESSAGE =
+	'Cannot change the order of records that Fisqua has published. New records can go anywhere between them.';
+const PUBLISHED_ROLE_MESSAGE =
+	"Fisqua has published this record, so Captua cannot change an image's page role. To change a page, capture the record again.";
+const PUBLISHED_UPLOAD_MESSAGE =
+	'Fisqua has published this record, so Captua cannot add an image to it. To change a page, capture the record again.';
+const PUBLISHED_MISSING_PAGE_MESSAGE =
+	'Fisqua has published this record, so Captua cannot mark one of its pages missing. To change a page, capture the record again.';
+const PUBLISHED_IMAGE_DELETE_MESSAGE =
+	'Cannot delete an image of a record that Fisqua has published. To replace an image, capture the record again.';
+// The single-record move's 409 has this as its detail; move-records' has it
+// as its message, with the ids in `blocking_record_ids`.
+const PUBLISHED_MOVE_MESSAGE =
+	'Cannot move a record that Fisqua has published out of its volume: every later manifest of the volume must still hold it.';
+
 function refusal(error: unknown, status: number): string | null {
 	if (!(error instanceof Error)) return null;
 	return (error as Error & { status?: unknown }).status === status ? error.message : null;
@@ -76,6 +100,7 @@ export function isVolumeBusy(error: unknown): boolean {
 export function reorderErrorText(error: unknown, msgs: Messages): string {
 	if (isReorderStale(error)) return msgs.vol_reorder_stale;
 	if (isVolumeBusy(error)) return msgs.vol_err_volume_busy;
+	if (refusal(error, 409) === PUBLISHED_REORDER_MESSAGE) return msgs.vol_reorder_published;
 	return msgs.vol_reorder_error;
 }
 
@@ -145,4 +170,41 @@ export function excludedRefusalText(error: unknown, msgs: Messages): string | nu
 			return msgs.err_delete_excluded;
 	}
 	return null;
+}
+
+/**
+ * The message for a delete of a record or of one of its images, a change of
+ * an image's page role, an upload to the record, or marking one of its pages
+ * missing, refused because Fisqua has published the record, or null for any
+ * other error.
+ */
+export function publishedRefusalText(error: unknown, msgs: Messages): string | null {
+	switch (refusal(error, 409)) {
+		case PUBLISHED_DELETE_MESSAGE:
+			return msgs.vol_delete_published;
+		case PUBLISHED_IMAGE_DELETE_MESSAGE:
+			return msgs.vol_delete_image_published;
+		case PUBLISHED_ROLE_MESSAGE:
+			return msgs.vol_role_published;
+		case PUBLISHED_UPLOAD_MESSAGE:
+			return msgs.vol_upload_published;
+		case PUBLISHED_MISSING_PAGE_MESSAGE:
+			return msgs.vol_missing_page_published;
+	}
+	return null;
+}
+
+/**
+ * How many records a move was refused for because Fisqua has published them,
+ * or null for any other error: 1 for the single-record refusal, the length
+ * of `blocking_record_ids` for the move-records one.
+ */
+export function publishedMoveCount(error: unknown): number | null {
+	if (refusal(error, 409) !== PUBLISHED_MOVE_MESSAGE) return null;
+	const detail = (error as { detail?: unknown }).detail;
+	const ids =
+		typeof detail === 'object' && detail !== null
+			? (detail as { blocking_record_ids?: unknown }).blocking_record_ids
+			: undefined;
+	return Array.isArray(ids) && ids.length > 0 ? ids.length : 1;
 }

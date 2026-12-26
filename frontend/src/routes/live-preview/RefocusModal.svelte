@@ -65,11 +65,15 @@
 	let {
 		leftIndex = 0,
 		onClose,
+		onFocal,
 		requireMfReading = REQUIRE_MF_READING,
 		captureGate
 	}: {
 		// The camera that takes the left page: 1 when the viewport is swapped.
 		leftIndex?: number;
+		// A camera test starts on `cam`: the screen clears that body's focal
+		// length and returns what records the test's reading for it (NEH-514).
+		onFocal?: (cam: number) => (mm: number | null) => void;
 		onClose: (outcome: 'completed' | 'dismissed') => void;
 		requireMfReading?: boolean;
 		// The capture screen's one gate; without it the dialog has one of its own.
@@ -233,6 +237,7 @@
 	}
 
 	async function testCaptures() {
+		const focal = [onFocal?.(0), onFocal?.(1)];
 		revokeShots();
 		shots = { 0: { status: 'busy' }, 1: { status: 'busy' } };
 		pz.reset();
@@ -247,6 +252,7 @@
 				try {
 					const result = await camerasApi.testCapture(cam, { focusCheck: true });
 					if (destroyed) return;
+					focal[cam]?.(result.focalLength ?? null);
 					shots = {
 						...shots,
 						[cam]: {

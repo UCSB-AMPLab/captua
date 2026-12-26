@@ -10,7 +10,7 @@
 
 import type { Messages } from './i18n';
 import { FILENAME_STEM_MAX_LENGTH, stemConflict, stemConflictText } from './volume-stem';
-import { fileHoldText, storedOffsiteCount } from './volume-refusals';
+import { fileHoldText, publishedMoveCount, storedOffsiteCount } from './volume-refusals';
 import { testingRefusalText } from './testing-space';
 import { adoptedAwayText, isAdoptedAway } from './adoption';
 
@@ -163,12 +163,14 @@ export function notEmptyCounts(error: unknown): { subVolumes: number; records: n
 /**
  * How many records blocked a move because they were handed over for review:
  * the length of `blocking_record_ids` in the move-records 409 (NEH-260), or
- * null for any other error. The 409 for records stored offsite carries
- * `blocking_record_ids` too, and is told apart by its text.
+ * null for any other error. The 409s for records stored offsite and for
+ * records Fisqua has published carry `blocking_record_ids` too, and are told
+ * apart by their text.
  */
 export function moveBlockedCount(error: unknown): number | null {
 	if (typeof error !== 'object' || error === null) return null;
 	if (storedOffsiteCount(error) !== null) return null;
+	if (publishedMoveCount(error) !== null) return null;
 	const e = error as { status?: unknown; detail?: unknown };
 	if (e.status !== 409 || typeof e.detail !== 'object' || e.detail === null) return null;
 	const ids = (e.detail as { blocking_record_ids?: unknown }).blocking_record_ids;
@@ -198,6 +200,8 @@ function moveRefusalText(error: unknown, msgs: Messages): string | null {
 	if (conflict) return stemConflictText(conflict, msgs);
 	const stored = storedOffsiteCount(error);
 	if (stored !== null) return msgs.vol_err_stored_offsite(stored);
+	const published = publishedMoveCount(error);
+	if (published !== null) return msgs.vol_err_move_published(published);
 	const hold = fileHoldText(error, msgs);
 	if (hold) return hold;
 	const blocked = moveBlockedCount(error);
