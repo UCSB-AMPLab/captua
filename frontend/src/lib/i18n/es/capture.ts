@@ -291,7 +291,7 @@ export const capture = {
 	// Follows the count of captures, in lower case.
 	lv_film: (n: number): string => (n === 1 ? 'captura' : 'capturas'),
 	lv_screen_zoom: 'Zoom de pantalla',
-	lv_test_focal: 'Según la última captura de prueba',
+	lv_test_focal: 'En la última prueba',
 	lv_optical: 'Zoom del lente',
 	lv_capture_btn: 'Capturar',
 	lv_zoom_in: 'Acercar',
