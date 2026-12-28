@@ -486,7 +486,8 @@
 .camera-reading.wide.s-routes-live-preview-camera-reading {
 	top: 20px;
 	font-size: var(--capture-text);
-	line-height: 23px;
+	/* Leaves room for one more line than the longest reading takes. */
+	line-height: 20px;
 	max-height: 198px;
 	padding: 0 var(--capture-inset);
 }

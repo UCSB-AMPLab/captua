@@ -230,8 +230,18 @@ describe('the camera reading fits its rail', () => {
 				const zoom = reading.querySelector<HTMLElement>('.camera-reading-zoom')!;
 				const label = lang === 'en' ? 'Lens zoom' : 'Zoom del lente';
 				expect(zoom.textContent).toContain(label);
+				// Captua's own font, not the substitute shown until it is read.
+				await document.fonts.load('400 15px Mulish');
+				await document.fonts.load('700 18px Mulish');
 				expect(reading.scrollWidth).toBeLessThanOrEqual(reading.clientWidth + 1);
 				expect(reading.scrollHeight).toBeLessThanOrEqual(reading.clientHeight + 1);
+				// A system that spaces the letters a little wider breaks the lines
+				// elsewhere: the reading still fits.
+				for (const spacing of ['0.1px', '0.2px']) {
+					reading.style.letterSpacing = spacing;
+					expect(reading.scrollHeight, spacing).toBeLessThanOrEqual(reading.clientHeight + 1);
+				}
+				reading.style.letterSpacing = '';
 				// Each word of the label stays on one line.
 				const text = zoom.firstChild as Text;
 				let at = 0;
