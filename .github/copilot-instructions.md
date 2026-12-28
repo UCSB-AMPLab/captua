@@ -314,6 +314,6 @@ docker compose exec backend python -c "from app.core.db import engine; from sqla
 - **Auth:** Custom HMAC tokens (no JWT libraries)
 - **Camera Hardware:** libcamera/picamera2 via system packages
 - **Dependency Manager:** Pixi (preferred), venv (legacy)
-- **Git:** Uses submodules for frontend/backend
+- **Git:** One repository for the backend, the frontend and the scripts
 
 **Before making changes:** Check git history to avoid reverting intentional architectural decisions.

@@ -104,10 +104,8 @@ sudo usermod -aG docker $USER          # re-login for this to take effect
 # (keep in lockstep with PIXI_VERSION in scripts/setup.sh)
 curl -fsSL https://pixi.sh/install.sh | PIXI_VERSION=v0.73.0 bash
 
-# 1. Clone the repository. The submodules are registered over SSH; this makes
-#    git fetch them over HTTPS, so the clone needs no GitHub key
-git config --global url."https://github.com/".insteadOf "git@github.com:"
-git clone --recurse-submodules https://github.com/UCSB-AMPLab/captua.git ~/captua
+# 1. Clone the repository
+git clone https://github.com/UCSB-AMPLab/captua.git ~/captua
 cd ~/captua
 
 # 2. Run the one-time provisioning script (internet required here)
@@ -165,28 +163,13 @@ The application starts automatically on boot — no configuration needed.
 
 ## Setup
 
-This repository uses **Git submodules** for the `frontend` and `backend` code.  
-When cloning, make sure to fetch submodules as well:
+The backend, the frontend and the scripts are all in this repository:
 
 ```bash
-# Clone with submodules
-git clone --recurse-submodules git@github.com:UCSB-AMPLab/captua.git
+git clone git@github.com:UCSB-AMPLab/captua.git
 ```
 
-If you already cloned without `--recurse-submodules`, you can initialize and update submodules manually:
-
-```bash
-git submodule update --init --recursive
-```
-
-To bring the submodules to the exact versions this repo pins (after pulling the superproject):
-
-```bash
-git pull
-git submodule update --init --recursive
-```
-
-Do not use `--remote` here: it moves the submodules to their branch tips instead of the tested commits the superproject records. `--remote` belongs only to the deliberate pointer bump — see the [Git workflow](https://captua.org/docs/developers/git-workflow/) guide.
+For branches, pull requests and checks, see the [Git workflow](https://captua.org/docs/developers/git-workflow/) guide.
 
 ***
 
