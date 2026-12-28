@@ -75,7 +75,9 @@ describe('Settings > Cameras: Exposure', () => {
 			(o) => o.textContent
 		);
 		expect(options).toEqual([en.exposure_left_to_camera, 'Auto', '100', '200']);
-		await expect.element(page.getByText('Auto · ISO Auto · auto · f/8')).toBeVisible();
+		await expect
+			.element(page.getByText('Auto white balance · Auto ISO · Auto shutter speed · f/8'))
+			.toBeVisible();
 	});
 
 	it('saves the chosen values, with a setting left to the camera as null', async () => {

@@ -351,6 +351,21 @@ export const network = {
 		`No coincide con lo elegido para el equipo: ${settings}.`,
 	exposure_camera_unconfirmed: (settings: string) =>
 		`Captua no pudo fijar estos valores: ${settings}.`,
+	// A setting the camera chooses itself, in the line of values read from it
+	// (NEH-519). exposure_auto_value stands in a row that names its setting.
+	exposure_auto_white_balance: 'Balance de blancos en automático',
+	exposure_auto_iso: 'ISO en automático',
+	exposure_auto_shutter: 'Obturación en automático',
+	exposure_auto_aperture: 'Apertura en automático',
+	exposure_auto_shutter_aperture: 'Obturación y apertura en automático',
+	exposure_auto_value: 'En automático',
+	// The same in the Compact capture screen's rail, one line of about 13
+	// characters each.
+	exposure_short_white_balance: 'Balance auto',
+	exposure_short_iso: 'ISO auto',
+	exposure_short_shutter: 'Obtur. auto',
+	exposure_short_aperture: 'Apertura auto',
+	exposure_short_shutter_aperture: 'Exp. auto',
 	// White balance or ISO left to cameras that read it as automatic (NEH-513);
 	// `n` counts the settings named.
 	exposure_stays_automatic: (settings: string, n: number) =>

@@ -9,6 +9,9 @@ The format is based on Keep a Changelog, and this project uses pre-1.0 semantic 
 ### Added
 - Captua warns when a page reaches the top, bottom or outer edge of its photo, because part of the page may be cut off. The operator closes the notice before the next capture, and the record keeps a mark. Photos taken on a light background, or with a camera whose rotation is not set, are not checked (NEH-520).
 
+### Changed
+- When a camera chooses its own white balance, ISO, shutter speed or aperture, the capture screen, the camera details and Settings › Cameras say so in the interface's language, for example "Auto shutter and aperture". They showed the camera's own words, such as "implicit auto" (NEH-519).
+
 ## [0.5.1-beta] - 2026-12-26
 
 A new capture screen layout, a guided tour of each main screen, color card photos that can be taken after they were skipped, and fixes from the first day of use at a new site.

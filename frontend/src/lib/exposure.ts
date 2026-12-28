@@ -253,19 +253,74 @@ export function automaticLeft(
 }
 
 /**
+ * Whether a value only says that the camera chooses the setting ("auto",
+ * "implicit auto"), so the interface can say it in its own words. A white
+ * balance such as "AWB White Priority" also names a variant and is kept.
+ */
+function saysOnlyAutomatic(key: ExposureKey, value: string): boolean {
+	if (key === 'white_balance') return value.trim().toLowerCase() === 'auto';
+	return isAutomaticValue(key, value);
+}
+
+/** One value read from a camera, for a row that already names its setting (NEH-519). */
+export function readValue(m: Messages, key: ExposureKey, value: string): string {
+	return saysOnlyAutomatic(key, value) ? m.exposure_auto_value : value;
+}
+
+/** The names of automatic settings: in full, or short for the Compact capture screen's rail. */
+function automaticNames(m: Messages, short: boolean) {
+	return short
+		? {
+				whiteBalance: m.exposure_short_white_balance,
+				iso: m.exposure_short_iso,
+				shutter: m.exposure_short_shutter,
+				aperture: m.exposure_short_aperture,
+				both: m.exposure_short_shutter_aperture
+			}
+		: {
+				whiteBalance: m.exposure_auto_white_balance,
+				iso: m.exposure_auto_iso,
+				shutter: m.exposure_auto_shutter,
+				aperture: m.exposure_auto_aperture,
+				both: m.exposure_auto_shutter_aperture
+			};
+}
+
+/** Shutter speed and aperture for readValues: one entry when both are automatic. */
+function shutterAndAperture(
+	names: ReturnType<typeof automaticNames>,
+	read: DeviceExposure['read']
+): string[] {
+	const { shutter_speed: shutter, aperture } = read;
+	const autoShutter = !!shutter && saysOnlyAutomatic('shutter_speed', shutter);
+	const autoAperture = !!aperture && saysOnlyAutomatic('aperture', aperture);
+	if (autoShutter && autoAperture) return [names.both];
+	const out: string[] = [];
+	if (shutter) out.push(autoShutter ? names.shutter : shutter);
+	if (autoAperture) out.push(names.aperture);
+	else if (aperture) out.push(/^\d/.test(aperture) ? `f/${aperture}` : aperture);
+	return out;
+}
+
+/**
  * The capture screen's line under the preview for one camera: the values read
  * from it, in the order white balance, ISO, shutter speed, aperture, leaving
- * out what was not read. Empty when nothing was read.
+ * out what was not read. A setting the camera chooses itself is named in the
+ * interface's language (NEH-519), with `short` in the forms that keep to one
+ * line of the Compact capture screen's rail. Empty when nothing was read.
  */
-export function readValues(exposure: DeviceExposure | null | undefined): string[] {
+export function readValues(
+	m: Messages,
+	exposure: DeviceExposure | null | undefined,
+	short = false
+): string[] {
 	if (!exposure) return [];
+	const names = automaticNames(m, short);
+	const { white_balance: wb, iso } = exposure.read;
 	const out: string[] = [];
-	const { read } = exposure;
-	if (read.white_balance) out.push(read.white_balance);
-	if (read.iso) out.push(`ISO ${read.iso}`);
-	if (read.shutter_speed) out.push(read.shutter_speed);
-	if (read.aperture) out.push(/^\d/.test(read.aperture) ? `f/${read.aperture}` : read.aperture);
-	return out;
+	if (wb) out.push(saysOnlyAutomatic('white_balance', wb) ? names.whiteBalance : wb);
+	if (iso) out.push(saysOnlyAutomatic('iso', iso) ? names.iso : `ISO ${iso}`);
+	return [...out, ...shutterAndAperture(names, exposure.read)];
 }
 
 /** The PUT body of a choice of exposure in Settings: a setting left blank is left to the camera (null). */

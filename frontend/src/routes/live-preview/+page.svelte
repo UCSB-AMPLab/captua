@@ -651,6 +651,7 @@
 				{/if}
 				<LiveViewport
 					layout={screen.volumeChosen ? (wide ? 'wide' : 'compact') : undefined}
+					shortReadings={!wide}
 					focals={screen.dslrUnit ? focals.values : {}}
 					onZoomReady={steppedZoom ? refreshReadings : undefined}
 					onCameraSettings={() => controls?.setSidebarOpen(true)}

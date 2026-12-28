@@ -188,23 +188,30 @@ describe('capture readings', () => {
 // The lens zoom reading on the capture layout (NEH-514): the label and its
 // value fit the rail, Compact and Wide, in both languages, with no word cut.
 describe('the camera reading fits its rail', () => {
+	const chosen = { white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' };
+	// Every setting left to the camera: the longest line (NEH-519).
+	const automatic = {
+		white_balance: 'Auto',
+		iso: 'Auto',
+		shutter_speed: 'auto',
+		aperture: 'implicit auto'
+	};
 	for (const [width, height, wide] of [
 		[800, 480, false],
 		[1920, 1080, true]
 	] as const) {
-		for (const lang of ['en', 'es'] as const) {
-			it(`at ${width} × ${height} in ${lang}`, async () => {
+		for (const [lang, read] of [
+			['en', chosen],
+			['es', chosen],
+			['en', automatic],
+			['es', automatic]
+		] as const) {
+			it(`at ${width} × ${height} in ${lang}, ${read === chosen ? 'chosen' : 'automatic'}`, async () => {
 				const original = [window.innerWidth, window.innerHeight] as const;
 				onTestFinished(() => page.viewport(...original));
 				await page.viewport(width, height);
 				locale.set(lang);
-				const devices = [
-					device(
-						0,
-						{ white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' },
-						{}
-					)
-				].map((d) => ({ ...d, zoom_step: 3, zoom_steps: 10 }));
+				const devices = [device(0, read, {})].map((d) => ({ ...d, zoom_step: 3, zoom_steps: 10 }));
 				const view = render(CameraReading, {
 					devices,
 					index: 0,
@@ -238,5 +245,33 @@ describe('the camera reading fits its rail', () => {
 				}
 			});
 		}
+	}
+
+	for (const lang of ['en', 'es'] as const) {
+		it(`Compact in ${lang}, a Canon EOS on automatic with its focal length`, async () => {
+			const original = [window.innerWidth, window.innerHeight] as const;
+			onTestFinished(() => page.viewport(...original));
+			await page.viewport(800, 480);
+			locale.set(lang);
+			const view = render(CameraReading, {
+				devices: [device(0, automatic)],
+				index: 0,
+				second: false,
+				wide: false,
+				focals: { canon_0: 35 },
+				zoom: 1
+			});
+			const wrapper = document.createElement('div');
+			wrapper.className = 'live-preview-wrapper capturing-volume s-routes-live-preview-page';
+			wrapper.style.setProperty('--capture-scale', '1');
+			document.body.append(wrapper);
+			onTestFinished(() => wrapper.remove());
+			const reading = view.container.querySelector<HTMLElement>('.camera-reading')!;
+			wrapper.append(reading);
+			expect(reading.scrollHeight).toBeLessThanOrEqual(reading.clientHeight + 1);
+			expect(reading.querySelector('[data-exposure-line]')!.getAttribute('title')).toContain(
+				lang === 'en' ? 'Auto shutter and aperture' : 'Obturación y apertura en automático'
+			);
+		});
 	}
 });

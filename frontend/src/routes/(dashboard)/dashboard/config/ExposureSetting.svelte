@@ -187,7 +187,7 @@
 			{#if report.cameras.length}
 				<ul class="exposure-cameras">
 					{#each report.cameras as cam (cam.index)}
-						{@const values = readValues(cam)}
+						{@const values = readValues($m, cam)}
 						<li data-exposure-camera={cam.index}>
 							<span class="exposure-cam-name">{cameraName($m, cam.role, cam.index)}</span>
 							<span>{values.length ? values.join(' · ') : $m.exposure_camera_not_read}</span>

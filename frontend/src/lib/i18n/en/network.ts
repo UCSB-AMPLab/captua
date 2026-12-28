@@ -333,6 +333,21 @@ export const network: typeof networkEs = {
 	exposure_camera_differs: (settings: string) => `Not the unit's choice: ${settings}.`,
 	exposure_camera_unconfirmed: (settings: string) =>
 		`Captua could not set these values: ${settings}.`,
+	// A setting the camera chooses itself, in the line of values read from it
+	// (NEH-519). exposure_auto_value stands in a row that names its setting.
+	exposure_auto_white_balance: 'Auto white balance',
+	exposure_auto_iso: 'Auto ISO',
+	exposure_auto_shutter: 'Auto shutter speed',
+	exposure_auto_aperture: 'Auto aperture',
+	exposure_auto_shutter_aperture: 'Auto shutter and aperture',
+	exposure_auto_value: 'Automatic',
+	// The same in the Compact capture screen's rail, one line of about 13
+	// characters each.
+	exposure_short_white_balance: 'Auto WB',
+	exposure_short_iso: 'Auto ISO',
+	exposure_short_shutter: 'Auto shutter',
+	exposure_short_aperture: 'Auto aperture',
+	exposure_short_shutter_aperture: 'Auto exp.',
 	// White balance or ISO left to cameras that read it as automatic (NEH-513);
 	// `n` counts the settings named.
 	exposure_stays_automatic: (settings: string, n: number) =>
