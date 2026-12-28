@@ -90,7 +90,8 @@ OS Lite (64-bit)" entry in Raspberry Pi Imager, or **Raspberry Pi OS (Legacy,
 64-bit) Lite — Debian 12 "Bookworm"**. A unit with Canon cameras works the same on
 both. A unit with Pi cameras has the preview, the focus and zoom controls and RAW
 capture only on Bookworm: on Trixie the backend cannot load picamera2 and drives
-the cameras through `rpicam-still`, which captures JPEG with autofocus.
+the cameras through `rpicam-still`, which captures JPEG. The cameras do not focus
+by themselves there: use "Calibrate focus" for each one before digitizing.
 In Imager's advanced options set the username to **`pi`** — the service and kiosk
 installers hardcode `User=pi` and `/home/pi/captua` — and enable SSH if provisioning
 headless.

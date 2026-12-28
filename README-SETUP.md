@@ -1,6 +1,6 @@
-# Setup Raspberry Pi 5 + ArduCam IMX519 — rama `dev`
+# Setup Raspberry Pi 5 + ArduCam IMX519
 
-Guía paso a paso completa: desde flashear la microSD hasta dejar corriendo el `digitization-toolkit` en una Raspberry Pi 5 con dos cámaras ArduCam IMX519, sobre la rama `dev`.
+Guía paso a paso completa: desde flashear la microSD hasta dejar Captua funcionando en una Raspberry Pi 5 con dos cámaras ArduCam IMX519.
 
 ## Requisitos previos
 
@@ -16,20 +16,15 @@ Guía paso a paso completa: desde flashear la microSD hasta dejar corriendo el `
 
 **Importante:** con cámaras Pi, lo que Captua ofrece depende del sistema operativo.
 
-- Con Debian 12 "Bookworm" (las opciones "Legacy" de Raspberry Pi Imager), Captua tiene previsualización, controles de enfoque y de zoom, y captura en RAW.
-- Con Debian 13 "Trixie" (la opción `Raspberry Pi OS (64-bit)`, que Imager ofrece por defecto), desde la versión 0.4.0 Captua guarda solo imágenes JPEG y cada cámara enfoca por sí sola antes de cada captura. No hay previsualización ni controles de enfoque o de zoom. Trixie incluye Python 3.13 y el backend usa Python 3.11 (instalado con `pixi`), así que el backend no puede cargar `picamera2` y maneja las cámaras con `rpicam-still`.
+- Con Debian 12 "Bookworm" (la opción `Raspberry Pi OS (Legacy, 64-bit) Lite` de Raspberry Pi Imager), Captua tiene previsualización, controles de enfoque y de zoom, y captura en RAW.
+- Con Debian 13 "Trixie" (la opción `Raspberry Pi OS Lite (64-bit)`), Captua guarda solo imágenes JPEG y no tiene previsualización ni control de zoom. Las cámaras tampoco enfocan solas: antes de empezar a digitalizar, presiona "Calibrar el enfoque" para cada una. Captua guarda la posición del lente y lo pone en esa posición en cada captura. Si no calibras una cámara, Captua toma las fotos de esa cámara con el lente donde esté. Trixie incluye Python 3.13 y el backend usa Python 3.11 (instalado con `pixi`), así que el backend no puede cargar `picamera2` y maneja las cámaras con `rpicam-still`.
 
-**Para tener todas las funciones, selecciona una de estas dos** (ambas son Debian 12 "Bookworm", 64-bit):
-
-- **`Raspberry Pi OS (Legacy, 64-bit) Lite`** — sin entorno de escritorio, más liviana (422.6 MB). Recomendada si vas a operar principalmente por SSH/terminal.
-- **`Raspberry Pi OS (Legacy, 64-bit) Full`** — con entorno de escritorio y aplicaciones. Más cómoda si prefieres interfaz gráfica mientras configuras.
-
-Ambas funcionan igual de bien para este proyecto — la diferencia es solo de comodidad/recursos, no de compatibilidad.
+**Para tener todas las funciones, selecciona `Raspberry Pi OS (Legacy, 64-bit) Lite`.** Con cualquiera de los dos sistemas, usa la versión Lite, que no tiene entorno de escritorio: Captua no lo necesita.
 
 **Pasos en Raspberry Pi Imager:**
 
 1. Elige el dispositivo: **Raspberry Pi 5**.
-2. Elige el sistema operativo: una de las dos opciones "Legacy, 64-bit" mencionadas arriba (busca en la lista completa, no en la entrada genérica de arriba).
+2. Elige el sistema operativo: `Raspberry Pi OS (Legacy, 64-bit) Lite`. Búscalo en la lista completa, porque no es la primera opción que muestra Imager.
 3. En **opciones avanzadas** (ícono de engranaje ⚙️):
    - **Usuario:** `pi` (obligatorio — los scripts de servicio e instalación de kiosko tienen hardcodeado `User=pi` y `/home/pi/captua`)
    - **Habilitar SSH** (si vas a hacer provisión headless)
@@ -136,7 +131,7 @@ rpicam-jpeg --camera 1 -o cam1.jpg
 | No aparece `/dev/video0` | `dmesg \| grep imx` |
 | Sospecha de undervoltage | `vcgencmd get_throttled` → `0x0` = saludable, distinto de cero = usar fuente oficial |
 | Logs de debug (si `dtdebug=1`) | `dmesg \| grep -i imx` y `sudo vcdbg log msg` |
-| `ModuleNotFoundError: No module named 'libcamera._libcamera'` al correr el backend | El sistema operativo no es Bookworm y la versión de Captua es anterior a la 0.4.0. Verifica con `cat /etc/os-release`. Si dice `trixie`, actualiza Captua a la 0.4.0 o posterior, o vuelve a flashear la microSD con una opción "Legacy" (ver paso 0) |
+| `ModuleNotFoundError: No module named 'libcamera._libcamera'` al correr el backend | El sistema operativo no es Bookworm y la versión de Captua es anterior a la 0.4.0. Verifica con `cat /etc/os-release`. Si dice `trixie`, actualiza Captua a la 0.4.0 o posterior, o vuelve a flashear la microSD con la opción "Legacy" (ver paso 0) |
 
 ---
 
@@ -170,65 +165,18 @@ source ~/.bashrc
 
 ---
 
-## 5. Configurar acceso SSH a GitHub
-
-Los submódulos del repo (`backend` y `frontend`) están registrados con URLs SSH — necesitas una llave SSH asociada a tu cuenta de GitHub antes de clonar.
-
-**Generar la llave:**
+## 5. Clonar el repositorio
 
 ```bash
-ssh-keygen -t ed25519 -C "catalina-pi"
-```
-
-- Dale **Enter** para aceptar la ubicación por defecto (`~/.ssh/id_ed25519`).
-- Dale **Enter** dos veces más para dejarla sin passphrase (Enter passphrase / Enter same passphrase again).
-
-**Copiar la llave pública:**
-
-```bash
-cat ~/.ssh/id_ed25519.pub
-```
-
-Copia la línea completa que empieza con `ssh-ed25519 AAAA...`.
-
-**Agregarla a GitHub:**
-
-1. Ve a [github.com/settings/ssh/new](https://github.com/settings/ssh/new)
-2. **Title:** algo descriptivo, ej. `Raspberry Pi Captua`
-3. **Key type:** Authentication Key
-4. **Key:** pega la llave copiada
-5. Click en **Add SSH key**
-
-**Verificar la conexión:**
-
-```bash
-ssh -T git@github.com
-```
-
-La primera vez te pedirá confirmar el host — escribe `yes`. Deberías ver:
-
-```
-Hi <tu-usuario>! You've successfully authenticated, but GitHub does not provide shell access.
-```
-
----
-
-## 6. Clonar el repositorio en `dev`
-
-```bash
-git clone --recurse-submodules -b dev https://github.com/UCSB-AMPLab/captua.git ~/captua
+git clone https://github.com/UCSB-AMPLab/captua.git ~/captua
 cd ~/captua
 ```
 
-Si por algún motivo el clonado de submódulos falla con `Permission denied (publickey)`, confirma que el paso 5 se completó correctamente y corre:
-
-```bash
-git submodule update --init --recursive
-```
+El repositorio es público: no necesitas cuenta de GitHub ni llave SSH.
 
 ---
 
-## 7. Provisión inicial (requiere internet)
+## 6. Provisión inicial (requiere internet)
 
 ```bash
 sudo ./scripts/setup.sh
@@ -238,7 +186,7 @@ Este script crea el `.env` si no existe, construye las imágenes Docker, instala
 
 ---
 
-## 8. Link de cámaras (específico del proyecto)
+## 7. Link de cámaras (específico del proyecto)
 
 ```bash
 cd backend
@@ -248,7 +196,7 @@ pixi run setup-camera-link
 
 ---
 
-## 9. Arrancar el sistema
+## 8. Arrancar el sistema
 
 **Contenedores** (Postgres + Nginx, overlay de producción para Pi):
 
@@ -268,7 +216,7 @@ pixi run start
 
 ---
 
-## 10. Verificar que todo levantó
+## 9. Verificar que todo levantó
 
 ```bash
 curl http://localhost:8000/health   # → {"status":"ok"}
@@ -281,12 +229,12 @@ curl -I http://localhost            # → HTTP 200
 
 ---
 
-## 11. Verificar detección de cámaras a nivel de aplicación
+## 10. Verificar detección de cámaras a nivel de aplicación
 
 El endpoint `/cameras/devices` requiere autenticación (JWT) — un `curl` sin sesión iniciada devolverá `{"detail":"Not authenticated"}`, lo cual **no** significa que las cámaras fallen. Para probarlo de verdad:
 
-1. Abre `http://localhost` en el navegador (o la IP de la Pi desde otra máquina en la misma red).
-2. Regístrate/inicia sesión.
+1. Desde otro computador en la misma red que la Pi, abre `http://captua.local` en el navegador. Si no abre, escribe la IP de la Pi en lugar de `captua.local`.
+2. Crea de inmediato la cuenta del administrador: mientras no exista, cualquier persona conectada a la misma red puede crearla. Deja vacío el campo **Token de arranque**, aunque la página diga que lo necesitas: en esta instalación no hay token.
 3. Ve a la sección de cámaras/captura de la interfaz y confirma que detecta ambas ArduCam.
 
 Si el backend no las detecta y el log muestra algo como:
@@ -299,6 +247,5 @@ revisa la tabla de troubleshooting del paso 3. Casi siempre el sistema operativo
 
 ## Notas finales
 
-- **No ejecutes todavía** `./scripts/install-service.sh` ni `./scripts/install-kiosk-service.sh` — son para el arranque automático en modo kiosko de producción final, no para desarrollo/pruebas sobre `dev`.
+- **No ejecutes todavía** `./scripts/install-service.sh` ni `./scripts/install-kiosk-service.sh` — son para el arranque automático en modo kiosko de producción final, no para desarrollo/pruebas.
 - El overlay `docker-compose.pi.yml` es requerido en Pi: bind-mountea Postgres en `/var/lib/captua/db/postgres` (en vez del volumen nombrado `postgres_data` de la compose base) y agrega el reverse proxy de Nginx.
-- Si reflasheas la microSD en el futuro, la llave SSH se pierde junto con todo lo demás — deberás repetir el paso 5 (generar una nueva y agregarla a GitHub), o respaldar `~/.ssh` a otra máquina antes de reflashear si prefieres reutilizar la misma.
