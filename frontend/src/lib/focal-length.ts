@@ -8,21 +8,26 @@
 // keeps the warnings of its latest capture as its flag. The same list holds
 // `sharpness` (app/core/sharpness.py): a picture markedly less sharp than
 // its camera's earlier pictures in the volume, which shares the notice and
-// names no focal length.
+// names no focal length; and `page_edge` (app/core/page_edges.py, NEH-520):
+// a page that reaches the edge of its photo, which shares the notice too.
 //
 // Roles in the warnings are pages, as in the backend: 'left' is the camera
 // that photographs the left page, which the interface calls the right
 // camera, as lv_camera_in_sentence does; 'single' is the one camera of
 // single-camera mode. No import of api.ts, so the tests run in plain node.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 export type FocalLengthRole = 'left' | 'right' | 'single';
+
+/** An edge of the photo the page reaches: `outer` is the one away from the spine, `sides` both of one camera's. */
+export type PageEdge = 'top' | 'bottom' | 'outer' | 'sides';
 
 export type FocalLengthWarning =
 	| { kind: 'pair'; left: number; right: number }
 	| { kind: 'volume'; role: FocalLengthRole; start: number; now: number }
-	| { kind: 'sharpness'; role: FocalLengthRole; score: number; baseline: number };
+	| { kind: 'sharpness'; role: FocalLengthRole; score: number; baseline: number }
+	| { kind: 'page_edge'; role: FocalLengthRole; edges: PageEdge[] };
 
 export interface FocalLengthNotice {
 	record_id: number;
@@ -48,6 +53,13 @@ function isRole(v: unknown): v is FocalLengthRole {
 	return v === 'left' || v === 'right' || v === 'single';
 }
 
+const PAGE_EDGES: readonly PageEdge[] = ['top', 'bottom', 'outer', 'sides'];
+
+/** The known edges of a `page_edge` warning, each once, in the order the text names them. */
+function readEdges(v: unknown): PageEdge[] {
+	return Array.isArray(v) ? PAGE_EDGES.filter((edge) => v.includes(edge)) : [];
+}
+
 type WarningReader = (item: Record<string, unknown>) => FocalLengthWarning | null;
 
 /** Each kind's reader: the warning with only its own fields, or null when it is not well formed. */
@@ -63,7 +75,13 @@ const READERS: Record<string, WarningReader> = {
 	sharpness: (item) =>
 		isRole(item.role) && isNumber(item.score) && isNumber(item.baseline)
 			? { kind: 'sharpness', role: item.role, score: item.score, baseline: item.baseline }
-			: null
+			: null,
+	page_edge: (item) => {
+		const edges = readEdges(item.edges);
+		return isRole(item.role) && edges.length > 0
+			? { kind: 'page_edge', role: item.role, edges }
+			: null;
+	}
 };
 
 /** One warning with only its own fields, or null when it is not well formed or of no known kind. */
@@ -97,9 +115,9 @@ export function isFocalLengthNoticeOpen(error: unknown): boolean {
 	return (detail as { code?: unknown }).code === 'focal_length_notice_open';
 }
 
-/** Whether any of the warnings is about a focal length, not a sharpness. */
+/** Whether any of the warnings is about a focal length, not a sharpness or a page at the edge of its photo. */
 export function hasFocalLengthWarning(warnings: FocalLengthWarning[]): boolean {
-	return warnings.some((w) => w.kind !== 'sharpness');
+	return warnings.some((w) => w.kind === 'pair' || w.kind === 'volume');
 }
 
 /**

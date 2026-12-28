@@ -103,4 +103,26 @@ describe('FocalLengthNoticeDialog', () => {
 		expect(text()).toContain(en.fl_sharp('single'));
 		expect(text()).toContain(en.fl_fix('right'));
 	});
+
+	it('names the camera and the edge of a page that reaches it', () => {
+		render(FocalLengthNoticeDialog, {
+			notice: notice([{ kind: 'page_edge', role: 'left', edges: ['outer'] }]),
+			onDismiss: async () => {}
+		});
+		expect(dialog()?.querySelector('h3')?.textContent?.trim()).toBe(en.fl_edge_title);
+		expect(text()).toContain(en.fl_edge('right', ['outer']));
+		expect(text()).not.toContain(en.fl_fix('both'));
+	});
+
+	it('keeps the title of the focus when a page is also at the edge', () => {
+		render(FocalLengthNoticeDialog, {
+			notice: notice([
+				{ kind: 'sharpness', role: 'right', score: 0.05, baseline: 0.6 },
+				{ kind: 'page_edge', role: 'left', edges: ['top'] }
+			]),
+			onDismiss: async () => {}
+		});
+		expect(dialog()?.querySelector('h3')?.textContent?.trim()).toBe(en.fl_sharp_title);
+		expect(text()).toContain(en.fl_edge('right', ['top']));
+	});
 });

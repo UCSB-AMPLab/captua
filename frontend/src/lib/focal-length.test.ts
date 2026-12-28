@@ -190,3 +190,36 @@ describe('the sharpness warning (NEH-302)', () => {
 		);
 	});
 });
+
+describe('the page edge warning (NEH-520)', () => {
+	it('is kept with its role and the edges that are known, in the order the text names them', () => {
+		expect(
+			focalLengthWarnings([
+				{ kind: 'page_edge', role: 'left', edges: ['outer', 'top', 'inner'], score: null },
+				{ kind: 'page_edge', role: 'left', edges: [] },
+				{ kind: 'page_edge', role: 'left' },
+				{ kind: 'page_edge', role: 'up', edges: ['top'] }
+			])
+		).toEqual([{ kind: 'page_edge', role: 'left', edges: ['top', 'outer'] }]);
+	});
+
+	it('is not about a focal length', () => {
+		expect(hasFocalLengthWarning([{ kind: 'page_edge', role: 'left', edges: ['top'] }])).toBe(
+			false
+		);
+	});
+
+	it('names the camera and the edges in both languages', () => {
+		expect(en.fl_edge('left', ['outer'])).toContain(
+			'In the last picture from the left camera, the page reaches the outer edge of the photo'
+		);
+		expect(en.pill_edge_tip('single', ['top', 'bottom', 'sides'])).toContain(
+			'the top edge, the bottom edge and both side edges'
+		);
+		expect(es.fl_edge('right', ['top', 'outer'])).toContain('la cámara derecha');
+		expect(es.fl_edge('right', ['top', 'outer'])).toContain(
+			'el borde superior y el borde exterior'
+		);
+		expect(es.pill_edge_tip('single', ['sides'])).toContain('los dos bordes laterales');
+	});
+});

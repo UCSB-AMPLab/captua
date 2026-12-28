@@ -216,13 +216,13 @@ class CaptureResponse(BaseModel):
 
 
 def _flag_lens_warnings(db: Session, record: Record, images: dict) -> None:
-	"""Write the record's focal length and sharpness warnings, and raise a notice when one is new.
+	"""Write the record's focal length, sharpness and page edge warnings, and raise a notice when one is new.
 
-	The two checks are app.core.focal_length and app.core.sharpness; their
-	warnings share the record's flag and its notice. The capture is never
+	The checks are app.core.focal_length, app.core.sharpness and
+	app.core.page_edges; their warnings share the record's flag and its notice. The capture is never
 	failed by them: a check that fails is logged and adds no warning.
 	"""
-	from app.core import focal_length, sharpness
+	from app.core import focal_length, page_edges, sharpness
 
 	if record.volume_id is None:
 		return
@@ -233,7 +233,7 @@ def _flag_lens_warnings(db: Session, record: Record, images: dict) -> None:
 		return
 	since = _setup_confirmed_at()
 	warnings, new = [], False
-	for check in (focal_length.warnings_of, sharpness.warnings_of):
+	for check in (focal_length.warnings_of, sharpness.warnings_of, page_edges.warnings_of):
 		try:
 			found, raised = check(db, record, images, since)
 		except Exception as exc:
@@ -624,15 +624,17 @@ def trigger_dual_capture(
 
 
 class FocalLengthWarning(BaseModel):
-	"""One warning of the notice, with roles naming pages: a focal length (app.core.focal_length) or a sharpness (app.core.sharpness).
+	"""One warning of the notice, with roles naming pages: a focal length (app.core.focal_length), a sharpness (app.core.sharpness) or a page at the edge of its photo (app.core.page_edges).
 
 	kind "pair": `left` and `right`, the two images' focal lengths in
 	millimetres. kind "volume": `role`, the camera's page ("left", "right"
 	or "single"), `start`, its focal length at the start of the volume, and
 	`now`. kind "sharpness": `role`, `score`, the picture's sharpness, and
 	`baseline`, the median of the camera's earlier pictures in the volume.
+	kind "page_edge": `role`, and `edges`, the edges of the photo the page
+	reaches: "top", "bottom", "outer" or, for "single", "sides".
 	"""
-	kind: Literal["pair", "volume", "sharpness"]
+	kind: Literal["pair", "volume", "sharpness", "page_edge"]
 	left: Optional[float] = None
 	right: Optional[float] = None
 	role: Optional[str] = None
@@ -640,6 +642,7 @@ class FocalLengthWarning(BaseModel):
 	now: Optional[float] = None
 	score: Optional[float] = None
 	baseline: Optional[float] = None
+	edges: Optional[List[str]] = None
 
 
 class FocalLengthNotice(BaseModel):

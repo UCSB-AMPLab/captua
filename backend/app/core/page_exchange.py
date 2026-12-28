@@ -13,7 +13,9 @@ and Captua exchanges `left` and `right`, in one transaction, in:
 * `record_rejections.side`, the image of a pair Fisqua rejected (`both` and
   null are left);
 * `records.focal_length_warnings`: a `pair` warning's `left` and `right`
-  values, and a `volume` or `sharpness` warning's `role`;
+  values, and a `volume` or `sharpness` warning's `role`; a `page_edge`
+  warning is dropped, since the edges it was measured on are not the other
+  page's, and a record left with no warning loses its flag and its notice;
 * the colour card shots of the volume's dual sets (`colour_card_shots.role`)
   and the roles in those sets' `cameras` list, which were read from the
   same camera assignment.
@@ -127,7 +129,9 @@ def _swap(column):
 
 
 def _exchanged_warnings(warnings):
-    """records.focal_length_warnings with its roles exchanged (app.core.focal_length, app.core.sharpness); other entries kept."""
+    """records.focal_length_warnings with its roles exchanged (app.core.focal_length, app.core.sharpness, app.core.page_edges); other entries kept."""
+    from app.core.page_edges import PAGE_EDGE
+
     if not isinstance(warnings, list):
         return warnings
     out = []
@@ -136,6 +140,8 @@ def _exchanged_warnings(warnings):
             w = {**w, "left": w.get("right"), "right": w.get("left")}
         elif isinstance(w, dict) and w.get("kind") in ("volume", "sharpness") and w.get("role") in OTHER:
             w = {**w, "role": OTHER[w["role"]]}
+        elif isinstance(w, dict) and w.get("kind") == PAGE_EDGE and w.get("role") in OTHER:
+            continue
         out.append(w)
     return out
 
@@ -306,7 +312,11 @@ def _exchange_records(db: Session, ids: List[int]):
     for rec in db.query(Record).filter(Record.id.in_(ids), Record.focal_length_warnings.isnot(None)):
         exchanged = _exchanged_warnings(rec.focal_length_warnings)
         if exchanged != rec.focal_length_warnings:
-            rec.focal_length_warnings = exchanged
+            rec.focal_length_warnings = exchanged or None
+            if not exchanged:
+                rec.focal_length_notice_at = None
+                rec.focal_length_dismissed_at = None
+                rec.focal_length_dismissed_by = None
     return image_ids, changed_records
 
 

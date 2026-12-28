@@ -105,4 +105,17 @@ describe('FocalLengthPill', () => {
 		});
 		expect(sharpOf(container)).toBeNull();
 	});
+
+	it('shows a page at the edge of its photo with its own flag', () => {
+		locale.set('en');
+		const { container } = render(FocalLengthPill, {
+			record: { focal_length_warnings: [{ kind: 'page_edge', role: 'left', edges: ['outer'] }] }
+		});
+		const flag = container.querySelector('[data-page-edge-flag]');
+		expect(flag?.textContent?.trim()).toBe(en.pill_edge);
+		// The left page is the right camera's.
+		expect(flag?.getAttribute('title')).toBe(en.pill_edge_tip('right', ['outer']));
+		expect(flagOf(container)).toBeNull();
+		expect(sharpOf(container)).toBeNull();
+	});
 });

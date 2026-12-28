@@ -7,7 +7,9 @@
 // Version: 0.5.0
 
 import type { capture as captureEs } from '../es/capture';
+import type { PageEdge } from '../../focal-length';
 import { formatDecimal } from '../../format-number';
+import { edgesInSentenceEn } from '../page-edges';
 
 export const capture: typeof captureEs = {
 	// ── First-time setup ─────────────────────────────────────────────────────
@@ -348,6 +350,11 @@ export const capture: typeof captureEs = {
 	fl_sharp_title: 'Check the focus',
 	fl_sharp: (camera: 'left' | 'right' | 'single') =>
 		`The last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'} is less sharp than its earlier pictures in this volume. Check the focus ring on its lens and that nothing has been moved. Then capture again.`,
+	// NEH-520: a page that reaches the edge of its photo. `camera` names a
+	// camera, as in fl_volume; `edges` are the photo's.
+	fl_edge_title: 'Check the framing',
+	fl_edge: (camera: 'left' | 'right' | 'single', edges: PageEdge[]) =>
+		`In the last picture from ${camera === 'left' ? 'the left camera' : camera === 'right' ? 'the right camera' : 'the camera'}, the page reaches ${edgesInSentenceEn(edges)} of the photo, so part of it may be cut off. Move the volume or adjust the camera until the background shows past the page. Then capture again.`,
 	// NEH-339: the focus check of a DSLR unit.
 	focus_refocus: 'Refocus',
 	focus_title: 'Check focus',
