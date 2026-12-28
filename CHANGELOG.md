@@ -12,6 +12,9 @@ The format is based on Keep a Changelog, and this project uses pre-1.0 semantic 
 ### Changed
 - When a camera chooses its own white balance, ISO, shutter speed or aperture, the capture screen, the camera details and Settings › Cameras say so in the interface's language, for example "Auto shutter and aperture". They showed the camera's own words, such as "implicit auto" (NEH-519).
 
+### Fixed
+- On a unit that is linked to Fisqua but is not in Fisqua mode, the Fisqua link card in Settings says that Captua does not contact Fisqua, and offers the switch to Fisqua mode. The card said so only right after the unit was linked, until the page was reloaded (NEH-516).
+
 ## [0.5.1-beta] - 2026-12-26
 
 A new capture screen layout, a guided tour of each main screen, color card photos that can be taken after they were skipped, and fixes from the first day of use at a new site.

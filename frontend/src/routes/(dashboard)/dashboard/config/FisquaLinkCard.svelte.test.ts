@@ -509,6 +509,74 @@ describe('Conectar con Fisqua: after approval', () => {
 		await expect.element(link).toHaveAttribute('href', '?section=unit-mode');
 	});
 
+	// The hint depends on the link and the unit's mode, not on the card having
+	// followed the restart: it is there when the page is opened later.
+	it.each(['offline', 'backup'] as const)(
+		'opened later on a linked unit in %s mode, points to the mode switch',
+		async (mode) => {
+			mount(
+				status({
+					currentTenant: 'archivo-x',
+					linked: { configured: true, tenant: 'archivo-x', environment: 'production' }
+				}),
+				mode
+			);
+			await expect.element(page.getByText(es.fisqua_link_current('archivo-x'))).toBeInTheDocument();
+			await expect.element(page.getByText(es.fisqua_link_mode_hint)).toBeInTheDocument();
+			await expect
+				.element(page.getByRole('link', { name: es.fisqua_link_switch_mode }))
+				.toHaveAttribute('href', '?section=unit-mode');
+		}
+	);
+
+	it('after a refused link to another workspace, points to the mode switch', async () => {
+		mount(
+			status({
+				state: 'other_workspace',
+				currentTenant: 'archivo-x',
+				linked: { configured: true, tenant: 'archivo-x', environment: 'production' }
+			}),
+			'offline'
+		);
+		await expect
+			.element(page.getByText(es.fisqua_link_other_workspace('archivo-x')))
+			.toBeInTheDocument();
+		await expect.element(page.getByText(es.fisqua_link_mode_hint)).toBeInTheDocument();
+	});
+
+	it('reads the mode again each time it is opened', async () => {
+		const linked = status({
+			currentTenant: 'archivo-x',
+			linked: { configured: true, tenant: 'archivo-x', environment: 'production' }
+		});
+		const { screen } = mount(linked, 'fisqua');
+		await expect.element(page.getByText(es.fisqua_link_current('archivo-x'))).toBeInTheDocument();
+		await sleep(100);
+		screen.unmount();
+		mount(linked, 'offline');
+		await expect.element(page.getByText(es.fisqua_link_mode_hint)).toBeInTheDocument();
+	});
+
+	it('opened later on a linked unit in Fisqua mode, does not point to the mode switch', async () => {
+		mount(
+			status({
+				currentTenant: 'archivo-x',
+				linked: { configured: true, tenant: 'archivo-x', environment: 'production' }
+			}),
+			'fisqua'
+		);
+		await expect.element(page.getByText(es.fisqua_link_current('archivo-x'))).toBeInTheDocument();
+		await sleep(100);
+		expect(page.getByRole('link', { name: es.fisqua_link_switch_mode }).elements()).toHaveLength(0);
+	});
+
+	it('a unit with no link is not pointed to the mode switch', async () => {
+		mount(status(), 'offline');
+		await expect.element(getCode()).toBeInTheDocument();
+		await sleep(100);
+		expect(page.getByRole('link', { name: es.fisqua_link_switch_mode }).elements()).toHaveLength(0);
+	});
+
 	it('linked, in Fisqua mode, does not point to the mode switch', async () => {
 		await backFromRestart('fisqua');
 		expect(page.getByRole('link', { name: es.fisqua_link_switch_mode }).elements()).toHaveLength(0);

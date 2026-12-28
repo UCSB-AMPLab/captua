@@ -305,7 +305,7 @@ export const unit: typeof unitEs = {
 		`Unit linked to ${tenant}${staging ? " (Fisqua's test service)" : ''}.`,
 	fisqua_link_current: (tenant: string) => `This unit is linked to ${tenant}.`,
 	fisqua_link_mode_hint:
-		'The unit is not in Fisqua mode. Captua sends volumes to Fisqua only in Fisqua mode.',
+		'The unit is not in Fisqua mode. Until you switch to that mode, Captua does not contact Fisqua: it sends no volumes and receives no review results.',
 	fisqua_link_switch_mode: 'Switch to Fisqua mode',
 	fisqua_link_busy: (s: number) => `Fisqua is busy. Captua tries again in ${s} s.`,
 	fisqua_link_retry: (s: number) => `Captua tries again in ${s} s.`,
