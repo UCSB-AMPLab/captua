@@ -1,5 +1,5 @@
 [workspace]
-name = "digitization-toolkit-backend"
+name = "captua-backend"
 version = "0.5.1"
 description = "Backend for Captua - native camera support"
 channels = ["conda-forge"]
