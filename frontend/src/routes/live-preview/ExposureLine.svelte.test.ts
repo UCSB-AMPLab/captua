@@ -5,7 +5,7 @@
 // the unit's choice. The colour card step names a camera on automatic
 // exposure, with what is automatic.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';

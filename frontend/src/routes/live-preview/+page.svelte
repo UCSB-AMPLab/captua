@@ -77,7 +77,7 @@
 	// keeps every effect and lifecycle hook, in the order they run, the focus
 	// check, the colour card step's inputs and the markup.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { focusCheckNeeded, recordFocusActivity } from '$lib/focus-check';

@@ -5,7 +5,7 @@
 // notice open. A picture less sharp than its camera's earlier ones is named
 // in the same notice, with its own title when no focal length changed.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

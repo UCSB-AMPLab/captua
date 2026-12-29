@@ -8,7 +8,7 @@
 // left to cameras that read it as automatic is named beside "Save", before
 // and after saving, and saving stays allowed (NEH-513).
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';

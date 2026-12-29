@@ -5,7 +5,7 @@
 // less sharp than its camera's earlier ones has its own flag, "Less sharp",
 // naming the camera; a record with both kinds shows both.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 

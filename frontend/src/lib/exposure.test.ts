@@ -8,7 +8,7 @@
 // line under the preview shows only what was read from a camera. Roles are
 // pages: the left page is the right camera's.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { describe, expect, it } from 'vitest';
 import { en } from './i18n/en';

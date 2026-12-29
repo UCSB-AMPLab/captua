@@ -3,7 +3,7 @@
 // this?". es.ts assembles the parts in order, and `en/capture.ts` is typed
 // against this part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import type { PageEdge } from '../../focal-length';
 import { formatDecimal } from '../../format-number';

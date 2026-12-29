@@ -4,7 +4,7 @@
 // part is typed against `es/unit.ts`, so a key missing from it or extra in it
 // is a type error in `npm run check`.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import type { unit as unitEs } from '../es/unit';
 import { formatCount } from '../../format-count';

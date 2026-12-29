@@ -75,7 +75,7 @@ after the request has ended shows that case.
 A second exchange of the same volume exchanges the roles again, which
 restores them; it is recorded as another exchange.
 
-Version: 0.5.0
+Version: 0.5.2
 """
 
 from __future__ import annotations

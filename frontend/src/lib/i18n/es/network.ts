@@ -3,7 +3,7 @@
 // assembles the parts in order, and `en/network.ts` is typed against this
 // part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { formatCount } from '../../format-count';
 

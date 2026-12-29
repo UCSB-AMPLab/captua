@@ -8,7 +8,7 @@
 	// exposure (the Pi cameras, a CHDK body until its Lua is known) gets one
 	// row saying so. Nothing for a device row without `exposure`.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import type { CameraDevice } from '$lib/api';
 	import { m } from '$lib/i18n';

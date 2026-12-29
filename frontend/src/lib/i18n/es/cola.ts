@@ -3,7 +3,7 @@
 // never captured, the capture instruction band and the recapture turn. es.ts
 // assembles the parts in order, and `en/cola.ts` is typed against this part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { formatCount } from '../../format-count';
 import type { PageEdge } from '../../focal-length';

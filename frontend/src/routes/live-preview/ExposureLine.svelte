@@ -6,7 +6,7 @@
 	// read is left out; a camera with nothing read shows nothing. Nothing in
 	// it is a setting the screen chose.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import type { CameraDevice } from '$lib/api';
 	import { m } from '$lib/i18n';

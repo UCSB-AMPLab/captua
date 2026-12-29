@@ -40,7 +40,7 @@ changes again, and a volume captured throughout at two zoom settings is
 interrupted once. Records captured before the focal length was stored have
 none, and no flag.
 
-Version: 0.5.0
+Version: 0.5.2
 """
 
 from __future__ import annotations

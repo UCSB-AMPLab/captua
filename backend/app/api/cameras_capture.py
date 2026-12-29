@@ -18,7 +18,7 @@ Tests: python -m pytest tests/unit/test_capture_refusal_order.py
 tests/unit/test_capture_client_id.py tests/unit/test_focal_length_warnings.py
 tests/unit/test_capture_birth_and_retake.py
 
-Version: 0.5.0
+Version: 0.5.2
 """
 
 from datetime import datetime

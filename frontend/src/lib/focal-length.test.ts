@@ -6,7 +6,7 @@
 // warning, a picture less sharp than its camera's earlier ones, shares the
 // list and the notice.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { describe, expect, it } from 'vitest';
 import { en } from './i18n/en';

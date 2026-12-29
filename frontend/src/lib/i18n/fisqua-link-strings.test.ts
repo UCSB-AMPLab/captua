@@ -4,7 +4,7 @@
 // offsite settings' line for the restart after a save follows the form of
 // the link card's restart lines.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';

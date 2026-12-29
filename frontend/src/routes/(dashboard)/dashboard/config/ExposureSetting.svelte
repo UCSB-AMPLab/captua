@@ -26,7 +26,7 @@
 	// A save refused because another person's quick scan holds the cameras
 	// (NEH-354) names that person.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { m } from '$lib/i18n';
 	import { cameraHoldText } from '$lib/quick-scan';

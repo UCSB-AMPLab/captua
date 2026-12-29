@@ -31,7 +31,7 @@
 // photographs the left page, which the interface calls the right camera.
 // No import of api.ts, so the tests run in plain node.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import type { Messages } from './i18n';
 
