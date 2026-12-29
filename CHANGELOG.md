@@ -6,6 +6,10 @@ The format is based on Keep a Changelog, and this project uses pre-1.0 semantic 
 
 ## [Unreleased]
 
+## [0.5.2-beta] - 2026-12-28
+
+A warning when a page may be cut off in its photo, automatic camera settings named in the interface's language, and a correction to the Fisqua link card.
+
 ### Added
 - Captua warns when a page reaches the top, bottom or outer edge of its photo, because part of the page may be cut off. The operator closes the notice before the next capture, and the record keeps a mark. Photos taken on a light background, or with a camera whose rotation is not set, are not checked (NEH-520).
 
@@ -14,6 +18,7 @@ The format is based on Keep a Changelog, and this project uses pre-1.0 semantic 
 
 ### Fixed
 - On a unit that is linked to Fisqua but is not in Fisqua mode, the Fisqua link card in Settings says that Captua does not contact Fisqua, and offers the switch to Fisqua mode. The card said so only right after the unit was linked, until the page was reloaded (NEH-516).
+- In the Spanish Raspberry Pi 5 guide (`README-SETUP.md`), the clone command is for the current version; it was for a branch that holds 0.3.0. The names of the Lite system images are corrected. The focus calibration that Pi cameras need on Raspberry Pi OS Trixie is now described there and in `README.md`, in place of a statement that the cameras focus by themselves.
 
 ## [0.5.1-beta] - 2026-12-26
 
