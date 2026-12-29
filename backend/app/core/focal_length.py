@@ -40,7 +40,7 @@ changes again, and a volume captured throughout at two zoom settings is
 interrupted once. Records captured before the focal length was stored have
 none, and no flag.
 
-Version: 0.5.0
+Version: 0.5.2
 """
 
 from __future__ import annotations
@@ -60,8 +60,8 @@ VOLUME = "volume"
 
 NOTICE_OPEN = "focal_length_notice_open"
 NOTICE_OPEN_MESSAGE = (
-	"A camera's focal length changed during the volume, or a picture is less sharp than "
-	"the camera's earlier ones. Dismiss the notice on the capture screen, then capture."
+	"A camera's focal length changed during the volume, a picture is less sharp than the "
+	"camera's earlier ones, or a page reaches the edge of its photo. Dismiss the notice on the capture screen, then capture."
 )
 
 # EXIF tags: the Exif sub-IFD and FocalLength within it.

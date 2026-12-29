@@ -1,4 +1,4 @@
-# digitization-toolkit-backend
+# Captua backend
 
 ## Quick Start
 

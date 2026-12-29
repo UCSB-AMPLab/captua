@@ -5,11 +5,12 @@
 	// picture markedly less sharp than its camera's earlier pictures in the
 	// volume: "Less sharp", with one line per camera as its title. Both in
 	// sand, as a missing record's pill; a record with both kinds shows both.
+	// A page that reaches the edge of its photo has a third, "Check framing".
 	// Nothing for a record without warnings, or from a backend before 0.5.0.
 	// The grid tile, the spread and the gallery's modal draw it, beside
 	// MissingPill.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { m } from '$lib/i18n';
 	import type { Record } from '$lib/api';
@@ -37,6 +38,12 @@
 			.filter(Boolean)
 			.join(' ')
 	);
+	let edgeTitle = $derived(
+		all
+			.map((w) => (w.kind === 'page_edge' ? $m.pill_edge_tip(cameraOfRole(w.role), w.edges) : ''))
+			.filter(Boolean)
+			.join(' ')
+	);
 </script>
 
 {#if focalTitle}
@@ -48,4 +55,7 @@
 	<span class="status-badge focal-pill" data-sharpness-flag title={sharpTitle}
 		>{$m.pill_sharpness}</span
 	>
+{/if}
+{#if edgeTitle}
+	<span class="status-badge focal-pill" data-page-edge-flag title={edgeTitle}>{$m.pill_edge}</span>
 {/if}

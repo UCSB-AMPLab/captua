@@ -3,10 +3,12 @@
 // never captured, the capture instruction band and the recapture turn. es.ts
 // assembles the parts in order, and `en/cola.ts` is typed against this part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { formatCount } from '../../format-count';
+import type { PageEdge } from '../../focal-length';
 import { formatDecimal } from '../../format-number';
+import { edgesInSentenceEs } from '../page-edges';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_ES = ['Primero', 'Segundo', 'Tercero'];
@@ -171,6 +173,10 @@ export const cola = {
 	pill_sharpness: 'Foto menos nítida',
 	pill_sharpness_tip: (camera: 'left' | 'right' | 'single'): string =>
 		`La foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} está menos nítida que las fotos anteriores de esa cámara en este volumen.`,
+	// NEH-520: the flag of a record whose page reaches the edge of its photo.
+	pill_edge: 'Encuadre por revisar',
+	pill_edge_tip: (camera: 'left' | 'right' | 'single', edges: PageEdge[]): string =>
+		`La página llega hasta ${edgesInSentenceEs(edges)} de la foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}.`,
 	// The legend under the grid.
 	legend_title: 'Leyenda',
 	legend_rejected: 'Rechazado en la revisión: tiene imágenes y hay que capturarlo de nuevo',

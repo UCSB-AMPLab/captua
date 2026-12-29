@@ -8,7 +8,7 @@
 // line under the preview shows only what was read from a camera. Roles are
 // pages: the left page is the right camera's.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { describe, expect, it } from 'vitest';
 import { en } from './i18n/en';
@@ -22,6 +22,7 @@ import {
 	readDeviceExposure,
 	isAutomaticValue,
 	readExposureReport,
+	readValue,
 	readValues,
 	settingNames
 } from './exposure';
@@ -281,17 +282,61 @@ describe('names', () => {
 
 describe('the line under the preview', () => {
 	it('shows what was read from the camera and leaves out what was not', () => {
-		expect(readValues(readDeviceExposure(camera(0, null)))).toEqual([
+		expect(readValues(en, readDeviceExposure(camera(0, null)))).toEqual([
 			'Daylight',
 			'ISO 100',
 			'1/125',
 			'f/8'
 		]);
 		expect(
-			readValues(readDeviceExposure({ read: { iso: 'Auto', aperture: 'implicit auto' } }))
-		).toEqual(['ISO Auto', 'implicit auto']);
-		expect(readValues(readDeviceExposure({ read: {} }))).toEqual([]);
-		expect(readValues(readDeviceExposure(undefined))).toEqual([]);
+			readValues(en, readDeviceExposure({ read: { iso: 'Auto', aperture: 'implicit auto' } }))
+		).toEqual(['Auto ISO', 'Auto aperture']);
+		expect(readValues(en, readDeviceExposure({ read: {} }))).toEqual([]);
+		expect(readValues(en, readDeviceExposure(undefined))).toEqual([]);
+	});
+
+	it("names a setting the camera chooses itself, in the interface's language (NEH-519)", () => {
+		const both = readDeviceExposure({
+			read: { white_balance: 'Auto', iso: '400', shutter_speed: 'auto', aperture: 'implicit auto' }
+		});
+		expect(readValues(en, both)).toEqual([
+			'Auto white balance',
+			'ISO 400',
+			'Auto shutter and aperture'
+		]);
+		expect(readValues(es, both)).toEqual([
+			'Balance de blancos en automático',
+			'ISO 400',
+			'Obturación y apertura en automático'
+		]);
+		const one = (read: object) => readValues(en, readDeviceExposure({ read }));
+		expect(one({ shutter_speed: 'auto', aperture: '8' })).toEqual(['Auto shutter speed', 'f/8']);
+		expect(one({ shutter_speed: '1/60', aperture: 'implicit auto' })).toEqual([
+			'1/60',
+			'Auto aperture'
+		]);
+	});
+
+	it('shortens the names for the Compact rail', () => {
+		const all = readDeviceExposure({
+			read: { white_balance: 'Auto', iso: 'Auto', shutter_speed: 'auto', aperture: 'implicit auto' }
+		});
+		expect(readValues(en, all, true)).toEqual(['Auto WB', 'Auto ISO', 'Auto exp.']);
+		expect(readValues(es, all, true)).toEqual(['Balance auto', 'ISO auto', 'Exp. auto']);
+		const one = readDeviceExposure({ read: { shutter_speed: 'auto', aperture: '8' } });
+		expect(readValues(es, one, true)).toEqual(['Obtur. auto', 'f/8']);
+	});
+
+	it('keeps a white balance variant as the camera names it', () => {
+		const awb = readDeviceExposure({ read: { white_balance: 'AWB White Priority' } });
+		expect(readValues(en, awb)).toEqual(['AWB White Priority']);
+		expect(readValue(es, 'white_balance', 'AWB White Priority')).toBe('AWB White Priority');
+	});
+
+	it('says only that it is automatic in a row that names the setting', () => {
+		expect(readValue(es, 'aperture', 'implicit auto')).toBe('En automático');
+		expect(readValue(en, 'white_balance', 'Auto')).toBe('Automatic');
+		expect(readValue(en, 'shutter_speed', '1/125')).toBe('1/125');
 	});
 });
 

@@ -4,11 +4,13 @@
 // assembles the parts in order; this part is typed against `es/cola.ts`, so a
 // key missing from it or extra in it is a type error in `npm run check`.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import type { cola as colaEs } from '../es/cola';
 import { formatCount } from '../../format-count';
+import type { PageEdge } from '../../focal-length';
 import { formatDecimal } from '../../format-number';
+import { edgesInSentenceEn } from '../page-edges';
 
 // The ordinal of Cola's sections (0.3.1): 1 to 3.
 const ORDINALS_EN = ['First', 'Second', 'Third'];
@@ -162,6 +164,10 @@ export const cola: typeof colaEs = {
 	pill_sharpness: 'Less sharp',
 	pill_sharpness_tip: (camera: 'left' | 'right' | 'single') =>
 		`${camera === 'left' ? "The left camera's picture" : camera === 'right' ? "The right camera's picture" : "The camera's picture"} is less sharp than that camera's earlier pictures in this volume.`,
+	// NEH-520: the flag of a record whose page reaches the edge of its photo.
+	pill_edge: 'Check framing',
+	pill_edge_tip: (camera: 'left' | 'right' | 'single', edges: PageEdge[]) =>
+		`In ${camera === 'left' ? "the left camera's picture" : camera === 'right' ? "the right camera's picture" : "the camera's picture"}, the page reaches ${edgesInSentenceEn(edges)} of the photo.`,
 	legend_title: 'Legend',
 	legend_rejected: 'Rejected in review: has images, needs a new capture',
 	legend_never: 'Never captured: a page or a whole opening',

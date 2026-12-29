@@ -5,7 +5,7 @@
 // the unit's choice. The colour card step names a camera on automatic
 // exposure, with what is automatic.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
@@ -188,23 +188,30 @@ describe('capture readings', () => {
 // The lens zoom reading on the capture layout (NEH-514): the label and its
 // value fit the rail, Compact and Wide, in both languages, with no word cut.
 describe('the camera reading fits its rail', () => {
+	const chosen = { white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' };
+	// Every setting left to the camera: the longest line (NEH-519).
+	const automatic = {
+		white_balance: 'Auto',
+		iso: 'Auto',
+		shutter_speed: 'auto',
+		aperture: 'implicit auto'
+	};
 	for (const [width, height, wide] of [
 		[800, 480, false],
 		[1920, 1080, true]
 	] as const) {
-		for (const lang of ['en', 'es'] as const) {
-			it(`at ${width} × ${height} in ${lang}`, async () => {
+		for (const [lang, read] of [
+			['en', chosen],
+			['es', chosen],
+			['en', automatic],
+			['es', automatic]
+		] as const) {
+			it(`at ${width} × ${height} in ${lang}, ${read === chosen ? 'chosen' : 'automatic'}`, async () => {
 				const original = [window.innerWidth, window.innerHeight] as const;
 				onTestFinished(() => page.viewport(...original));
 				await page.viewport(width, height);
 				locale.set(lang);
-				const devices = [
-					device(
-						0,
-						{ white_balance: 'Daylight', iso: '100', shutter_speed: '1/125', aperture: '8' },
-						{}
-					)
-				].map((d) => ({ ...d, zoom_step: 3, zoom_steps: 10 }));
+				const devices = [device(0, read, {})].map((d) => ({ ...d, zoom_step: 3, zoom_steps: 10 }));
 				const view = render(CameraReading, {
 					devices,
 					index: 0,
@@ -223,8 +230,18 @@ describe('the camera reading fits its rail', () => {
 				const zoom = reading.querySelector<HTMLElement>('.camera-reading-zoom')!;
 				const label = lang === 'en' ? 'Lens zoom' : 'Zoom del lente';
 				expect(zoom.textContent).toContain(label);
+				// Captua's own font, not the substitute shown until it is read.
+				await document.fonts.load('400 15px Mulish');
+				await document.fonts.load('700 18px Mulish');
 				expect(reading.scrollWidth).toBeLessThanOrEqual(reading.clientWidth + 1);
 				expect(reading.scrollHeight).toBeLessThanOrEqual(reading.clientHeight + 1);
+				// A system that spaces the letters a little wider breaks the lines
+				// elsewhere: the reading still fits.
+				for (const spacing of ['0.1px', '0.2px']) {
+					reading.style.letterSpacing = spacing;
+					expect(reading.scrollHeight, spacing).toBeLessThanOrEqual(reading.clientHeight + 1);
+				}
+				reading.style.letterSpacing = '';
 				// Each word of the label stays on one line.
 				const text = zoom.firstChild as Text;
 				let at = 0;
@@ -238,5 +255,33 @@ describe('the camera reading fits its rail', () => {
 				}
 			});
 		}
+	}
+
+	for (const lang of ['en', 'es'] as const) {
+		it(`Compact in ${lang}, a Canon EOS on automatic with its focal length`, async () => {
+			const original = [window.innerWidth, window.innerHeight] as const;
+			onTestFinished(() => page.viewport(...original));
+			await page.viewport(800, 480);
+			locale.set(lang);
+			const view = render(CameraReading, {
+				devices: [device(0, automatic)],
+				index: 0,
+				second: false,
+				wide: false,
+				focals: { canon_0: 35 },
+				zoom: 1
+			});
+			const wrapper = document.createElement('div');
+			wrapper.className = 'live-preview-wrapper capturing-volume s-routes-live-preview-page';
+			wrapper.style.setProperty('--capture-scale', '1');
+			document.body.append(wrapper);
+			onTestFinished(() => wrapper.remove());
+			const reading = view.container.querySelector<HTMLElement>('.camera-reading')!;
+			wrapper.append(reading);
+			expect(reading.scrollHeight).toBeLessThanOrEqual(reading.clientHeight + 1);
+			expect(reading.querySelector('[data-exposure-line]')!.getAttribute('title')).toContain(
+				lang === 'en' ? 'Auto shutter and aperture' : 'Obturación y apertura en automático'
+			);
+		});
 	}
 });

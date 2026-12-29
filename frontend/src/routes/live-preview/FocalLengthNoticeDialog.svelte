@@ -9,12 +9,13 @@
 	// A picture markedly less sharp than its camera's earlier ones (kind
 	// `sharpness`) is named in the same notice, with its own fix; the title
 	// speaks of the focus when no focal length changed, and the zoom ring
-	// line is left out then.
+	// line is left out then. A page that reaches the edge of its photo (kind
+	// `page_edge`) is named there too, and gives the title when it is alone.
 	//
 	// The roles of the warnings are pages, and the text names cameras: the
 	// left page is the right camera's, as lv_camera_in_sentence says.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { m } from '$lib/i18n';
 	import { toBody, trapFocus } from '$lib/dialog';
@@ -40,6 +41,7 @@
 	let failed = $state(false);
 
 	let focal = $derived(hasFocalLengthWarning(notice.warnings));
+	let sharp = $derived(notice.warnings.some((w) => w.kind === 'sharpness'));
 
 	let check = $derived.by((): 'left' | 'right' | 'single' | 'both' => {
 		const cameras = camerasToCheck(notice.warnings);
@@ -72,7 +74,9 @@
 		aria-describedby="focal-length-body"
 		use:trapFocus
 	>
-		<h3 class="fl-title" id="focal-length-title">{focal ? $m.fl_title : $m.fl_sharp_title}</h3>
+		<h3 class="fl-title" id="focal-length-title">
+			{focal ? $m.fl_title : sharp ? $m.fl_sharp_title : $m.fl_edge_title}
+		</h3>
 		<div id="focal-length-body">
 			{#each notice.warnings as warning, i (i)}
 				<p class="fl-body">
@@ -81,8 +85,10 @@
 						{$m.fl_pair(warning.right, warning.left)}
 					{:else if warning.kind === 'volume'}
 						{$m.fl_volume(cameraOfRole(warning.role), warning.start, warning.now)}
-					{:else}
+					{:else if warning.kind === 'sharpness'}
 						{$m.fl_sharp(cameraOfRole(warning.role))}
+					{:else}
+						{$m.fl_edge(cameraOfRole(warning.role), warning.edges)}
 					{/if}
 				</p>
 			{/each}

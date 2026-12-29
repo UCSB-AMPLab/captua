@@ -1,4 +1,4 @@
-# digitization-toolkit-frontend
+# Captua frontend
 
 ## License
 

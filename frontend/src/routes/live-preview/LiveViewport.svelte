@@ -21,7 +21,7 @@
 	// controls LiveViewportControls, and of the grid settings
 	// LiveViewportGridDialog.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { m } from '$lib/i18n';
@@ -51,6 +51,7 @@
 
 	let {
 		layout,
+		shortReadings = false,
 		focals = {},
 		onZoomReady,
 		onCameraSettings,
@@ -89,6 +90,8 @@
 		retakeLastId = null
 	}: {
 		layout?: 'compact' | 'wide';
+		/** Short names of automatic settings in the bar shown before a volume is chosen, below the Wide size. */
+		shortReadings?: boolean;
 		focals?: Record<string, number | null>;
 		onZoomReady?: () => void;
 		onCameraSettings?: () => void;
@@ -747,7 +750,11 @@
 
 			<!-- What each pane's camera is on, read from it (NEH-346). -->
 			{#if !layout}<div class="metadata-bar s-routes-live-preview-live-viewport">
-					<ExposureLine {devices} indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]} />
+					<ExposureLine
+						{devices}
+						indices={cameraMode === 'double' ? [leftIdx, rightIdx] : [0]}
+						short={shortReadings}
+					/>
 				</div>{/if}
 		</div>
 		<!-- /camera-viewport -->

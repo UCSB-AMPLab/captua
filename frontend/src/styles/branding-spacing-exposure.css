@@ -3,7 +3,7 @@
    Logo and branding, spacing, the unit's exposure.
    Loaded by ../app.css, in order.
    ============================================================================ */
-/* Version: 0.5.0 */
+/* Version: 0.5.2 */
 
 /* ============================================================================
 LOGO and BRANDING
@@ -157,12 +157,15 @@ dd.exposure-off {
 	color: var(--color-error);
 }
 /* The line under the capture screen's preview (ExposureLine): one half per
-   pane, in the metadata bar. */
+   pane, in the metadata bar. A line too long for its half goes on to a second
+   row, which the bar has the height for. */
 .exposure-line-pane {
 	flex: 1;
 	min-width: 0;
 	display: flex;
-	gap: 16px;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	line-height: 13px;
 	overflow: hidden;
 	white-space: nowrap;
 	font-family: monospace;

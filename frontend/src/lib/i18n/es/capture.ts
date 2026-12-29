@@ -3,9 +3,11 @@
 // this?". es.ts assembles the parts in order, and `en/capture.ts` is typed
 // against this part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
+import type { PageEdge } from '../../focal-length';
 import { formatDecimal } from '../../format-number';
+import { edgesInSentenceEs } from '../page-edges';
 
 export const capture = {
 	// ── First-time setup ─────────────────────────────────────────────────────
@@ -378,6 +380,11 @@ export const capture = {
 	fl_sharp_title: 'Revisa el enfoque',
 	fl_sharp: (camera: 'left' | 'right' | 'single'): string =>
 		`La última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'} quedó menos nítida que las fotos anteriores de esa cámara en este volumen. Revisa el anillo de enfoque de su lente y comprueba que no se haya movido nada. Luego vuelve a capturar.`,
+	// NEH-520: a page that reaches the edge of its photo. `camera` names a
+	// camera, as in fl_volume; `edges` are the photo's.
+	fl_edge_title: 'Revisa el encuadre',
+	fl_edge: (camera: 'left' | 'right' | 'single', edges: PageEdge[]): string =>
+		`La página llega hasta ${edgesInSentenceEs(edges)} de la última foto de ${camera === 'left' ? 'la cámara izquierda' : camera === 'right' ? 'la cámara derecha' : 'la cámara'}, así que una parte puede haber quedado por fuera. Mueve el volumen o ajusta la cámara hasta que se vea el fondo entre la página y el borde de la foto. Luego vuelve a capturar.`,
 	// NEH-339: the focus check of a DSLR unit, opened with "Reenfocar" or
 	// by itself at the start of a session or after a break.
 	focus_refocus: 'Reenfocar',

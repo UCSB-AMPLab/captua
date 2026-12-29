@@ -5,7 +5,7 @@
 // less sharp than its camera's earlier ones has its own flag, "Less sharp",
 // naming the camera; a record with both kinds shows both.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -103,6 +103,19 @@ describe('FocalLengthPill', () => {
 		const { container } = render(FocalLengthPill, {
 			record: { focal_length_warnings: [{ kind: 'pair', left: 30, right: 18 }] }
 		});
+		expect(sharpOf(container)).toBeNull();
+	});
+
+	it('shows a page at the edge of its photo with its own flag', () => {
+		locale.set('en');
+		const { container } = render(FocalLengthPill, {
+			record: { focal_length_warnings: [{ kind: 'page_edge', role: 'left', edges: ['outer'] }] }
+		});
+		const flag = container.querySelector('[data-page-edge-flag]');
+		expect(flag?.textContent?.trim()).toBe(en.pill_edge);
+		// The left page is the right camera's.
+		expect(flag?.getAttribute('title')).toBe(en.pill_edge_tip('right', ['outer']));
+		expect(flagOf(container)).toBeNull();
 		expect(sharpOf(container)).toBeNull();
 	});
 });

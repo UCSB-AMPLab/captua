@@ -1,4 +1,4 @@
-# Version: 0.5.0
+# Version: 0.5.2
 
 from datetime import datetime, timezone
 from sqlalchemy import BigInteger, Column, Float, Integer, String, Date, DateTime, Text, ForeignKey, CheckConstraint, JSON, Boolean
@@ -105,8 +105,9 @@ class Record(Base):
 	# {"kind": "pair", "left": mm, "right": mm} and {"kind": "volume",
 	# "role": ..., "start": mm, "now": mm}, and a picture markedly less sharp
 	# than its camera's earlier ones (app.core.sharpness), {"kind":
-	# "sharpness", "role": ..., "score": ..., "baseline": ...}; or null. The
-	# three share the notice. A capture whose warning
+	# "sharpness", "role": ..., "score": ..., "baseline": ...}, and a page
+	# that reaches the edge of its photo (app.core.page_edges), {"kind":
+	# "page_edge", "role": ..., "edges": [...]}; or null. They share the notice. A capture whose warning
 	# is new also raises a notice the operator dismisses: notice_at is when
 	# it was raised, and the volume's next capture is refused until
 	# dismissed_at is set. Each capture into the record rewrites all four.

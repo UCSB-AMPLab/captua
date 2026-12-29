@@ -33,13 +33,13 @@
 	// a linked unit outside Fisqua mode is pointed to the unit-mode section,
 	// whose switch does the rest.
 	//
-	// Version: 0.5.0
+	// Version: 0.5.2
 
 	import { onMount } from 'svelte';
 	import { m } from '$lib/i18n';
 	import { systemApi } from '$lib/api';
 	import PowerControl from '$lib/components/PowerControl.svelte';
-	import { ensureUnit, unitState } from '$lib/unit-mode';
+	import { reloadUnit, unitState } from '$lib/unit-mode';
 	import {
 		PAIRING_POLL_MS,
 		groupCode,
@@ -98,7 +98,8 @@
 
 	onMount(() => {
 		let alive = true;
-		ensureUnit();
+		// Read afresh: another admin may have switched the mode since sign-in.
+		reloadUnit();
 		const stop = pollPairing({
 			intervalMs: pollMs,
 			read: async (signal) => {
@@ -152,7 +153,11 @@
 		!!status && status.restartRequired && !gap && panel !== 'applying' && panel !== 'restarting'
 	);
 	let outcomeLine = $derived(status ? pairingOutcomeText(status, $m) : null);
-	let outsideFisquaMode = $derived(!!$unitState && $unitState.mode !== 'fisqua');
+	// A linked unit outside Fisqua mode makes no call to Fisqua. The card says so
+	// wherever it shows the form, on a later visit too, not only after the restart.
+	let modeHint = $derived(
+		!!status && status.linked.configured && !!$unitState && $unitState.mode !== 'fisqua'
+	);
 
 	function onName(e: Event) {
 		nameTouched = true;
@@ -282,17 +287,6 @@
 			<p class="link-line link-ok s-routes-dashboard-config-fisqua-link-card">
 				{$m.fisqua_link_linked(linkedTenant ?? '—', linkedEnv === 'staging')}
 			</p>
-			{#if outsideFisquaMode}
-				<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
-					{$m.fisqua_link_mode_hint}
-				</p>
-				<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
-					<a
-						class="link-btn-ghost s-routes-dashboard-config-fisqua-link-card"
-						href="?section=unit-mode">{$m.fisqua_link_switch_mode}</a
-					>
-				</div>
-			{/if}
 		{:else if panel === 'final'}
 			<div class="link-notice s-routes-dashboard-config-fisqua-link-card">
 				{pairingFinalText(status, $m)}
@@ -360,6 +354,17 @@
 				<p class="link-line s-routes-dashboard-config-fisqua-link-card">
 					{$m.fisqua_link_current(linkedTenant ?? '')}
 				</p>
+			{/if}
+			{#if modeHint}
+				<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
+					{$m.fisqua_link_mode_hint}
+				</p>
+				<div class="link-actions s-routes-dashboard-config-fisqua-link-card">
+					<a
+						class="link-btn-ghost s-routes-dashboard-config-fisqua-link-card"
+						href="?section=unit-mode">{$m.fisqua_link_switch_mode}</a
+					>
+				</div>
 			{/if}
 			<p class="link-muted s-routes-dashboard-config-fisqua-link-card">
 				{$m.fisqua_link_restart_warning}

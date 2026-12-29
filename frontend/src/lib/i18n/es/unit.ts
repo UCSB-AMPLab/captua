@@ -3,7 +3,7 @@
 // volume, and connecting to Fisqua. es.ts assembles the parts in order, and
 // `en/unit.ts` is typed against this part.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 
 import { formatCount } from '../../format-count';
 import { formatDecimal } from '../../format-number';
@@ -321,7 +321,7 @@ export const unit = {
 		`Equipo vinculado con ${tenant}${staging ? ' (servicio de pruebas de Fisqua)' : ''}.`,
 	fisqua_link_current: (tenant: string) => `Este equipo está vinculado con ${tenant}.`,
 	fisqua_link_mode_hint:
-		'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.',
+		'El equipo no está en el modo "Fisqua". Mientras no cambies a ese modo, Captua no se comunica con Fisqua: no le envía volúmenes ni recibe los resultados de la revisión.',
 	fisqua_link_switch_mode: 'Cambiar al modo Fisqua',
 	fisqua_link_busy: (s: number) => `Fisqua está ocupado. Captua lo vuelve a intentar en ${s} s.`,
 	fisqua_link_retry: (s: number) => `Captua lo vuelve a intentar en ${s} s.`,

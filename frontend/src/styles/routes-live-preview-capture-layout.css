@@ -4,7 +4,7 @@
    capture screen in two sizes, Compact and Wide, scaled to the screen.
    Loaded by ../app.css, in order.
    ============================================================================ */
-/* Version: 0.5.1 */
+/* Version: 0.5.2 */
 
 /* The layout fits the camera frames between two rails and puts the shutter
    above a full-width filmstrip. Camera and overlay coordinates stay in design
@@ -486,7 +486,8 @@
 .camera-reading.wide.s-routes-live-preview-camera-reading {
 	top: 20px;
 	font-size: var(--capture-text);
-	line-height: 23px;
+	/* Leaves room for one more line than the longest reading takes. */
+	line-height: 20px;
 	max-height: 198px;
 	padding: 0 var(--capture-inset);
 }

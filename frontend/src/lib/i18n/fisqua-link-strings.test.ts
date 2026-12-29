@@ -4,7 +4,7 @@
 // offsite settings' line for the restart after a save follows the form of
 // the link card's restart lines.
 //
-// Version: 0.5.0
+// Version: 0.5.2
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { en } from './en';
@@ -104,7 +104,7 @@ describe('Fisqua link strings', () => {
 			'Equipo vinculado. Hay un reinicio de Captua en curso; el reinicio tarda alrededor de un minuto.'
 		);
 		expect(es.fisqua_link_mode_hint).toBe(
-			'El equipo no está en el modo "Fisqua". Captua solo envía volúmenes a Fisqua en ese modo.'
+			'El equipo no está en el modo "Fisqua". Mientras no cambies a ese modo, Captua no se comunica con Fisqua: no le envía volúmenes ni recibe los resultados de la revisión.'
 		);
 		expect(es.fisqua_link_cannot_pair).toBe(
 			'Esta instalación de Fisqua no permite vincular equipos con un código. Pregúntale a quien instaló el equipo.'

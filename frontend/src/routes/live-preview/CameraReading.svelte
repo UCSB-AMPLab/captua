@@ -33,7 +33,11 @@
 	{#if wide && device?.model}<strong
 			class="camera-reading-model s-routes-live-preview-camera-reading">{device.model}</strong
 		>{/if}
-	<ExposureLine devices={device && !device.not_answering ? [device] : []} indices={[index]} />
+	<ExposureLine
+		devices={device && !device.not_answering ? [device] : []}
+		indices={[index]}
+		short={!wide}
+	/>
 	<b class="camera-reading-zoom s-routes-live-preview-camera-reading"
 		>{$m.lv_optical}
 		{#if step != null}{step}
