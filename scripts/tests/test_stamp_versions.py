@@ -374,6 +374,7 @@ class EndToEndTest(GitFixture):
 
     def release_files(self):
         self.write(self.root, "VERSION", "0.2.0\n")
+        self.write(self.root, "CITATION.cff", 'version: "0.2.0"\ndate-released: "2026-01-01"\n')
         self.write(self.root, "frontend/package.json",
                    '{\n\t"name": "frontend",\n\t"version": "0.2.0",\n\t"private": true,\n'
                    '\t"devDependencies": {\n\t\t"x": "^0.2.0"\n\t}\n}\n')
@@ -420,13 +421,67 @@ class EndToEndTest(GitFixture):
     def test_lock_not_mirroring_package_json_is_left(self):
         self.release_files()
         self.base_history()
-        lock = self.read(self.root, "frontend/package-lock.json").replace(b'"version": "0.2.0",', b'"version": "0.1.9",', 1)
+        lock = self.read(self.root, "frontend/package-lock.json")
+        for own in (b'\t"version": "0.2.0",', b'\t\t\t"version": "0.2.0"\n\t\t},'):
+            self.assertIn(own, lock)
+            lock = lock.replace(own, own.replace(b"0.2.0", b"0.1.9"), 1)
         self.write(self.root, "frontend/package-lock.json", lock)
         self.release()
         code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0")
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 1, out)
         self.assertEqual(self.read(self.root, "frontend/package-lock.json"), lock)
         self.assertIn("package-lock.json does not mirror", out)
+
+    def test_release_file_that_cannot_be_set_fails(self):
+        self.release_files()
+        self.base_history()
+        args = ["--set-release-files", "--version", "0.3.0"]
+        self.write(self.root, "CITATION.cff", "version: '0.2.0'\ndate-released: 2026-01-01\n")
+        self.release()
+        code, out = self.run_script("--write", *args)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.read(self.root, "VERSION"), b"0.3.0\n")
+        self.commit(self.root, "release")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 1, out)
+        self.assertIn("release files to set for 0.3.0: 0", out)
+        self.assertIn("CITATION.cff", out)
+        code, out = self.run_script("--check", "--version", "0.3.0")
+        self.assertEqual(code, 0, out)
+        self.write(self.root, "CITATION.cff", 'version: "0.3.0"\ndate-released: "2026-01-01"\n')
+        self.commit(self.root, "citation")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 0, out)
+        os.remove(os.path.join(self.root, "VERSION"))
+        self.commit(self.root, "no VERSION")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 1, out)
+
+    def test_linked_release_file_is_left(self):
+        self.release_files()
+        self.base_history()
+        with tempfile.TemporaryDirectory() as outside:
+            target = os.path.join(outside, "VERSION")
+            with open(target, "wb") as f:
+                f.write(b"0.2.0\n")
+            os.remove(os.path.join(self.root, "VERSION"))
+            os.symlink(target, os.path.join(self.root, "VERSION"))
+            self.release()
+            code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0")
+            self.assertEqual(code, 1, out)
+            self.assertIn("VERSION is a link", out)
+            with open(target, "rb") as f:
+                self.assertEqual(f.read(), b"0.2.0\n")
+
+    def test_since_takes_only_a_release_tag(self):
+        self.base_history()
+        self.git(self.root, "tag", "0.3.0-rc.1")
+        for since in ("0.3.0-rc.1", "HEAD"):
+            code, out = self.run_script("--check", "--version", "0.3.0", "--since", since)
+            self.assertEqual(code, 2, out)
+            self.assertIn("is not a release tag", out)
+        code, out = self.run_script("--check", "--version", "0.3.0", "--since", "0.2.0")
+        self.assertNotEqual(code, 2, out)
 
     def test_code_string_untouched_and_bytes_preserved(self):
         self.base_history()

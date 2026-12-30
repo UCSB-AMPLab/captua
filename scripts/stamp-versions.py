@@ -100,9 +100,12 @@ Exit status: 0 when nothing is left to do or the write succeeded; 1 when
 --check (the default) finds a changed file of a covered type that does not
 name --version (stamp, insert, no-header), an unreleased version, an
 ambiguous file, or, with --set-release-files, a release file not at
---version or a citation date other than the --date given; 2 on a usage or repository error, including --write on a
-repository with uncommitted changes unless --allow-dirty is given. Python 3.9
-standard library; no network.
+--version or a citation date other than the --date given; 1 also, with
+--set-release-files and either mode, when a release file is missing, is a
+link or has no version field the script can set (--write still writes the
+rest); 2 on a usage or repository error, including --write on a repository
+with uncommitted changes unless --allow-dirty is given. Python 3.9 standard
+library; no network.
 """
 
 import argparse
@@ -839,12 +842,16 @@ def release_files(root, version, date, notes):
     """[(path, disk path, old, new bytes)] for release files not at version.
 
     The citation is listed too when only its date differs from a date given.
+    A file that cannot be set is named in notes; a missing lockfile is not.
     """
     todo = []
     package_old = None
     for rel in ("VERSION", "CITATION.cff", "frontend/package.json",
                 "frontend/package-lock.json", "backend/pixi.toml"):
         disk = os.path.join(root, rel)
+        if os.path.islink(disk):
+            notes.append("note: %s is a link; left" % rel)
+            continue
         if not os.path.isfile(disk):
             if not rel.endswith("package-lock.json"):
                 notes.append("note: %s not found" % rel)
@@ -922,19 +929,17 @@ def main(argv=None):
     releases = release_tags(repo.git("tag", "-l").decode().split())
     if args.since:
         since, how = args.since, "given"
-        if repo.rev(since + "^{commit}") is None:
-            return fail("--since %s does not name a commit in %s" % (since, root))
+        if since not in releases:
+            return fail("--since %s is not a release tag in %s" % (since, root))
     else:
         if not releases:
-            return fail("no release tags in %s; pass --since" % root)
+            return fail("no release tags in %s" % root)
         since, how = releases[-1], "latest release tag"
     since_key = version_key(release_number(since))
-    if since_key is not None and version_key(args.version) <= since_key:
+    if version_key(args.version) <= since_key:
         return fail("--version %s is not newer than --since %s" % (args.version, since))
 
-    tags = [t for t in releases if since_key is None or version_key(release_number(t)) <= since_key]
-    if since in tags:
-        tags.remove(since)
+    tags = [t for t in releases if t != since and version_key(release_number(t)) <= since_key]
     tags.append(since)
     numbers = {release_number(t) for t in tags}
 
@@ -977,13 +982,13 @@ def main(argv=None):
                 else:
                     print("  %-11s %s  %s -> %s" % ("release", rel, old, args.version))
         if args.set_release_files:
-            work += len(release_todo)
+            work += len(release_todo) + len(notes)
             if args.write:
                 for _, disk, _, out in release_todo:
                     with open(disk, "wb") as f:
                         f.write(out)
         if args.write:
-            return 0
+            return 1 if args.set_release_files and notes else 0
         return 1 if work else 0
     except RepoError as exc:
         return fail(str(exc))
