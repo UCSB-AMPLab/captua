@@ -1,15 +1,14 @@
 """Tests for scripts/stamp-versions.py, the release-time Version: stamper.
 
-Run from the superproject, with the Python 3 that ships with macOS or any
+Run from the root of the repository, with the Python 3 that ships with macOS or any
 later one, and nothing else installed:
 
     python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
 The recognition tests call the script's functions directly. The rest build
-small throwaway git repositories in a temporary directory: a superproject
-whose tags pin two plain repositories standing in for the frontend and the
-backend (gitlinks written with update-index, so no submodule clone is needed),
-and run the script on them as a release would, through its command line.
+a small throwaway git repository in a temporary directory, with frontend/,
+backend/ and scripts/ in it, and run the script on it as a release would,
+through its command line.
 Git runs with an empty global configuration, so a developer's hooks, signing
 or default branch settings cannot change the outcome.
 """
@@ -182,10 +181,15 @@ class VersionOrderTest(unittest.TestCase):
 
     def test_release_tags(self):
         tags = ["pre-alpha", "0.0.0-pre.2", "0.0.0-pre.3", "0.1.0-beta", "0.2.0",
-                "0.3.0-rc.1", "0.3.0-rc.2", "0.2.0-beta", "0.4.0-alpha",
+                "0.3.0-rc.1", "0.3.0-rc.2", "0.5.1-beta", "0.5.0-beta", "0.4.0-alpha",
                 "v0.9.0", "latest", "1.0.0"]
-        self.assertEqual(sv.release_tags(tags), ["0.1.0-beta", "0.2.0", "1.0.0"])
-        self.assertEqual(sv.HISTORICAL_RELEASE_TAGS, ("0.1.0-beta",))
+        self.assertEqual(sv.release_tags(tags),
+                         ["0.1.0-beta", "0.2.0", "0.5.0-beta", "0.5.1-beta", "1.0.0"])
+
+    def test_number_a_release_gives_its_files(self):
+        self.assertEqual(sv.release_number("0.4.1"), "0.4.1")
+        self.assertEqual(sv.release_number("0.5.1-beta"), "0.5.1")
+        self.assertEqual(sv.release_number("0.1.0-beta"), "0.1.0-beta")
 
     def test_order(self):
         key = sv.version_key
@@ -217,11 +221,7 @@ class GitFixture(unittest.TestCase):
         self.env.update(GIT_CONFIG_GLOBAL=cfg, GIT_CONFIG_NOSYSTEM="1",
                         GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
                         GIT_COMMITTER_DATE="2026-01-01T00:00:00Z")
-        self.root = self.repo("sp")
-        self.fe = self.repo("fe")
-        self.be = self.repo("be")
-        os.makedirs(os.path.join(self.root, "frontend"))
-        os.makedirs(os.path.join(self.root, "backend"))
+        self.root = self.repo("captua")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -253,96 +253,90 @@ class GitFixture(unittest.TestCase):
         self.git(repo, "commit", "-q", "--allow-empty", "-m", msg)
         return self.git(repo, "rev-parse", "HEAD")
 
-    def pin_and_tag(self, tag=None):
-        """Commit the superproject with the submodules' current HEADs pinned."""
-        for name, repo in (("frontend", self.fe), ("backend", self.be)):
-            sha = self.git(repo, "rev-parse", "HEAD")
-            self.git(self.root, "update-index", "--add", "--cacheinfo",
-                     "160000,%s,%s" % (sha, name))
-        self.git(self.root, "add", "-A", "--", ".", ":!frontend", ":!backend")
-        self.git(self.root, "commit", "-q", "--allow-empty", "-m", "pin")
+    def release(self, tag=None):
+        """Commit everything, and tag the commit when a tag is given."""
+        self.commit(self.root)
         if tag:
             self.git(self.root, "tag", tag)
 
     def run_script(self, *args):
-        cmd = [sys.executable, SCRIPT, "--root", self.root,
-               "--frontend-dir", self.fe, "--backend-dir", self.be] + list(args)
+        cmd = [sys.executable, SCRIPT, "--root", self.root] + list(args)
         p = subprocess.run(cmd, env=self.env, capture_output=True, text=True)
         return p.returncode, p.stdout + p.stderr
 
     def base_history(self):
         """Two releases. Files last changed in 0.1.0-beta, in 0.2.0, or after."""
-        self.write(self.be, "app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 1\n')
-        self.write(self.be, "app/mid.py", '"""Mid.\n\nVersion: 0.1.0-beta\n"""\nB = 1\n')
-        self.write(self.fe, "src/lib/old.ts", "// Old.\n// Version: 0.1.0-beta\nexport const a = 1;\n")
+        self.write(self.root, "backend/app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 1\n')
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.1.0-beta\n"""\nB = 1\n')
+        self.write(self.root, "frontend/src/lib/old.ts", "// Old.\n// Version: 0.1.0-beta\nexport const a = 1;\n")
         self.write(self.root, "scripts/old.sh", "#!/bin/bash\n# Old.\n# Version: 0.1.0-beta\nset -e\n")
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag("0.1.0-beta")
-        self.write(self.be, "app/mid.py", '"""Mid.\n\nVersion: 0.2.0\n"""\nB = 2\n')
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag("0.2.0")
+        self.release("0.1.0-beta")
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.2.0\n"""\nB = 2\n')
+        self.release("0.2.0")
 
 
 class EndToEndTest(GitFixture):
 
     def test_changed_files_are_stamped_and_unchanged_left(self):
         self.base_history()
-        self.write(self.be, "app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 3\n')
-        self.commit(self.be); self.pin_and_tag()
+        self.write(self.root, "backend/app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 3\n')
+        self.release()
         code, out = self.run_script("--write", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 0, out)
-        self.assertIn(b"Version: 0.3.0", self.read(self.be, "app/old.py"))
-        self.assertIn(b"Version: 0.2.0", self.read(self.be, "app/mid.py"))
-        self.assertIn(b"Version: 0.1.0-beta", self.read(self.fe, "src/lib/old.ts"))
+        self.assertIn(b"Version: 0.3.0", self.read(self.root, "backend/app/old.py"))
+        self.assertIn(b"Version: 0.2.0", self.read(self.root, "backend/app/mid.py"))
+        self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "frontend/src/lib/old.ts"))
 
     def test_version_line_only_and_pure_rename_and_mode_are_not_changes(self):
         self.base_history()
         # Someone bumped the header by hand; content is the same as at 0.2.0.
-        self.write(self.be, "app/mid.py", '"""Mid.\n\nVersion: 0.3.3\n"""\nB = 2\n')
-        self.git(self.fe, "mv", "src/lib/old.ts", "src/lib/renamed.ts")
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.3.3\n"""\nB = 2\n')
+        self.git(self.root, "mv", "frontend/src/lib/old.ts", "frontend/src/lib/renamed.ts")
         os.chmod(os.path.join(self.root, "scripts/old.sh"), 0o755)
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag()
+        self.release()
         code, out = self.run_script("--write", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 0, out)
         # Not a change: corrected to the release where its content last changed.
-        self.assertIn(b"Version: 0.2.0", self.read(self.be, "app/mid.py"))
-        self.assertIn(b"Version: 0.1.0-beta", self.read(self.fe, "src/lib/renamed.ts"))
+        self.assertIn(b"Version: 0.2.0", self.read(self.root, "backend/app/mid.py"))
+        self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "frontend/src/lib/renamed.ts"))
         self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "scripts/old.sh"))
         self.assertNotIn("0.3.0", self.git(self.root, "diff"))
 
     def test_unreleased_version_on_unchanged_file_gets_earlier_release(self):
         self.base_history()
         # Hand-written unreleased numbers on files whose content did not change.
-        self.write(self.be, "app/old.py", '"""Old.\n\nVersion: 0.3.3\n"""\nA = 1\n')
-        self.write(self.fe, "src/lib/old.ts", "// Old.\n// Version: 0.1.4\nexport const a = 1;\n")
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag()
+        self.write(self.root, "backend/app/old.py", '"""Old.\n\nVersion: 0.3.3\n"""\nA = 1\n')
+        self.write(self.root, "frontend/src/lib/old.ts", "// Old.\n// Version: 0.1.4\nexport const a = 1;\n")
+        self.release()
         code, out = self.run_script("--check", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 1, out)
         self.assertIn("unreleased", out)
         self.assertIn("backend/app/old.py", out)
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
-        self.assertIn(b"Version: 0.1.0-beta", self.read(self.be, "app/old.py"))
-        self.assertIn(b"Version: 0.1.0-beta", self.read(self.fe, "src/lib/old.ts"))
+        self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "backend/app/old.py"))
+        self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "frontend/src/lib/old.ts"))
 
     def test_file_older_than_first_tag_gets_first_tag(self):
-        self.write(self.be, "app/a.py", "# Version: 0.0.9\nA = 1\n")
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag()
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag("0.1.0-beta")
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag("0.2.0")
+        self.write(self.root, "backend/app/a.py", "# Version: 0.0.9\nA = 1\n")
+        self.release()
+        self.release("0.1.0-beta")
+        self.release("0.2.0")
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.read(self.be, "app/a.py"), b"# Version: 0.1.0-beta\nA = 1\n")
+        self.assertEqual(self.read(self.root, "backend/app/a.py"), b"# Version: 0.1.0-beta\nA = 1\n")
 
     def test_changed_file_without_line_gets_one_in_its_header(self):
         self.base_history()
-        self.write(self.fe, "src/lib/new.ts", "// A new module.\n\nexport const n = 1;\n")
-        self.write(self.fe, "src/lib/bare.ts", "export const n = 1;\n")
-        self.write(self.fe, "vite.config.ts", "// Config.\nexport default {};\n")
-        self.write(self.be, "tests/unit/test_new.py", '"""A new test.\n\nMore.\n"""\nN = 1\n')
-        self.write(self.be, "app/bare.py", "N = 1\n")
-        self.write(self.be, "alembic/versions/abc_new.py", '"""Migration."""\nN = 1\n')
+        self.write(self.root, "frontend/src/lib/new.ts", "// A new module.\n\nexport const n = 1;\n")
+        self.write(self.root, "frontend/src/lib/bare.ts", "export const n = 1;\n")
+        self.write(self.root, "frontend/vite.config.ts", "// Config.\nexport default {};\n")
+        self.write(self.root, "backend/tests/unit/test_new.py", '"""A new test.\n\nMore.\n"""\nN = 1\n')
+        self.write(self.root, "backend/app/bare.py", "N = 1\n")
+        self.write(self.root, "backend/alembic/versions/abc_new.py", '"""Migration."""\nN = 1\n')
         self.write(self.root, "scripts/new.sh", "#!/bin/bash\n# Does it.\nset -e\n")
         self.write(self.root, "scripts/new.service", "[Unit]\n")
-        self.commit(self.be); self.commit(self.fe); self.commit(self.root); self.pin_and_tag()
+        self.release()
         code, out = self.run_script("--check", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 1, out)
         for p in ["frontend/src/lib/new.ts", "backend/tests/unit/test_new.py", "scripts/new.sh"]:
@@ -353,42 +347,42 @@ class EndToEndTest(GitFixture):
             self.assertNotIn(p, out)
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.read(self.fe, "src/lib/new.ts"),
+        self.assertEqual(self.read(self.root, "frontend/src/lib/new.ts"),
                          b"// A new module.\n//\n// Version: 0.3.0\n\nexport const n = 1;\n")
-        self.assertEqual(self.read(self.be, "tests/unit/test_new.py"),
+        self.assertEqual(self.read(self.root, "backend/tests/unit/test_new.py"),
                          b'"""A new test.\n\nMore.\n\nVersion: 0.3.0\n"""\nN = 1\n')
         self.assertEqual(self.read(self.root, "scripts/new.sh"),
                          b"#!/bin/bash\n# Does it.\n#\n# Version: 0.3.0\nset -e\n")
-        self.assertEqual(self.read(self.fe, "src/lib/bare.ts"), b"export const n = 1;\n")
-        self.assertEqual(self.read(self.be, "alembic/versions/abc_new.py"), b'"""Migration."""\nN = 1\n')
+        self.assertEqual(self.read(self.root, "frontend/src/lib/bare.ts"), b"export const n = 1;\n")
+        self.assertEqual(self.read(self.root, "backend/alembic/versions/abc_new.py"), b'"""Migration."""\nN = 1\n')
         # The header-less files still fail the check until a person decides.
         code, out = self.run_script("--check", "--version", "0.3.0")
         self.assertEqual(code, 1, out)
-        self.assertRegex(out, r"frontend: .*\b1 no-header")
-        self.assertRegex(out, r"backend: .*\b1 no-header")
+        self.assertRegex(out, r"files: .*\b2 no-header")
 
     def test_migrations_are_never_stamped_or_corrected(self):
         self.base_history()
-        self.write(self.be, "alembic/versions/a1_old.py", '"""Old.\n\nVersion: 0.3.3\n"""\nA = 1\n')
-        self.commit(self.be); self.pin_and_tag("0.2.1")  # an unchanged file below
-        self.write(self.be, "alembic/versions/b2_new.py", '"""New.\n\nVersion: 0.1.0\n"""\nB = 1\n')
-        self.commit(self.be); self.pin_and_tag()
+        self.write(self.root, "backend/alembic/versions/a1_old.py", '"""Old.\n\nVersion: 0.3.3\n"""\nA = 1\n')
+        self.release("0.2.1")  # an unchanged file below
+        self.write(self.root, "backend/alembic/versions/b2_new.py", '"""New.\n\nVersion: 0.1.0\n"""\nB = 1\n')
+        self.release()
         code, out = self.run_script("--write", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 0, out)
         self.assertNotIn("alembic", out)
-        self.assertIn(b"Version: 0.3.3", self.read(self.be, "alembic/versions/a1_old.py"))
-        self.assertIn(b"Version: 0.1.0\n", self.read(self.be, "alembic/versions/b2_new.py"))
+        self.assertIn(b"Version: 0.3.3", self.read(self.root, "backend/alembic/versions/a1_old.py"))
+        self.assertIn(b"Version: 0.1.0\n", self.read(self.root, "backend/alembic/versions/b2_new.py"))
 
     def release_files(self):
         self.write(self.root, "VERSION", "0.2.0\n")
-        self.write(self.fe, "package.json",
+        self.write(self.root, "CITATION.cff", 'version: "0.2.0"\ndate-released: "2026-01-01"\n')
+        self.write(self.root, "frontend/package.json",
                    '{\n\t"name": "frontend",\n\t"version": "0.2.0",\n\t"private": true,\n'
                    '\t"devDependencies": {\n\t\t"x": "^0.2.0"\n\t}\n}\n')
-        self.write(self.fe, "package-lock.json",
+        self.write(self.root, "frontend/package-lock.json",
                    '{\n\t"name": "frontend",\n\t"version": "0.2.0",\n\t"lockfileVersion": 3,\n'
                    '\t"packages": {\n\t\t"": {\n\t\t\t"name": "frontend",\n\t\t\t"version": "0.2.0"\n\t\t},\n'
                    '\t\t"node_modules/x": {\n\t\t\t"version": "0.2.0"\n\t\t}\n\t}\n}\n')
-        self.write(self.be, "pixi.toml",
+        self.write(self.root, "backend/pixi.toml",
                    '[workspace]\nname = "b"\nversion = "0.1.0"  # the release\n\n'
                    '[dependencies]\nversion = "0.1.0"\n')
 
@@ -396,10 +390,10 @@ class EndToEndTest(GitFixture):
         self.release_files()
         self.base_history()
         before = {(r, p): self.read(r, p) for r, p in [(self.root, "VERSION"),
-                  (self.fe, "package.json"), (self.fe, "package-lock.json"), (self.be, "pixi.toml")]}
+                  (self.root, "frontend/package.json"), (self.root, "frontend/package-lock.json"), (self.root, "backend/pixi.toml")]}
         code, out = self.run_script("--check", "--version", "0.3.0", "--verbose")
         self.assertEqual(code, 0, out)
-        self.assertIn("release files not at 0.3.0", out)
+        self.assertIn("release files to set for 0.3.0", out)
         self.assertIn("release     frontend/package.json  0.2.0 -> 0.3.0", out)
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
@@ -410,62 +404,114 @@ class EndToEndTest(GitFixture):
         code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read(self.root, "VERSION"), b"0.3.0\n")
-        self.assertEqual(self.read(self.fe, "package.json"),
-                         before[(self.fe, "package.json")].replace(b'"version": "0.2.0"', b'"version": "0.3.0"'))
-        lock = before[(self.fe, "package-lock.json")]
-        self.assertEqual(self.read(self.fe, "package-lock.json"),
+        self.assertEqual(self.read(self.root, "frontend/package.json"),
+                         before[(self.root, "frontend/package.json")].replace(b'"version": "0.2.0"', b'"version": "0.3.0"'))
+        lock = before[(self.root, "frontend/package-lock.json")]
+        self.assertEqual(self.read(self.root, "frontend/package-lock.json"),
                          lock.replace(b'\t"version": "0.2.0",', b'\t"version": "0.3.0",', 1)
                              .replace(b'\t\t\t"version": "0.2.0"\n\t\t},', b'\t\t\t"version": "0.3.0"\n\t\t},', 1))
-        self.assertIn(b'"node_modules/x": {\n\t\t\t"version": "0.2.0"', self.read(self.fe, "package-lock.json"))
-        self.assertEqual(self.read(self.be, "pixi.toml"),
+        self.assertIn(b'"node_modules/x": {\n\t\t\t"version": "0.2.0"', self.read(self.root, "frontend/package-lock.json"))
+        self.assertEqual(self.read(self.root, "backend/pixi.toml"),
                          b'[workspace]\nname = "b"\nversion = "0.3.0"  # the release\n\n'
                          b'[dependencies]\nversion = "0.1.0"\n')
-        for r in (self.root, self.fe, self.be):
-            self.git(r, "commit", "-q", "-am", "release")
-        self.pin_and_tag()
+        self.release()
         code, out = self.run_script("--check", "--set-release-files", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
 
     def test_lock_not_mirroring_package_json_is_left(self):
         self.release_files()
         self.base_history()
-        lock = self.read(self.fe, "package-lock.json").replace(b'"version": "0.2.0",', b'"version": "0.1.9",', 1)
-        self.write(self.fe, "package-lock.json", lock)
-        self.commit(self.fe); self.pin_and_tag()
+        lock = self.read(self.root, "frontend/package-lock.json")
+        for own in (b'\t"version": "0.2.0",', b'\t\t\t"version": "0.2.0"\n\t\t},'):
+            self.assertIn(own, lock)
+            lock = lock.replace(own, own.replace(b"0.2.0", b"0.1.9"), 1)
+        self.write(self.root, "frontend/package-lock.json", lock)
+        self.release()
         code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.read(self.fe, "package-lock.json"), lock)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.read(self.root, "frontend/package-lock.json"), lock)
         self.assertIn("package-lock.json does not mirror", out)
+
+    def test_release_file_that_cannot_be_set_fails(self):
+        self.release_files()
+        self.base_history()
+        args = ["--set-release-files", "--version", "0.3.0"]
+        self.write(self.root, "CITATION.cff", "version: '0.2.0'\ndate-released: 2026-01-01\n")
+        self.release()
+        code, out = self.run_script("--write", *args)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.read(self.root, "VERSION"), b"0.3.0\n")
+        self.commit(self.root, "release")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 1, out)
+        self.assertIn("release files to set for 0.3.0: 0", out)
+        self.assertIn("CITATION.cff", out)
+        code, out = self.run_script("--check", "--version", "0.3.0")
+        self.assertEqual(code, 0, out)
+        self.write(self.root, "CITATION.cff", 'version: "0.3.0"\ndate-released: "2026-01-01"\n')
+        self.commit(self.root, "citation")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 0, out)
+        os.remove(os.path.join(self.root, "VERSION"))
+        self.commit(self.root, "no VERSION")
+        code, out = self.run_script("--check", *args)
+        self.assertEqual(code, 1, out)
+
+    def test_linked_release_file_is_left(self):
+        self.release_files()
+        self.base_history()
+        with tempfile.TemporaryDirectory() as outside:
+            target = os.path.join(outside, "VERSION")
+            with open(target, "wb") as f:
+                f.write(b"0.2.0\n")
+            os.remove(os.path.join(self.root, "VERSION"))
+            os.symlink(target, os.path.join(self.root, "VERSION"))
+            self.release()
+            code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0")
+            self.assertEqual(code, 1, out)
+            self.assertIn("VERSION is a link", out)
+            with open(target, "rb") as f:
+                self.assertEqual(f.read(), b"0.2.0\n")
+
+    def test_since_takes_only_a_release_tag(self):
+        self.base_history()
+        self.git(self.root, "tag", "0.3.0-rc.1")
+        for since in ("0.3.0-rc.1", "HEAD"):
+            code, out = self.run_script("--check", "--version", "0.3.0", "--since", since)
+            self.assertEqual(code, 2, out)
+            self.assertIn("is not a release tag", out)
+        code, out = self.run_script("--check", "--version", "0.3.0", "--since", "0.2.0")
+        self.assertNotEqual(code, 2, out)
 
     def test_code_string_untouched_and_bytes_preserved(self):
         self.base_history()
         crlf = (b"// Header.\r\n// Version: 0.1.0-beta\r\n"
                 b"const s = 'Version: 0.1.0-beta';\r\nexport const v = s;")
-        self.write(self.fe, "src/lib/old.ts", crlf)
-        self.commit(self.fe); self.pin_and_tag()
+        self.write(self.root, "frontend/src/lib/old.ts", crlf)
+        self.release()
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.read(self.fe, "src/lib/old.ts"),
+        self.assertEqual(self.read(self.root, "frontend/src/lib/old.ts"),
                          b"// Header.\r\n// Version: 0.3.0\r\n"
                          b"const s = 'Version: 0.1.0-beta';\r\nexport const v = s;")
 
     def test_never_touch_files_even_when_changed(self):
         self.base_history()
-        self.write(self.be, "pixi.toml", "# Version: 0.1.0\n[project]\nversion = \"0.1.0\"\n")
-        self.write(self.fe, "node_modules/x/index.js", "// Version: 0.1.0\nmodule.exports = 1;\n")
-        self.commit(self.be); self.commit(self.fe); self.pin_and_tag()
+        self.write(self.root, "backend/pixi.toml", "# Version: 0.1.0\n[project]\nversion = \"0.1.0\"\n")
+        self.write(self.root, "frontend/node_modules/x/index.js", "// Version: 0.1.0\nmodule.exports = 1;\n")
+        self.release()
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
-        self.assertIn(b"# Version: 0.1.0\n", self.read(self.be, "pixi.toml"))
-        self.assertIn(b"// Version: 0.1.0\n", self.read(self.fe, "node_modules/x/index.js"))
+        self.assertIn(b"# Version: 0.1.0\n", self.read(self.root, "backend/pixi.toml"))
+        self.assertIn(b"// Version: 0.1.0\n", self.read(self.root, "frontend/node_modules/x/index.js"))
 
     def test_check_exit_codes_and_idempotence(self):
         self.base_history()
         self.write(self.root, "scripts/old.sh", "#!/bin/bash\n# Old.\n# Version: 0.1.0-beta\nset -eu\n")
-        self.commit(self.root); self.pin_and_tag()
+        self.release()
         code, out = self.run_script("--version", "0.3.0")   # --check is the default
         self.assertEqual(code, 1, out)
-        self.assertEqual(self.git(self.root, "status", "--porcelain", "--ignore-submodules=all"), "")
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
         first = self.read(self.root, "scripts/old.sh")
@@ -476,27 +522,25 @@ class EndToEndTest(GitFixture):
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read(self.root, "scripts/old.sh"), first)
-        self.assertEqual(self.git(self.root, "status", "--porcelain", "--ignore-submodules=all"), "")
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
 
     def test_dirty_tree_refused_unless_allowed(self):
         self.base_history()
-        self.write(self.be, "app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 9\n')
-        self.commit(self.be); self.pin_and_tag()
-        self.write(self.be, "app/mid.py", '"""Mid.\n\nVersion: 0.2.0\n"""\nB = 99\n')
+        self.write(self.root, "backend/app/old.py", '"""Old.\n\nVersion: 0.1.0-beta\n"""\nA = 9\n')
+        self.release()
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.2.0\n"""\nB = 99\n')
         code, out = self.run_script("--write", "--version", "0.3.0")
         self.assertEqual(code, 2, out)
         self.assertIn("uncommitted", out)
-        self.assertIn(b"Version: 0.1.0-beta", self.read(self.be, "app/old.py"))
-        code, out = self.run_script("--write", "--version", "0.3.0", "--repo", "frontend")
-        self.assertEqual(code, 0, out)
+        self.assertIn(b"Version: 0.1.0-beta", self.read(self.root, "backend/app/old.py"))
         code, out = self.run_script("--write", "--version", "0.3.0", "--allow-dirty")
         self.assertEqual(code, 0, out)
-        self.assertIn(b"Version: 0.3.0", self.read(self.be, "app/old.py"))
+        self.assertIn(b"Version: 0.3.0", self.read(self.root, "backend/app/old.py"))
 
     def test_since_default_skips_rc_and_non_version_tags(self):
         self.base_history()
         self.git(self.root, "tag", "pre-alpha")
-        self.pin_and_tag("0.3.0-rc.1")
+        self.release("0.3.0-rc.1")
         self.git(self.root, "tag", "0.0.0-pre.2")
         code, out = self.run_script("--check", "--version", "0.3.0")
         self.assertIn(code, (0, 1), out)
@@ -513,21 +557,94 @@ class EndToEndTest(GitFixture):
         code, out = self.run_script("--check", "--write", "--version", "0.3.0")
         self.assertEqual(code, 2, out)
 
-    def test_submodule_compared_from_its_pin(self):
+    def beta_history(self):
+        """0.4.1 and 0.5.0-beta, whose files say 0.5.0."""
         self.base_history()
-        # Frontend changes after 0.2.0's pin but the superproject is not re-pinned:
-        # the submodule's own HEAD is what counts.
-        self.write(self.fe, "src/lib/old.ts", "// Old.\n// Version: 0.1.0-beta\nexport const a = 2;\n")
-        self.commit(self.fe)
-        code, out = self.run_script("--check", "--version", "0.3.0", "--verbose", "--repo", "frontend")
+        self.release("0.4.1")
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.5.0\n"""\nB = 5\n')
+        self.release("0.5.0-beta")
+
+    def test_beta_tag_is_the_previous_release(self):
+        self.beta_history()
+        self.write(self.root, "frontend/src/lib/old.ts", "// Old.\n// Version: 0.1.0-beta\nexport const a = 2;\n")
+        self.release()
+        code, out = self.run_script("--write", "--version", "0.5.1", "--verbose")
+        self.assertEqual(code, 0, out)
+        self.assertIn("since 0.5.0-beta (latest release tag)", out)
+        self.assertEqual(self.git(self.root, "diff", "--name-only"), "frontend/src/lib/old.ts")
+        self.assertIn(b"Version: 0.5.1\n", self.read(self.root, "frontend/src/lib/old.ts"))
+        self.assertIn(b"Version: 0.5.0\n", self.read(self.root, "backend/app/mid.py"))
+
+    def test_version_of_a_beta_already_released_is_refused(self):
+        self.beta_history()
+        code, out = self.run_script("--check", "--version", "0.5.0")
+        self.assertEqual(code, 2, out)
+        self.assertIn("not newer", out)
+
+    def test_unreleased_number_is_corrected_to_a_beta_without_its_suffix(self):
+        self.beta_history()
+        self.write(self.root, "backend/app/mid.py", '"""Mid.\n\nVersion: 0.7.0\n"""\nB = 5\n')
+        self.release()
+        code, out = self.run_script("--write", "--version", "0.5.1")
+        self.assertEqual(code, 0, out)
+        self.assertIn(b"Version: 0.5.0\n", self.read(self.root, "backend/app/mid.py"))
+
+    def test_tag_from_before_the_single_repository(self):
+        # Until 0.3.0, frontend/ was a submodule: a tag holds a commit there,
+        # not the files. Such a file's earliest tag with its content is used.
+        self.write(self.root, "scripts/old.sh", "#!/bin/bash\n# Old.\n# Version: 0.3.0\nset -e\n")
+        self.release()
+        sha = self.git(self.root, "rev-parse", "HEAD")
+        self.git(self.root, "update-index", "--add", "--cacheinfo", "160000,%s,frontend" % sha)
+        self.git(self.root, "commit", "-q", "-m", "submodule")
+        self.git(self.root, "tag", "0.3.0")
+        self.git(self.root, "rm", "-q", "--cached", "frontend")
+        self.write(self.root, "frontend/src/a.ts", "// A.\n// Version: 0.2.9\nexport const a = 1;\n")
+        self.release("0.3.1")
+        self.release("0.3.2")
+        code, out = self.run_script("--write", "--version", "0.3.3")
+        self.assertEqual(code, 0, out)
+        self.assertIn(b"Version: 0.3.1\n", self.read(self.root, "frontend/src/a.ts"))
+        self.assertIn(b"Version: 0.3.0\n", self.read(self.root, "scripts/old.sh"))
+
+    def test_citation_gets_the_version_and_the_date(self):
+        self.release_files()
+        cff = ('cff-version: 1.2.0\ntitle: "Captua"\nversion: "0.2.0"\n'
+               'date-released: "2026-01-01"\nreferences:\n  - title: "x"\n    version: "0.2.0"\n')
+        self.write(self.root, "CITATION.cff", cff)
+        self.base_history()
+        code, out = self.run_script("--write", "--set-release-files", "--version", "0.3.0",
+                                    "--date", "2026-02-03")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read(self.root, "CITATION.cff").decode(),
+                         cff.replace('\nversion: "0.2.0"', '\nversion: "0.3.0"')
+                            .replace("2026-01-01", "2026-02-03"))
+        for bad in ["3 February", "2026-2-3", "2026-02-30"]:
+            code, out = self.run_script("--check", "--version", "0.3.0", "--date", bad)
+            self.assertEqual(code, 2, out)
+
+    def test_citation_date_alone_is_corrected_only_when_given(self):
+        self.release_files()
+        cff = 'version: "0.3.0"\ndate-released: "2026-01-01"\n'
+        self.write(self.root, "CITATION.cff", cff)
+        self.base_history()
+        self.run_script("--write", "--set-release-files", "--version", "0.3.0")
+        self.assertEqual(self.read(self.root, "CITATION.cff").decode(), cff)
+        self.release()
+        args = ["--set-release-files", "--version", "0.3.0", "--date", "2026-02-03"]
+        code, out = self.run_script("--check", "--verbose", *args)
         self.assertEqual(code, 1, out)
-        self.assertIn("stamp       frontend/src/lib/old.ts  0.1.0-beta -> 0.3.0", out)
+        self.assertIn("CITATION.cff  date -> 2026-02-03", out)
+        code, out = self.run_script("--write", *args)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read(self.root, "CITATION.cff").decode(),
+                         cff.replace("2026-01-01", "2026-02-03"))
 
     def test_output_is_deterministic(self):
         self.base_history()
         for n in ["b", "a", "c"]:
-            self.write(self.fe, "src/lib/%s.ts" % n, "// %s\n// Version: 0.1.0-beta\nexport const x = 1;\n" % n)
-        self.commit(self.fe); self.pin_and_tag()
+            self.write(self.root, "frontend/src/lib/%s.ts" % n, "// %s\n// Version: 0.1.0-beta\nexport const x = 1;\n" % n)
+        self.release()
         _, one = self.run_script("--check", "--version", "0.3.0", "--verbose")
         _, two = self.run_script("--check", "--version", "0.3.0", "--verbose")
         self.assertEqual(one, two)

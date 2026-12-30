@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sets each file's Version: line at release time, from git history.
 
-One version belongs to the product: the superproject's release tag. A file's
+One version belongs to the product: the repository's release tag. A file's
 Version: line names the release in which the file last changed. Nobody writes
 it by hand; this script sets it when a release is made, and a new file carries
 no Version: line until then.
@@ -10,10 +10,8 @@ no Version: line until then.
     python3 scripts/stamp-versions.py --version 0.3.0 --write          # apply
     python3 scripts/stamp-versions.py --version 0.3.0 --write --set-release-files
 
-It runs on the superproject and on the frontend and backend submodules. For
-the superproject, "the previous release" is the --since tag; for a submodule,
-it is the commit the superproject pinned at that tag, compared with the
-submodule's own HEAD.
+It compares HEAD with the previous release, the --since tag (default: the
+latest release tag).
 
 The forms, per file type. Each file names its release on exactly one line:
 
@@ -29,7 +27,7 @@ The forms, per file type. Each file names its release on exactly one line:
 Files that carry the line: the backend's Python (not alembic/versions, whose
 migrations record past schemas and are never stamped or listed), the
 frontend's src/ and e2e/ (.ts .js .svelte .css, test files included), and
-the superproject's scripts (shell, PowerShell and batch, and extensionless
+scripts/ (shell, PowerShell and batch, and extensionless
 files with a sh or bash shebang; not the systemd units or config files).
 
 Recognition. A line is a file's own Version: line when, ignoring the line
@@ -53,7 +51,7 @@ Never stamped: package.json, pixi.toml, VERSION, CITATION.cff, lock files,
 CHANGELOG and release notes, migrations, anything under node_modules,
 vendor, third_party or a build output folder, minified files, binary files.
 
-Categories, per repository:
+Categories:
 
     stamp       changed since the previous release; its line is set to
                 --version
@@ -64,8 +62,8 @@ Categories, per repository:
                 line (Python: a blank line), as the existing headers end
     no-header   as insert, but the file has no header comment or docstring to
                 put it in; listed for a person to decide, never invented
-    unreleased  unchanged, but its line names a version that is not a release
-                tag, or is newer than --since; set to the release in which the
+    unreleased  unchanged, but its line names a number that no release up to
+                --since gives its files; set to the release in which the
                 file last changed
     unresolved  as unreleased, but that release could not be computed; left
     ambiguous   more than one recognised Version: line; left
@@ -74,38 +72,44 @@ Categories, per repository:
 Version: token is set aside. A pure rename, a mode change, or a change to the
 Version: line alone is not a change.
 
-Release tags are the tags of the form X.Y.Z, and the earlier releases listed
-in HISTORICAL_RELEASE_TAGS (0.1.0-beta). Release candidates (-rc.N), -pre.N
-snapshots and other names are not releases.
+Release tags are the tags of the form X.Y.Z or X.Y.Z-beta. Release candidates
+(-rc.N), -pre.N snapshots and other names are not releases. A file changed in
+X.Y.Z-beta says X.Y.Z, the number in VERSION at that tag; only 0.1.0-beta,
+whose VERSION has the suffix, gives it to its files too.
 
-The release in which an unchanged file last changed. Take the release tags up
-to --since, oldest first; for a submodule, each tag stands for the commit the
-superproject pinned at it. Start at --since, where the file's content equals
-HEAD's (it is unchanged). Step to the previous tag, following a rename
-between the two, while the file's content there still equals HEAD's once the
-Version: token is set aside. The tag where the stepping stops is the release
-in which the file took its present content; a file unchanged since before the
-first tag gets the first tag. If a tag's commit is missing from the
-repository, the answer is unresolved.
+The release a file last changed in (for "unreleased") is found by stepping
+back through the release tags, from --since, following renames between the
+two, while the file's content there still equals HEAD's once the Version:
+token is set aside. The tag where the stepping stops is the release in which
+the file took its present content; a file unchanged since before the first
+tag gets the first tag. If a tag's commit is missing from the repository, the
+answer is unresolved. Until 0.3.0, frontend/ and backend/ were submodules,
+whose files those tags do not hold, so the stepping stops at 0.3.1 for a file
+under either.
 
-Release files. The release commit also sets the product's number in the
-superproject's VERSION, the frontend's package.json "version" (and the two
-top-level "version" fields of package-lock.json, when they mirror it), and
-the version in the [workspace] or [project] table of the backend's
-pixi.toml. --check lists those not at --version under "release files"; with
---set-release-files and --write they are set, the version token alone
-changing.
+Release files. The release commit also sets the product's number in VERSION,
+CITATION.cff ("version", with "date-released" set to --date, or to today when
+the version changes and --date is not given), the frontend's
+package.json "version" (and the two top-level "version" fields of
+package-lock.json, when they mirror it), and the version in the [workspace] or
+[project] table of the backend's pixi.toml. --check lists those not at
+--version under "release files"; with --set-release-files and --write they are
+set, the version token (and the citation's date) alone changing.
 
 Exit status: 0 when nothing is left to do or the write succeeded; 1 when
 --check (the default) finds a changed file of a covered type that does not
 name --version (stamp, insert, no-header), an unreleased version, an
 ambiguous file, or, with --set-release-files, a release file not at
---version; 2 on a usage or repository error, including --write on a
-repository with uncommitted changes unless --allow-dirty is given. Python 3.9
-standard library; no network.
+--version or a citation date other than the --date given; 1 also, with
+--set-release-files and either mode, when a release file is missing, is a
+link or has no version field the script can set (--write still writes the
+rest); 2 on a usage or repository error, including --write on a repository
+with uncommitted changes unless --allow-dirty is given. Python 3.9 standard
+library; no network.
 """
 
 import argparse
+import datetime
 import os
 import re
 import subprocess
@@ -136,12 +140,19 @@ def version_key(s):
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, parts)
 
 
-# Releases made before every release was a plain X.Y.Z.
-HISTORICAL_RELEASE_TAGS = ("0.1.0-beta",)
+# The one release whose VERSION, and so whose files, carry the tag's suffix.
+SUFFIXED_NUMBER_TAGS = ("0.1.0-beta",)
 
 
 def is_release_tag(name):
-    return is_plain_version(name) or name in HISTORICAL_RELEASE_TAGS
+    return is_plain_version(name[:-len("-beta")] if name.endswith("-beta") else name)
+
+
+def release_number(tag):
+    """The number a file changed in the release tagged tag carries."""
+    if tag.endswith("-beta") and tag not in SUFFIXED_NUMBER_TAGS:
+        return tag[:-len("-beta")]
+    return tag
 
 
 def release_tags(names):
@@ -506,12 +517,12 @@ def insert_version(path, data, version):
 # Which files carry a line (the covered types in the header comment)
 # --------------------------------------------------------------------------
 
-def conventional(repo_name, path, data):
+def conventional(path, data):
     ext = os.path.splitext(path)[1]
-    if repo_name == "backend":
-        return ext == ".py" and not path.startswith("alembic/versions/")
-    if repo_name == "frontend":
-        return path.split("/", 1)[0] in ("src", "e2e") and ext in (".ts", ".js", ".svelte", ".css")
+    if path.startswith("backend/"):
+        return ext == ".py"
+    if path.startswith(("frontend/src/", "frontend/e2e/")):
+        return ext in (".ts", ".js", ".svelte", ".css")
     if not path.startswith("scripts/"):
         return False
     if ext in (".sh", ".ps1", ".bat"):
@@ -532,8 +543,7 @@ class RepoError(Exception):
 
 class Repo(object):
 
-    def __init__(self, name, path):
-        self.name = name
+    def __init__(self, path):
         self.path = path
         self._cat = None
         self._renames = {}
@@ -541,7 +551,7 @@ class Repo(object):
     def git(self, *args, **kw):
         p = subprocess.run(["git", "-C", self.path] + list(args), capture_output=True)
         if p.returncode != 0 and not kw.get("ok_fail"):
-            raise RepoError("%s: git %s: %s" % (self.name, " ".join(args), p.stderr.decode(errors="replace").strip()))
+            raise RepoError("git %s: %s" % (" ".join(args), p.stderr.decode(errors="replace").strip()))
         return p.stdout if p.returncode == 0 else None
 
     def rev(self, ref):
@@ -609,12 +619,12 @@ class Repo(object):
         return sorted(files)
 
     def dirty(self):
-        out = self.git("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all")
+        out = self.git("status", "--porcelain", "--untracked-files=no")
         return bool(out.strip())
 
 
 # --------------------------------------------------------------------------
-# Analysis of one repository
+# Analysis
 # --------------------------------------------------------------------------
 
 Entry = namedtuple("Entry", "category path old new")
@@ -623,9 +633,9 @@ WRITES = ("stamp", "unreleased", "insert")
 FAILS = ("stamp", "insert", "no-header", "unreleased", "ambiguous")
 
 
-def excluded(repo_name, path):
+def excluded(path):
     """Never stamped, corrected or listed."""
-    return never_touch(path) or (repo_name == "backend" and path.startswith("alembic/versions/"))
+    return never_touch(path) or path.startswith("backend/alembic/versions/")
 
 
 def changed_paths(repo, base):
@@ -646,7 +656,7 @@ def changed_paths(repo, base):
 
 
 def last_changed_release(repo, path, anchors, head_norm, since_path):
-    """The release tag in which path took HEAD's content, or None.
+    """The number of the release in which path took HEAD's content, or None.
 
     anchors: [(tag, commit or None)], oldest first, ending with --since.
     """
@@ -669,15 +679,15 @@ def last_changed_release(repo, path, anchors, head_norm, since_path):
         if data is None or normalise(prev_path, data) != head_norm:
             break
         k, cur_path = k - 1, prev_path
-    return anchors[k][0]
+    return release_number(anchors[k][0])
 
 
-def analyse(repo, base, anchors, since, version, releases):
-    changed, renames = changed_paths(repo, base)
-    since_key = version_key(since)
+def analyse(repo, anchors, version, numbers):
+    """numbers: the numbers of the releases up to --since."""
+    changed, renames = changed_paths(repo, anchors[-1][1])
     entries = []
     for path in repo.head_files():
-        if excluded(repo.name, path):
+        if excluded(path):
             continue
         disk = os.path.join(repo.path, path)
         if not os.path.isfile(disk) or os.path.islink(disk):
@@ -692,15 +702,14 @@ def analyse(repo, base, anchors, since, version, releases):
             if hits:
                 cat = "already" if hits[0].value == version else "stamp"
                 entries.append(Entry(cat, path, hits[0].value, version))
-            elif _is_text(data) and conventional(repo.name, path, data):
+            elif _is_text(data) and conventional(path, data):
                 cat = "insert" if insert_version(path, data, version) is not None else "no-header"
                 entries.append(Entry(cat, path, None, version if cat == "insert" else None))
             continue
         if not hits:
             continue
         value = hits[0].value
-        vkey = version_key(value)
-        if value in releases and since_key is not None and vkey <= since_key:
+        if value in numbers:
             continue
         head = repo.blob("HEAD", path)
         head_norm = normalise(path, head if head is not None else data)
@@ -729,7 +738,7 @@ def apply(repo, entries):
 
 
 # --------------------------------------------------------------------------
-# Release files: VERSION, package.json and its lock, pixi.toml
+# Release files: VERSION, CITATION.cff, package.json and its lock, pixi.toml
 # --------------------------------------------------------------------------
 
 def _json_string_spans(data):
@@ -819,40 +828,56 @@ def _release_pixi(data, version):
     return None, None
 
 
-def release_files(dirs, names, version, notes):
-    """[(repo name, path, disk path, old, new bytes)] for release files not at version."""
+def _release_citation(data, version, date):
+    """The top-level version, and with it the top-level date-released."""
+    v = re.findall(rb'(?m)^version:[ \t]*"([^"\r\n]*)"', data)
+    if len(v) != 1 or len(re.findall(rb'(?m)^date-released:[ \t]*"[^"\r\n]*"', data)) != 1:
+        return None, None
+    out = re.sub(rb'(?m)^(version:[ \t]*")[^"\r\n]*', lambda m: m.group(1) + version.encode(), data)
+    out = re.sub(rb'(?m)^(date-released:[ \t]*")[^"\r\n]*', lambda m: m.group(1) + date.encode(), out)
+    return v[0].decode(), out
+
+
+def release_files(root, version, date, notes):
+    """[(path, disk path, old, new bytes)] for release files not at version.
+
+    The citation is listed too when only its date differs from a date given.
+    A file that cannot be set is named in notes; a missing lockfile is not.
+    """
     todo = []
-    plan = {"superproject": [("VERSION", "version")],
-            "frontend": [("package.json", "package"), ("package-lock.json", "lock")],
-            "backend": [("pixi.toml", "pixi")]}
     package_old = None
-    for name in names:
-        for rel, kind in plan[name]:
-            disk = os.path.join(dirs[name], rel)
-            if not os.path.isfile(disk):
-                if kind != "lock":
-                    notes.append("note: %s/%s not found" % (name, rel))
+    for rel in ("VERSION", "CITATION.cff", "frontend/package.json",
+                "frontend/package-lock.json", "backend/pixi.toml"):
+        disk = os.path.join(root, rel)
+        if os.path.islink(disk):
+            notes.append("note: %s is a link; left" % rel)
+            continue
+        if not os.path.isfile(disk):
+            if not rel.endswith("package-lock.json"):
+                notes.append("note: %s not found" % rel)
+            continue
+        with open(disk, "rb") as f:
+            data = f.read()
+        if rel == "VERSION":
+            old, out = _release_version_file(data, version)
+        elif rel == "CITATION.cff":
+            old, out = _release_citation(data, version, date or datetime.date.today().isoformat())
+        elif rel == "frontend/package.json":
+            old, out = _release_json(data, [("version",)], version)
+            package_old = old
+        elif rel == "frontend/package-lock.json":
+            old, out = _release_json(data, [("version",), ("packages", "", "version")], version)
+            if old is not None and old != package_old:
+                notes.append("note: package-lock.json does not mirror package.json's version "
+                             "(%s, %s); left" % (old, package_old))
                 continue
-            with open(disk, "rb") as f:
-                data = f.read()
-            if kind == "version":
-                old, out = _release_version_file(data, version)
-            elif kind == "package":
-                old, out = _release_json(data, [("version",)], version)
-                package_old = old
-            elif kind == "lock":
-                old, out = _release_json(data, [("version",), ("packages", "", "version")], version)
-                if old is not None and old != package_old:
-                    notes.append("note: package-lock.json does not mirror package.json's version "
-                                 "(%s, %s); left" % (old, package_old))
-                    continue
-            else:
-                old, out = _release_pixi(data, version)
-            if out is None:
-                notes.append("note: %s/%s: no single version field found (%s); left" % (name, rel, old))
-                continue
-            if old != version:
-                todo.append((name, rel, disk, old, out))
+        else:
+            old, out = _release_pixi(data, version)
+        if out is None:
+            notes.append("note: %s: no single version field found (%s); left" % (rel, old))
+            continue
+        if old != version or (rel == "CITATION.cff" and date and out != data):
+            todo.append((rel, disk, old, out))
     return todo
 
 
@@ -874,17 +899,16 @@ def main(argv=None):
         description="Set Version: lines from the diff since the previous release tag.")
     ap.add_argument("--version", required=True, help="the release being made, X.Y.Z")
     ap.add_argument("--since", help="previous release tag (default: the latest release tag)")
-    ap.add_argument("--repo", choices=["superproject", "frontend", "backend", "all"], default="all")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything would change (default)")
     mode.add_argument("--write", action="store_true", help="apply the changes")
     ap.add_argument("--set-release-files", action="store_true",
-                    help="also set VERSION, package.json (and its lock) and pixi.toml to --version")
+                    help="also set VERSION, CITATION.cff, package.json (and its lock) and pixi.toml")
+    ap.add_argument("--date",
+                    help="the release date for CITATION.cff, YYYY-MM-DD (default: today)")
     ap.add_argument("--allow-dirty", action="store_true", help="write even with uncommitted changes")
     ap.add_argument("--verbose", "-v", action="store_true", help="list the files in each category")
-    ap.add_argument("--root", default=os.path.dirname(here), help="the superproject (default: this script's)")
-    ap.add_argument("--frontend-dir", help="the frontend checkout (default: ROOT/frontend)")
-    ap.add_argument("--backend-dir", help="the backend checkout (default: ROOT/backend)")
+    ap.add_argument("--root", default=os.path.dirname(here), help="the repository (default: this script's)")
     args = ap.parse_args(argv)
 
     def fail(msg):
@@ -893,104 +917,83 @@ def main(argv=None):
 
     if not is_plain_version(args.version):
         return fail("--version must be a plain X.Y.Z, not %r" % args.version)
+    try:
+        if args.date is not None and datetime.date.fromisoformat(args.date).isoformat() != args.date:
+            raise ValueError
+    except ValueError:
+        return fail("--date must be YYYY-MM-DD, not %r" % args.date)
     root = os.path.abspath(args.root)
     if not _is_repo(root):
-        return fail("%s is not a git repository" % root)
-    sp = Repo("superproject", root)
-    tags = sp.git("tag", "-l").decode().split()
-    releases = release_tags(tags)
+        return fail("%s is not the root of a git repository" % root)
+    repo = Repo(root)
+    releases = release_tags(repo.git("tag", "-l").decode().split())
     if args.since:
         since, how = args.since, "given"
-        if sp.rev(since + "^{commit}") is None:
-            return fail("--since %s does not name a commit in %s" % (since, root))
+        if since not in releases:
+            return fail("--since %s is not a release tag in %s" % (since, root))
     else:
         if not releases:
-            return fail("no release tags in %s; pass --since" % root)
+            return fail("no release tags in %s" % root)
         since, how = releases[-1], "latest release tag"
-    since_key = version_key(since)
-    if since_key is not None and version_key(args.version) <= since_key:
+    since_key = version_key(release_number(since))
+    if version_key(args.version) <= since_key:
         return fail("--version %s is not newer than --since %s" % (args.version, since))
 
-    anchor_tags = [t for t in releases if since_key is None or version_key(t) <= since_key]
-    if since not in anchor_tags:
-        anchor_tags.append(since)
+    tags = [t for t in releases if t != since and version_key(release_number(t)) <= since_key]
+    tags.append(since)
+    numbers = {release_number(t) for t in tags}
 
-    names = ["superproject", "frontend", "backend"] if args.repo == "all" else [args.repo]
-    dirs = {"superproject": root,
-            "frontend": os.path.abspath(args.frontend_dir or os.path.join(root, "frontend")),
-            "backend": os.path.abspath(args.backend_dir or os.path.join(root, "backend"))}
-    repos, notes = [], []
     try:
-        for name in names:
-            if not _is_repo(dirs[name]):
-                return fail("%s is not checked out at %s; pass --%s-dir or choose --repo"
-                            % (name, dirs[name], name))
-            repo = Repo(name, dirs[name])
-            if name == "superproject":
-                base = sp.rev(since + "^{commit}")
-                anchors = [(t, sp.rev(t + "^{commit}")) for t in anchor_tags]
-            else:
-                base = sp.rev("%s:%s" % (since, name))
-                if base is None or not repo.has_commit(base):
-                    return fail("%s: the commit pinned at %s is not in %s" % (name, since, dirs[name]))
-                anchors = [(t, sp.rev("%s:%s" % (t, name))) for t in anchor_tags]
-                pinned = sp.rev("HEAD:%s" % name)
-                head = repo.rev("HEAD")
-                if pinned and head and pinned != head:
-                    notes.append("note: %s HEAD %s is not the commit the superproject's HEAD pins (%s)"
-                                 % (name, head[:12], pinned[:12]))
-            if args.write and not args.allow_dirty and repo.dirty():
-                return fail("%s has uncommitted changes at %s; commit them or pass --allow-dirty"
-                            % (name, dirs[name]))
-            repos.append((repo, base, anchors))
+        anchors = [(t, repo.rev(t + "^{commit}")) for t in tags]
+        if args.write and not args.allow_dirty and repo.dirty():
+            return fail("%s has uncommitted changes; commit them or pass --allow-dirty" % root)
 
         print("stamp-versions: release %s, since %s (%s), %s"
               % (args.version, since, how, "write" if args.write else "check"))
-        work = 0
-        release_todo = release_files(dirs, names, args.version, notes)
+        notes = []
+        release_todo = release_files(root, args.version, args.date, notes)
         for n in notes:
             print(n)
-        for repo, base, anchors in repos:
-            entries = analyse(repo, base, anchors, since, args.version, set(releases))
-            counts = {c: 0 for c in CATEGORIES}
-            for e in entries:
-                counts[e.category] += 1
-            work += sum(counts[c] for c in FAILS)
-            print("%s: %s" % (repo.name, ", ".join("%d %s" % (counts[c], c) for c in CATEGORIES)))
-            if args.verbose:
-                prefix = "" if repo.name == "superproject" else repo.name + "/"
-                for cat in CATEGORIES:
-                    for e in entries:
-                        if e.category != cat:
-                            continue
-                        line = "  %-11s %s%s" % (cat, prefix, e.path)
-                        if e.old and e.new and e.old != e.new:
-                            line += "  %s -> %s" % (e.old, e.new)
-                        elif e.old:
-                            line += "  %s" % e.old
-                        print(line)
-            if args.write:
-                apply(repo, entries)
-        print("release files not at %s: %d%s" % (args.version, len(release_todo),
+        entries = analyse(repo, anchors, args.version, numbers)
+        counts = {c: 0 for c in CATEGORIES}
+        for e in entries:
+            counts[e.category] += 1
+        work = sum(counts[c] for c in FAILS)
+        print("files: %s" % ", ".join("%d %s" % (counts[c], c) for c in CATEGORIES))
+        if args.verbose:
+            for cat in CATEGORIES:
+                for e in entries:
+                    if e.category != cat:
+                        continue
+                    line = "  %-11s %s" % (cat, e.path)
+                    if e.old and e.new and e.old != e.new:
+                        line += "  %s -> %s" % (e.old, e.new)
+                    elif e.old:
+                        line += "  %s" % e.old
+                    print(line)
+        if args.write:
+            apply(repo, entries)
+        print("release files to set for %s: %d%s" % (args.version, len(release_todo),
               "" if args.set_release_files else " (set with --set-release-files)"))
         if args.verbose:
-            for name, rel, _, old, _ in release_todo:
-                prefix = "" if name == "superproject" else name + "/"
-                print("  %-11s %s%s  %s -> %s" % ("release", prefix, rel, old, args.version))
+            for rel, _, old, _ in release_todo:
+                if old == args.version:
+                    print("  %-11s %s  date -> %s" % ("release", rel, args.date))
+                else:
+                    print("  %-11s %s  %s -> %s" % ("release", rel, old, args.version))
         if args.set_release_files:
-            work += len(release_todo)
+            work += len(release_todo) + len(notes)
             if args.write:
-                for _, _, disk, _, out in release_todo:
+                for _, disk, _, out in release_todo:
                     with open(disk, "wb") as f:
                         f.write(out)
         if args.write:
-            return 0
+            return 1 if args.set_release_files and notes else 0
         return 1 if work else 0
     except RepoError as exc:
         return fail(str(exc))
     finally:
-        for repo, _, _ in repos:
-            repo.close()
+        repo.close()
 
 
 if __name__ == "__main__":
